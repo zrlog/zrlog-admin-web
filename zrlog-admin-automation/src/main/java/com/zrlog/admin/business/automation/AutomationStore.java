@@ -45,6 +45,11 @@ public final class AutomationStore {
         return row == null ? null : taskSnapshot(row);
     }
 
+    boolean taskExists(String id) throws SQLException {
+        requireId(id);
+        return tasks.get().existsById(id);
+    }
+
     /** Ownership checks do not reload parameters, snapshots or result bodies. */
     ExecutionProjection executionState(String taskId, int userId) throws SQLException {
         return tasks.get()
@@ -246,7 +251,7 @@ public final class AutomationStore {
                             actor.getAuthVersion(),
                             task.id);
         } catch (SQLException error) {
-            if (task(task.id) == null) throw error;
+            if (!taskExists(task.id)) throw error;
         }
     }
 

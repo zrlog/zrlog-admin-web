@@ -185,7 +185,7 @@ public final class AutomationService implements AssistantTaskContextProvider {
                 previous == null
                         ? instanceId(actor, plan.type, plan.parameters)
                         : previous.value.id;
-        if (previous == null && store.task(task.id) != null)
+        if (previous == null && store.taskExists(task.id))
             throw new IllegalStateException("automation.taskAlreadyExists");
         task.ownerId = previous == null ? actor.getUserId() : previous.value.ownerId;
         task.updatedBy = actor.getUserId();
