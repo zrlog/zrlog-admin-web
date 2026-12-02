@@ -298,12 +298,6 @@
           ]
         },
         {
-          "name": "gemini-2.5-flash",
-          "capabilities": [
-            "TEXT"
-          ]
-        },
-        {
           "name": "gemini-2.5-flash-image",
           "capabilities": [
             "IMAGE_GENERATION"
@@ -311,6 +305,12 @@
         },
         {
           "name": "gemini-2.5-flash-lite",
+          "capabilities": [
+            "TEXT"
+          ]
+        },
+        {
+          "name": "gemini-2.5-flash",
           "capabilities": [
             "TEXT"
           ]
