@@ -73,14 +73,14 @@ public final class AutomationDefaults {
                 continue;
             definition.requiredActions.forEach(action -> TaskAuthority.require(actor, action));
             String id = systemId(definition.type);
-            if (store.task(id) != null) continue;
+            if (store.taskExists(id)) continue;
             StoredTask task = fresh(row.value, definition);
             task.id = id;
             task.ownerId = 0;
             task.revision = 1L;
             task.executionActions = List.copyOf(definition.requiredActions);
             store.insertDefaultTask(task, actor);
-            if (store.task(id) == null) return false;
+            if (!store.taskExists(id)) return false;
         }
         State done = row.copy(State.class);
         done.complete = true;
