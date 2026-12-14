@@ -44,7 +44,6 @@ public class AIImageService extends AIService {
     private final AccountIdentityService identities;
 
     private final UserPreferenceService userPreferenceService;
-    private final AIConfigService aIConfigService;
     private final DbFileService dbFileService;
 
     @Inject
@@ -54,11 +53,11 @@ public class AIImageService extends AIService {
             DbFileService dbFileService,
             AIConversationService conversations,
             AccountIdentityService identities) {
+        super(aIConfigService);
         this.identities = identities;
         this.conversations = conversations;
 
         this.userPreferenceService = userPreferenceService;
-        this.aIConfigService = aIConfigService;
         this.dbFileService = dbFileService;
     }
 
@@ -69,12 +68,11 @@ public class AIImageService extends AIService {
             DbFileService dbFileService,
             AIConversationService conversations,
             AccountIdentityService identities) {
-        super(client);
+        super(client, aIConfigService);
         this.identities = identities;
         this.conversations = conversations;
 
         this.userPreferenceService = userPreferenceService;
-        this.aIConfigService = aIConfigService;
         this.dbFileService = dbFileService;
     }
 
@@ -88,7 +86,7 @@ public class AIImageService extends AIService {
             AccountAccess actor, GenerateArticleFieldRequest generateRequest, String instruction)
             throws IOException, InterruptedException, SQLException {
         authorize(actor);
-        AIWebSiteInfo info = this.aIConfigService.ai();
+        AIWebSiteInfo info = configuration.ai();
         checkImageConfig(info);
         String coverAspectRatio =
                 this.userPreferenceService.effective(actor).editor.coverAspectRatio;

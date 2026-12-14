@@ -68,11 +68,17 @@ public final class ScheduledArticleTaskProvider implements ScheduledTaskProvider
         AccountPermissionService.requireAction(actor, AccountAction.ARTICLE_PUBLISH.getId());
         int id = integer(parameters, "articleId", 1);
         int version = integer(parameters, "version", 0);
-        String title = publication.get().confirmSchedule(actor, id, version);
+        Long draftId = draftParameter(parameters, "draftId", 1);
+        Long draftVersion = draftParameter(parameters, "draftVersion", 0);
+        String title = publication.get().confirmSchedule(actor, id, version, draftId, draftVersion);
         JsonObject normalized = new JsonObject();
         normalized.addProperty("articleId", id);
         normalized.addProperty("version", version);
         normalized.addProperty("title", title);
+        if (draftId != null) {
+            normalized.addProperty("draftId", draftId);
+            normalized.addProperty("draftVersion", draftVersion);
+        }
         return normalized;
     }
 
@@ -91,6 +97,8 @@ public final class ScheduledArticleTaskProvider implements ScheduledTaskProvider
                                     context.actor(),
                                     id,
                                     version,
+                                    draftParameter(parameters, "draftId", 1),
+                                    draftParameter(parameters, "draftVersion", 0),
                                     context.audit(),
                                     context::checkActive,
                                     () -> {
@@ -122,12 +130,24 @@ public final class ScheduledArticleTaskProvider implements ScheduledTaskProvider
     }
 
     private static int integer(JsonObject parameters, String key, int minimum) {
+        long number = number(parameters, key, minimum);
+        if (number > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("automation.invalidParameters");
+        return (int) number;
+    }
+
+    private static Long draftParameter(JsonObject parameters, String key, int minimum) {
+        if (!parameters.has("draftId") && !parameters.has("draftVersion")) return null;
+        return number(parameters, key, minimum);
+    }
+
+    private static long number(JsonObject parameters, String key, int minimum) {
         try {
             if (!parameters.has(key)
                     || !parameters.get(key).isJsonPrimitive()
                     || !parameters.getAsJsonPrimitive(key).isNumber())
                 throw new IllegalArgumentException();
-            int number = parameters.get(key).getAsBigDecimal().intValueExact();
+            long number = parameters.get(key).getAsBigDecimal().longValueExact();
             if (number < minimum) throw new IllegalArgumentException();
             return number;
         } catch (RuntimeException error) {

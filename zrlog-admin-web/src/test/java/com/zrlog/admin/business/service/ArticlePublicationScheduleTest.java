@@ -4,10 +4,12 @@ import static org.junit.Assert.*;
 
 import com.zrlog.admin.business.audit.AdminAuditContext;
 import com.zrlog.admin.business.automation.AutomationEngine;
+import com.zrlog.admin.business.automation.AutomationNotificationService;
 import com.zrlog.admin.business.automation.TaskAuthority;
 import com.zrlog.admin.business.content.ArticlePublicationScheduler;
 import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
+import com.zrlog.admin.business.rest.request.ScheduleArticleDraftRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
@@ -89,19 +91,20 @@ public class ArticlePublicationScheduleTest {
         return request;
     }
 
-    private AutomationEngine engine() {
-        return new AutomationEngine(
-                automations.store(),
-                new TaskAuthority(
-                        new AccountIdentityService(
-                                () ->
-                                        new com.zrlog.admin.data.repository
-                                                .AccountIdentityRepository(db.dataSource())),
+    private TaskAuthority authority() {
+        return new TaskAuthority(
+                new AccountIdentityService(
                         () ->
                                 new com.zrlog.admin.data.repository.AccountIdentityRepository(
                                         db.dataSource())),
-                automations.registry(),
-                () -> later + 1000);
+                () ->
+                        new com.zrlog.admin.data.repository.AccountIdentityRepository(
+                                db.dataSource()));
+    }
+
+    private AutomationEngine engine() {
+        return new AutomationEngine(
+                automations.store(), authority(), automations.registry(), () -> later + 1000);
     }
 
     @Test
@@ -176,6 +179,151 @@ public class ArticlePublicationScheduleTest {
         assertEquals("success", run.status);
         assertEquals(title, run.taskName);
         assertEquals(title, run.result.text);
+    }
+
+    @Test
+    public void scheduledRevisionConsumesOnlyTheConfirmedDraft() throws Exception {
+        var live = content.publishing().create(actor, body(new CreateArticleRequest()), audit);
+        var edit = update(live.getLogId(), live.getVersion());
+        edit.setTitle("Reviewed revision");
+        edit.setContent("Revised body");
+        var draft = content.drafts().save(actor, edit).article;
+        var request = revisionRequest(draft);
+        var scheduled = content.drafts().schedule(actor, request, audit);
+        var plan = automations.store().task(scheduled.taskId).value;
+        assertEquals(draft.getDraftId().longValue(), plan.parameters.get("draftId").getAsLong());
+        assertEquals(
+                draft.getDraftVersion().longValue(),
+                plan.parameters.get("draftVersion").getAsLong());
+        assertFalse(plan.parameters.has("content"));
+        assertEquals(
+                "<p>Reviewed text</p>",
+                db.scalar(
+                        "select content from log where logId=? and version=0 and rubbish=false",
+                        live.getLogId()));
+        assertEquals(1, engine().tick("external", 60000).executed);
+        var run = automations.tasks().runs(actor, plan.id, 10, 0).get(0);
+        assertEquals("success", run.status);
+        assertEquals("Reviewed revision", run.result.text);
+        assertEquals(
+                "Revised body",
+                db.scalar(
+                        "select content from log where logId=? and version=1 and rubbish=false",
+                        live.getLogId()));
+        assertNull(content.drafts().load(actor, draft.getLogId()).article);
+        assertEquals(0, engine().tick("external", 60000).executed);
+    }
+
+    private ScheduleArticleDraftRequest revisionRequest(UpdateArticleRequest draft) {
+        var request = new ScheduleArticleDraftRequest();
+        request.logId = draft.getLogId();
+        request.version = draft.getVersion();
+        request.draftId = draft.getDraftId();
+        request.draftVersion = draft.getDraftVersion();
+        request.publishAt = later;
+        return request;
+    }
+
+    @Test
+    public void staleRevisionSchedulesStopAndPreserveEdits() throws Exception {
+        var notices =
+                new AutomationNotificationService(
+                        automations.store(), authority(), automations.tasks());
+        for (boolean publicChanged : List.of(false, true)) {
+            var live = content.publishing().create(actor, body(new CreateArticleRequest()), audit);
+            var draft =
+                    content.drafts()
+                            .save(actor, update(live.getLogId(), live.getVersion()))
+                            .article;
+            var request = revisionRequest(draft);
+            var plan = content.drafts().schedule(actor, request, audit);
+            if (publicChanged) {
+                db.execute(
+                        "update log set version=version+1,title='Other author' where logId=?",
+                        live.getLogId());
+            } else {
+                draft.setTitle("Later revision");
+                content.drafts().save(actor, draft);
+            }
+            assertEquals(1, engine().tick("external", 60000).needsAttention);
+            assertFalse(automations.store().task(plan.taskId).value.enabled);
+            var run = automations.tasks().runs(actor, plan.taskId, 10, 0).get(0);
+            assertEquals("admin.assistant.error.articleChanged", run.result.messageKey);
+            assertEquals(0, engine().tick("external", 60000).executed);
+            var unread = notices.list(actor);
+            assertEquals(1, unread.size());
+            var notice = unread.get(0);
+            assertEquals("warning", notice.getStatus());
+            assertEquals(run.id, notice.getReferenceId());
+            assertEquals(AutomationNotificationService.PREFIX + run.id, notice.getTaskKey());
+            assertTrue(notices.markRead(actor, notice.getTaskKey(), run.id));
+            assertTrue(notices.list(actor).isEmpty());
+            assertEquals(
+                    publicChanged ? "Other author" : "Scheduled through publication",
+                    db.scalar(
+                            "select title from log where logId=? and rubbish=false",
+                            live.getLogId()));
+            assertEquals(
+                    draft.getTitle(),
+                    content.drafts().load(actor, request.logId).article.getTitle());
+        }
+    }
+
+    @Test
+    public void replacingADiscardedRevisionCannotReviveItsAppointment() throws Exception {
+        var live = content.publishing().create(actor, body(new CreateArticleRequest()), audit);
+        var draft =
+                content.drafts().save(actor, update(live.getLogId(), live.getVersion())).article;
+        var request = revisionRequest(draft);
+        var appointment = content.drafts().schedule(actor, request, audit);
+        var discard = new com.zrlog.admin.business.rest.request.DiscardArticleDraftRequest();
+        discard.logId = request.logId;
+        discard.draftId = request.draftId;
+        discard.draftVersion = request.draftVersion;
+        content.drafts().discard(actor, discard);
+        var replacement = update(live.getLogId(), live.getVersion());
+        replacement.setTitle("Never approved");
+        var created = content.drafts().save(actor, replacement).article;
+        assertNotEquals(request.draftId, created.getDraftId());
+        assertEquals(request.draftVersion, created.getDraftVersion());
+        assertEquals(1, engine().tick("external", 60000).needsAttention);
+        var run = automations.tasks().runs(actor, appointment.taskId, 10, 0).get(0);
+        assertEquals("needs_attention", run.status);
+        assertEquals("admin.assistant.error.articleChanged", run.result.messageKey);
+        assertEquals(
+                "Never approved", content.drafts().load(actor, request.logId).article.getTitle());
+        assertEquals(
+                0,
+                ((Number) db.scalar("select version from log where logId=?", request.logId))
+                        .intValue());
+    }
+
+    @Test
+    public void revisionPublicationRechecksAccountAtExecution() throws Exception {
+        var live = content.publishing().create(actor, body(new CreateArticleRequest()), audit);
+        var draft =
+                content.drafts().save(actor, update(live.getLogId(), live.getVersion())).article;
+        var request = revisionRequest(draft);
+        assertThrows(
+                PermissionErrorException.class,
+                () ->
+                        content.drafts()
+                                .schedule(
+                                        actor.restrictActions(
+                                                List.of("article.read", "article.update")),
+                                        request,
+                                        audit));
+        content.drafts().schedule(actor, request, audit);
+        db.execute("update user set enabled=false where userId=1");
+        engine().tick("external", 60000);
+        assertEquals(
+                0,
+                ((Number) db.scalar("select version from log where logId=?", live.getLogId()))
+                        .intValue());
+        assertEquals(
+                1,
+                ((Number) db.scalar("select count(*) from log_draft where id=?", request.draftId))
+                        .intValue());
     }
 
     @Test

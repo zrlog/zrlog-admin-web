@@ -10,6 +10,7 @@ import { getRes } from "../../utils/constants";
 import { hasConfigFields, isLargeConfig, TemplateConfigData } from "./template-config-model";
 import type { TemplateEntry } from "./template-model";
 import { useTemplateConfig } from "./use-template-config";
+import HomepagePreview from "./homepage-preview";
 
 const TemplateConfigForm = lazy(() => import("./template-config-form"));
 
@@ -112,10 +113,13 @@ const TemplateConfigDialog = ({
         </Suspense>
     );
     const footer = (
-        <Space style={{ width: "100%", justifyContent: "flex-end" }}>
+        <Space wrap style={{ width: "100%", justifyContent: "flex-end" }}>
             <Button onClick={close} disabled={editor.saving}>
                 {getRes().common.close}
             </Button>
+            {hasConfigFields(data) && !isLargeConfig(data) && (
+                <HomepagePreview values={editor.values} disabled={offline || loading || editor.saving} />
+            )}
             <Button
                 type="primary"
                 htmlType="submit"

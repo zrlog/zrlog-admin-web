@@ -148,6 +148,7 @@ describe("ArticleEditMoreActions", () => {
                     onVersionOpenChange={jest.fn()}
                     onInsertMarkdownFromAsset={jest.fn()}
                     getCurrentMarkdown={() => ""}
+                    onJumpToHeading={jest.fn()}
                     onImportMarkdown={async () => true}
                     importMarkdownIntent
                     onExitFullScreen={jest.fn()}

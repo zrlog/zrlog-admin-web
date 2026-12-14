@@ -11,13 +11,21 @@ import com.zrlog.admin.business.service.ArticleQueryService;
 import com.zrlog.admin.business.service.ContentToolService;
 import com.zrlog.admin.web.controller.api.*;
 import com.zrlog.admin.web.di.content.ContentComponent;
+import com.zrlog.data.ArticlePreviewRenderer;
 import com.zrlog.web.WebSetup;
+import java.util.function.Supplier;
 
 public class ContentWebSetup implements WebSetup {
     private final Router router;
     private final SwsBindings bindings;
+    private final Supplier<ArticlePreviewRenderer> previews;
 
     public ContentWebSetup(ServerConfig config) {
+        this(config, () -> null);
+    }
+
+    public ContentWebSetup(ServerConfig config, Supplier<ArticlePreviewRenderer> previews) {
+        this.previews = previews;
         this.router = config.getRouter();
         this.bindings = config.getBindings();
     }
@@ -40,6 +48,17 @@ public class ContentWebSetup implements WebSetup {
                         AdminArticlePinningController.class,
                         (r, request, response) ->
                                 r.get(ContentComponent.class).adminArticlePinningController())
+                .controller(
+                        AdminArticlePreviewController.class,
+                        (r, request, response) -> {
+                            var content = r.get(ContentComponent.class);
+                            return new AdminArticlePreviewController(
+                                    content.previews(), content.identity(), previews);
+                        })
+                .controller(
+                        AdminArticleDraftController.class,
+                        (r, request, response) ->
+                                r.get(ContentComponent.class).adminArticleDraftController())
                 .controller(
                         AdminArticleVersionController.class,
                         (r, request, response) ->
@@ -92,6 +111,25 @@ public class ContentWebSetup implements WebSetup {
         router.addMapper(
                 "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article",
                 AdminArticleController.class);
+        router.addMapper(
+                "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article/preview",
+                AdminArticlePreviewController.class,
+                "index");
+        router.addMapper(
+                "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article-draft",
+                AdminArticleDraftController.class);
+        router.addMapper(
+                "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article-draft/save",
+                AdminArticleDraftController.class,
+                "save");
+        router.addMapper(
+                "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article-draft/schedule",
+                AdminArticleDraftController.class,
+                "schedule");
+        router.addMapper(
+                "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article-draft/discard",
+                AdminArticleDraftController.class,
+                "discard");
         router.addMapper(
                 "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/article-version",
                 AdminArticleVersionController.class);

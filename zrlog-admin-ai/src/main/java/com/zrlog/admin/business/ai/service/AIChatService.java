@@ -318,13 +318,9 @@ public class AIChatService {
                                 before,
                                 beforeKey);
         var visible = new ArrayList<Session>();
-        String draftConversationId = conversations.index().draftConversationId(actor.getUserId());
         for (var item : page.items) {
             try {
                 authorizeContext(actor, item.articleId, item.taskId);
-                if (Long.valueOf(0).equals(item.articleId)
-                        && draftConversationId != null
-                        && draftConversationId.equals(item.sessionId)) item.temporaryDraft = true;
                 visible.add(item);
             } catch (PermissionErrorException ignored) {
                 /* Revoked contexts stay private. */
@@ -345,9 +341,7 @@ public class AIChatService {
         input.doValid();
         if (input.taskId != null) throw new ArgsException();
         if (Long.valueOf(0).equals(input.articleId)
-                && input.sessionId != null
-                && input.sessionId.equals(
-                        conversations.index().draftConversationId(actor.getUserId())))
+                && conversations.index().isWritingDraft(actor.getUserId(), input.sessionId))
             throw new ArgsException();
         if (!clearConversation(actor, input.articleId, input.taskId, input.sessionId))
             throw new AIMessageSaveException();

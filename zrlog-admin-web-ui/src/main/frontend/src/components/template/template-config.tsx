@@ -6,6 +6,7 @@ import { useResponsiveFormLayout } from "../../utils/responsive-form";
 import TemplateConfigForm from "./template-config-form";
 import { hasConfigFields, isLargeConfig, TemplateConfigData } from "./template-config-model";
 import { useTemplateConfig } from "./use-template-config";
+import HomepagePreview from "./homepage-preview";
 
 export type { ConfigParam } from "./template-config-model";
 
@@ -38,6 +39,7 @@ const TemplateConfig = ({
             {hasConfigFields(data) && (
                 <>
                     <Divider />
+                    {!large && <HomepagePreview values={editor.values} disabled={disabled || editor.saving} />}
                     <Button type="primary" htmlType="submit" form={formId} loading={editor.saving} disabled={disabled}>
                         {getRes().common.save}
                     </Button>

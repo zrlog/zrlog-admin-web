@@ -12,15 +12,9 @@ import { getAppState } from "../../base/ConfigProviderApp";
 import { useTheme } from "antd-style";
 import { getShortcutTitle } from "./shortcut-utils";
 import { collectMarkdownReferenceSummary } from "./markdown-reference-utils";
+import { buildLineDiff, getDiffLineStyle, getDiffPrefix } from "./markdown-diff-view";
 
 const { Paragraph, Text } = Typography;
-
-type DiffLineType = "context" | "add" | "remove";
-
-type DiffLine = {
-    type: DiffLineType;
-    content: string;
-};
 
 type VersionItem = {
     version: number;
@@ -47,81 +41,6 @@ type ArticleVersionDrawerProps = {
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
     showTrigger?: boolean;
-};
-
-const buildLineDiff = (beforeText: string, afterText: string): DiffLine[] => {
-    const before = beforeText.split("\n");
-    const after = afterText.split("\n");
-    const dp: number[][] = Array.from({ length: before.length + 1 }, () => Array(after.length + 1).fill(0));
-
-    for (let i = before.length - 1; i >= 0; i--) {
-        for (let j = after.length - 1; j >= 0; j--) {
-            if (before[i] === after[j]) {
-                dp[i][j] = dp[i + 1][j + 1] + 1;
-            } else {
-                dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-            }
-        }
-    }
-
-    const lines: DiffLine[] = [];
-    let i = 0;
-    let j = 0;
-    while (i < before.length && j < after.length) {
-        if (before[i] === after[j]) {
-            lines.push({ type: "context", content: before[i] });
-            i++;
-            j++;
-        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-            lines.push({ type: "remove", content: before[i] });
-            i++;
-        } else {
-            lines.push({ type: "add", content: after[j] });
-            j++;
-        }
-    }
-
-    while (i < before.length) {
-        lines.push({ type: "remove", content: before[i] });
-        i++;
-    }
-    while (j < after.length) {
-        lines.push({ type: "add", content: after[j] });
-        j++;
-    }
-
-    return lines;
-};
-
-const getDiffLineStyle = (type: DiffLineType, theme: ReturnType<typeof useTheme>) => {
-    switch (type) {
-        case "add":
-            return {
-                background: theme.colorSuccessBg,
-                color: theme.colorSuccessText,
-            };
-        case "remove":
-            return {
-                background: theme.colorErrorBg,
-                color: theme.colorErrorText,
-            };
-        default:
-            return {
-                background: "transparent",
-                color: theme.colorText,
-            };
-    }
-};
-
-const getDiffPrefix = (type: DiffLineType) => {
-    switch (type) {
-        case "add":
-            return "+";
-        case "remove":
-            return "-";
-        default:
-            return " ";
-    }
 };
 
 const PRIMARY_DIFF_FIELDS = new Set(["title", "markdown", "content"]);

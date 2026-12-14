@@ -5,6 +5,17 @@ jest.mock("../../../utils/constants", () => ({
     getRes: () => ({ error: { unknown: "Request failed" } }),
 }));
 
+describe("Direct proofreading", () => {
+    it("keeps the revision with a complete correction and leaves old messages read-only", () => {
+        const skillContract = { version: 1, contextRevision: "a".repeat(32), applicableFields: ["markdown"] };
+        const result = { tool: "proofread", payload: { items: [] }, messageId: "test" };
+        const stream = (chunk: object) => `data: ${JSON.stringify(chunk)}\n\ndata: {"content":"Checked"}\n\n`;
+        expect(parseSseResponse(stream({ ...result, skillContract })).skillContract).toEqual(skillContract);
+        expect(parseSseResponse(stream(result)).skillContract).toBeUndefined();
+        expect(parseSseResponse(stream({ ...result, tool: "title", skillContract })).skillContract).toBeUndefined();
+    });
+});
+
 describe("AI public error messages", () => {
     it.each([true, false])("preserves server wording and metadata for SSE=%s", (stream) => {
         const payload = {

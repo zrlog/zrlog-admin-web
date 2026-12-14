@@ -29,11 +29,13 @@ import {
     PublishStatusPopoverState,
 } from "./index.types";
 import useArticleDraftSync, { ArticleDraftSyncTask } from "./draft-sync/use-article-draft-sync";
+import useLocalDraftWrite from "./draft-sync/use-local-draft-write";
 import {
     isRetryableArticleSyncError,
     mergeArticleSynchronizationMetadata,
 } from "./draft-sync/article-draft-sync-helpers";
 import useTransparentPublish from "./use-transparent-publish";
+import { getSsDate } from "../../base/SsData";
 import { AIContent } from "@zrlog/editor/core/ai/AIContentItem";
 import { renderMissingMarkdownContent } from "./article-save-content";
 import { markdownToHtml } from "@zrlog/editor/dist/editor/utils/marked-utils";
@@ -41,6 +43,7 @@ import { DraftAiSaveGate, DraftArticleOperationRelease } from "./draft-ai-save-g
 import { ArticleUpdatedEvent } from "../assistant/writing/writing-assistant.types";
 
 import useArticleVersionSync from "./version-sync/use-article-version-sync";
+import { editingArticle, outdatedDraft, publishedArticle } from "./draft-sync/published-article-draft";
 
 const ARTICLE_UPDATE_EXPIRED_ERROR = 9094;
 
@@ -238,8 +241,10 @@ const useArticleSaveCoordinator = ({
     contentSourceRef.current = state.contentSource;
     const loadedArticleRef = useRef<ArticleEntry>(defaultState.article);
     const acknowledgedArticleRef = useRef<ArticleEntry>(
-        getArticleDraftBase(defaultState.contentConflict?.localArticle || defaultState.article) || data.article
+        getArticleDraftBase(defaultState.contentConflict?.localArticle || defaultState.article) || editingArticle(data)
     );
+    const liveRef = useRef(data.article);
+    const revisionDraftRef = useRef(data.editingDraft?.article);
     const versionRef = useRef(defaultState.article.version);
     const logIdRef = useRef(defaultState.article.logId || -1);
     const articleWriteRef = useRef<Promise<void>>();
@@ -323,6 +328,8 @@ const useArticleSaveCoordinator = ({
     );
 
     const postArticleWithTransparentPublish = useTransparentPublish({
+        owner: getSsDate().user?.userId,
+        api: axiosInstance,
         messageApi,
         onAiMessagesChange: updateAiMessageCache,
         updatePublishStatus,
@@ -364,8 +371,10 @@ const useArticleSaveCoordinator = ({
         }
         if (!deepEqualWithSpecialJSON(loadedArticleRef.current, newState.article)) {
             loadedArticleRef.current = newState.article;
+            liveRef.current = data.article;
+            revisionDraftRef.current = data.editingDraft?.article;
             acknowledgedArticleRef.current =
-                getArticleDraftBase(newState.contentConflict?.localArticle || newState.article) || data.article;
+                getArticleDraftBase(newState.contentConflict?.localArticle || newState.article) || editingArticle(data);
             setState({ ...newState, aiMessages });
             restoreUiState();
             setRestoreInputRevision((revision) => revision + 1);
@@ -503,9 +512,12 @@ const useArticleSaveCoordinator = ({
         }));
     };
 
+    const localWrite = useLocalDraftWrite();
+    const writeLocal = (...args: Parameters<typeof articleSaveToCache>) =>
+        localWrite.write(() => articleSaveToCache(...args));
     const persistToCache = (newArticle: ArticleEntry) => {
         const updatedAt = Date.now();
-        articleSaveToCache(newArticle, updatedAt, undefined, acknowledgedArticleRef.current);
+        writeLocal(newArticle, updatedAt, undefined, acknowledgedArticleRef.current);
         setState((previousState) => ({
             ...previousState,
             article: newArticle,
@@ -543,6 +555,12 @@ const useArticleSaveCoordinator = ({
             messageApi.info(response.message);
         }
         const responseArticle = response.data.article;
+        if (responseArticle.draftId != null) {
+            revisionDraftRef.current = responseArticle;
+        } else {
+            liveRef.current = responseArticle;
+            revisionDraftRef.current = undefined;
+        }
         baseArticle = { ...baseArticle, publishAt: undefined };
         acknowledgedArticleRef.current = responseArticle;
         versionRef.current = responseArticle.version;
@@ -589,6 +607,7 @@ const useArticleSaveCoordinator = ({
         updateCache?.(
             {
                 ...response.data,
+                ...(responseArticle.draftId != null ? { article: liveRef.current } : {}),
                 aiMessages,
             },
             cacheKey
@@ -627,6 +646,8 @@ const useArticleSaveCoordinator = ({
         let newArticle: ArticleEntry = {
             ...article,
             version: versionRef.current,
+            draftId: revisionDraftRef.current?.draftId,
+            draftVersion: revisionDraftRef.current?.draftVersion,
             rubbish: !release,
             publishAt: release ? article.publishAt : undefined,
             transparentPublish:
@@ -673,7 +694,8 @@ const useArticleSaveCoordinator = ({
         if (!autoSave) {
             resetAutoSaveQueue();
         }
-        const uri = create ? createUri : updateUri;
+        const saveRevision = !create && !release && publishedArticle(liveRef.current);
+        const uri = create ? createUri : saveRevision ? "/api/admin/article-draft/save" : updateUri;
         setState((previousState) => ({
             ...previousState,
             saving: release
@@ -737,6 +759,20 @@ const useArticleSaveCoordinator = ({
                 throw error;
             }
             if (responseData.error === 0) {
+                if (saveRevision) {
+                    const editingDraft = responseData.data as ArticleEditInfo["editingDraft"];
+                    if (
+                        !editingDraft?.article ||
+                        editingDraft.article.logId !== newArticle.logId ||
+                        editingDraft.article.draftId == null ||
+                        editingDraft.article.draftVersion == null ||
+                        editingDraft.article.version !== newArticle.version
+                    ) {
+                        throw new Error("Invalid draft acknowledgement");
+                    }
+                    const page = { ...articleRefreshContextRef.current.data, article: liveRef.current, editingDraft };
+                    responseData = { ...responseData, data: { ...page, article: editingArticle(page) } };
+                }
                 acknowledgedArticleRef.current = responseData.data.article;
                 preserveLocalEdits = !autoSave && localEditRevisionRef.current !== submittedRevision;
                 if (autoSave || preserveLocalEdits) {
@@ -837,7 +873,7 @@ const useArticleSaveCoordinator = ({
             if (response.error || !response.data?.article) {
                 throw new Error(response.message);
             }
-            const serverArticle = response.data.article;
+            const serverArticle = editingArticle(response.data);
             if (serverArticle.logId !== logId) throw new Error("Unexpected article identity");
             if (logIdRef.current !== logId || conflictRef.current !== conflict) return;
             if (
@@ -845,6 +881,8 @@ const useArticleSaveCoordinator = ({
                 serverArticle.version < Math.max(versionRef.current, submittedArticle.version)
             )
                 throw new Error("Stale article version");
+            liveRef.current = response.data.article;
+            revisionDraftRef.current = response.data.editingDraft?.article;
             versionRef.current = serverArticle.version;
             loadedArticleRef.current = serverArticle;
             conflictRef.current = { ...conflict, serverVersion: serverArticle.version, loading: false };
@@ -959,7 +997,7 @@ const useArticleSaveCoordinator = ({
         offline,
         isSyncable,
         onPersist: (article, updatedAt, syncState) =>
-            articleSaveToCache(article, updatedAt, syncState, acknowledgedArticleRef.current),
+            writeLocal(article, updatedAt, syncState, acknowledgedArticleRef.current),
         onRemove: removeArticleCache,
         onRequestSync: (task) => {
             localEditRevisionRef.current = task.revision;
@@ -969,6 +1007,7 @@ const useArticleSaveCoordinator = ({
             }
         },
         onSynced: () => {
+            localWrite.clear();
             setState((previousState) => ({
                 ...previousState,
                 contentSource: "server",
@@ -1033,7 +1072,7 @@ const useArticleSaveCoordinator = ({
                     void articleRefreshContextRef.current.messageApi.error(response.message || getRes().error.unknown);
                     return;
                 }
-                const serverArticle = response.data?.article;
+                const serverArticle = response.data?.article && editingArticle(response.data);
                 const latest = latestArticleUpdateRef.current;
                 if (
                     !serverArticle ||
@@ -1044,7 +1083,14 @@ const useArticleSaveCoordinator = ({
                     (latest?.articleId === serverArticle.logId && serverArticle.version < latest.version)
                 )
                     return;
-                const local = receiveServerArticle(serverArticle);
+                liveRef.current = response.data.article;
+                revisionDraftRef.current = response.data.editingDraft?.article;
+                const staleDraft = outdatedDraft(response.data);
+                const local =
+                    receiveServerArticle(serverArticle) ||
+                    (staleDraft
+                        ? { article: staleDraft, updatedAt: response.data.editingDraft?.updatedAt || 0 }
+                        : undefined);
                 const previousConflict = conflictRef.current;
                 const nextConflict: ArticleEditState["contentConflict"] = local
                     ? {
@@ -1316,6 +1362,14 @@ const useArticleSaveCoordinator = ({
             return false;
         resetAutoSaveQueue();
         acknowledgedArticleRef.current = state.article;
+        if (publishedArticle(liveRef.current)) {
+            article = {
+                ...article,
+                rubbish: true,
+                draftId: revisionDraftRef.current?.draftId,
+                draftVersion: revisionDraftRef.current?.draftVersion,
+            };
+        }
         const change = draftSync.resolveConflict(article, false);
         if (!change) return false;
         versionRef.current = conflict.serverVersion;
@@ -1347,7 +1401,108 @@ const useArticleSaveCoordinator = ({
         if (conflictRef.current) void loadServerArticleForConflict(conflictRef.current.localArticle);
     };
 
+    const scheduleRevision = async (publishAt: number): Promise<boolean> => {
+        const { logId, version, draftId, draftVersion } = state.article;
+        const revision = localEditRevisionRef.current;
+        if (!logId || !draftId || draftVersion == null || state.contentSource !== "server" || state.article.privacy)
+            return false;
+        return runArticleWrite(async () => {
+            const live = liveRef.current;
+            const saved = revisionDraftRef.current;
+            if (
+                isOffline() ||
+                conflictRef.current ||
+                !publishedArticle(live) ||
+                live.logId !== logId ||
+                live.version !== version ||
+                revision !== localEditRevisionRef.current ||
+                saved?.draftId !== draftId ||
+                saved.draftVersion !== draftVersion ||
+                !hasAction("article.publish") ||
+                !Number.isSafeInteger(publishAt) ||
+                publishAt <= Date.now()
+            )
+                return false;
+            const { data } = await axiosInstance.post("/api/admin/article-draft/schedule", {
+                logId,
+                version,
+                draftId,
+                draftVersion,
+                publishAt,
+            });
+            if (
+                data.error ||
+                data.data?.state !== "scheduled" ||
+                data.data.articleVersion !== version ||
+                data.data.publishAt !== publishAt ||
+                logIdRef.current !== logId
+            )
+                return false;
+            messageApi.success(getRes().articleEdit.publication.revisionScheduled);
+            return true;
+        });
+    };
+
+    const discardRevision = async (): Promise<boolean> => {
+        const { logId, draftId, draftVersion } = state.article;
+        const revision = localEditRevisionRef.current;
+        if (!logId || !draftId || draftVersion == null || state.contentSource !== "server") return false;
+        return runArticleWrite(async () => {
+            const current = revisionDraftRef.current;
+            const live = liveRef.current;
+            if (
+                isOffline() ||
+                conflictRef.current ||
+                !publishedArticle(live) ||
+                live.logId !== logId ||
+                revision !== localEditRevisionRef.current ||
+                current?.draftId !== draftId ||
+                current.draftVersion !== draftVersion
+            )
+                return false;
+            const { data: response } = await axiosInstance.post("/api/admin/article-draft/discard", {
+                logId,
+                draftId,
+                draftVersion,
+            });
+            if (response.error || response.data !== true || logIdRef.current !== logId) return false;
+            revisionDraftRef.current = undefined;
+            acknowledgedArticleRef.current = live;
+            if (revision !== localEditRevisionRef.current || conflictRef.current) return false;
+            resetAutoSaveQueue();
+            latestAutoSaveTaskRef.current = undefined;
+            draftSync.discard(live);
+            loadedArticleRef.current = live;
+            versionRef.current = live.version;
+            setState((previous) => ({
+                ...previous,
+                article: live,
+                rubbish: false,
+                editorVersion: live.version,
+                contentSource: "server",
+                contentSourceUpdatedAt: undefined,
+            }));
+            updateCache?.(
+                { ...articleRefreshContextRef.current.data, article: live, editingDraft: undefined },
+                articlePageCacheKey
+            );
+            setRestoreInputRevision((value) => value + 1);
+            disableExitTips();
+            return true;
+        });
+    };
+
     return {
+        published: publishedArticle(liveRef.current) ? liveRef.current : undefined,
+        retryLocalSave:
+            localWrite.failed || versionSync.localWrite.failed
+                ? () => {
+                      localWrite.retry();
+                      versionSync.localWrite.retry();
+                  }
+                : undefined,
+        scheduleRevision,
+        discardRevision,
         getCurrentArticle: draftSync.getCurrentArticle,
         applyGeneratedCover,
         applyImportedArticle,

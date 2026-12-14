@@ -25,6 +25,7 @@ import com.zrlog.util.I18nUtil;
 import jakarta.inject.Inject;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -59,13 +60,30 @@ public class FileManagerService {
 
     public FileManagerResponse page(String path, String key, String resourceType)
             throws SQLException {
+        return pageWithIndex(path, key, resourceType, sharedIndex());
+    }
+
+    public FileManagerResponse page(
+            AccountAccess actor, String path, String key, String resourceType) throws SQLException {
+        var index =
+                StringUtils.isEmpty(key)
+                                && LIBRARY_ROOT.equals(path)
+                                && !"broken".equals(resourceType)
+                        ? new FileReferenceIndexCacheVO()
+                        : referenceIndex(actor);
+        return pageWithIndex(path, key, resourceType, index);
+    }
+
+    private FileManagerResponse pageWithIndex(
+            String path, String key, String resourceType, FileReferenceIndexCacheVO index)
+            throws SQLException {
         FileManagerResponse response = new FileManagerResponse();
         response.setShortcuts(getShortcuts());
         if (Objects.equals(resourceType, "broken")) {
-            response.setEntries(listBrokenLocalResourceReferences(key));
+            response.setEntries(listBrokenLocalResourceReferences(key, index));
             response.setDirectoryActions(Collections.emptyList());
         } else {
-            response.setEntries(StringUtils.isEmpty(key) ? list(path) : search(key));
+            response.setEntries(StringUtils.isEmpty(key) ? list(path, index) : search(key, index));
             response.setDirectoryActions(
                     StringUtils.isEmpty(key) ? getDirectoryActions(path) : Collections.emptyList());
         }
@@ -107,6 +125,12 @@ public class FileManagerService {
         return deleted;
     }
 
+    public enum RenameResult {
+        FAILED,
+        RENAMED,
+        ORIGINAL_RETAINED
+    }
+
     public boolean renameAndRecord(
             String path,
             String newName,
@@ -114,8 +138,19 @@ public class FileManagerService {
             AccountAccess actor,
             AdminAuditContext audit)
             throws SQLException {
-        boolean renamed = rename(path, newName, syncArticleReferences, actor);
-        if (renamed) {
+        return renameAndRecordResult(path, newName, syncArticleReferences, actor, audit)
+                != RenameResult.FAILED;
+    }
+
+    public RenameResult renameAndRecordResult(
+            String path,
+            String newName,
+            boolean syncArticleReferences,
+            AccountAccess actor,
+            AdminAuditContext audit)
+            throws SQLException {
+        var renamed = renameResult(path, newName, syncArticleReferences, actor);
+        if (renamed != RenameResult.FAILED) {
             this.adminAuditService.record(
                     audit, AdminAuditAction.RENAME_FILE, path + " -> " + newName);
         }
@@ -199,8 +234,33 @@ public class FileManagerService {
         return shortcuts;
     }
 
+    // Legacy Java callers do not supply an identity and never see independent revisions.
+    private FileReferenceIndexCacheVO sharedIndex() throws SQLException {
+        return webSiteService.isFeatureResourceReferenceEnabled()
+                ? referenceService.getReferenceIndex()
+                : new FileReferenceIndexCacheVO();
+    }
+
     public List<FileEntryVO> list(String path) throws SQLException {
-        boolean referenceEnabled = this.webSiteService.isFeatureResourceReferenceEnabled();
+        return list(path, sharedIndex());
+    }
+
+    public List<FileEntryVO> search(String key) throws SQLException {
+        return StringUtils.isEmpty(key) ? List.of() : search(key, sharedIndex());
+    }
+
+    public List<FileEntryVO> listBrokenLocalResourceReferences(String key) throws SQLException {
+        return listBrokenLocalResourceReferences(key, sharedIndex());
+    }
+
+    private FileReferenceIndexCacheVO referenceIndex(AccountAccess actor) throws SQLException {
+        return webSiteService.isFeatureResourceReferenceEnabled()
+                ? referenceService.forAccount(actor)
+                : new FileReferenceIndexCacheVO();
+    }
+
+    private List<FileEntryVO> list(String path, FileReferenceIndexCacheVO index)
+            throws SQLException {
         if (Objects.equals(path, LIBRARY_ROOT)) {
             return getShortcuts().stream()
                     .filter(e -> !Objects.equals(e.getPath(), path))
@@ -208,15 +268,11 @@ public class FileManagerService {
         }
         if (path.startsWith(EXTERNAL_ROOT)) {
             return referenceService.getExternalResources(
-                    path, referenceEnabled, this::decorateEntry);
+                    path, index.getExternalReferences(), this::decorateEntry);
         }
         if (path.startsWith(ADMIN_DB_ATTACHED_TMP)) {
             return this.dbFileService.getDbFiles(path);
         }
-        Map<String, List<FileReferenceVO>> localReferenceMap =
-                referenceEnabled
-                        ? referenceService.buildLocalReferenceMap()
-                        : Collections.emptyMap();
         File target = resolveAndValidate(path);
         List<FileEntryVO> entries = new ArrayList<>();
         if (target.exists() && target.isDirectory()) {
@@ -241,25 +297,32 @@ public class FileManagerService {
                 }
             }
         }
-        return referenceService.applyReferenceInfo(entries, localReferenceMap);
+        return referenceService.applyReferenceInfo(entries, index.getLocalReferences());
     }
 
-    public List<FileEntryVO> search(String key) throws SQLException {
-        if (StringUtils.isEmpty(key)) {
-            return Collections.emptyList();
-        }
+    public List<FileEntryVO> search(AccountAccess actor, String key) throws SQLException {
+        return StringUtils.isEmpty(key) ? List.of() : search(key, referenceIndex(actor));
+    }
+
+    private List<FileEntryVO> search(String key, FileReferenceIndexCacheVO index)
+            throws SQLException {
         List<FileEntryVO> results = new ArrayList<>();
-        collectSearchResults(LIBRARY_ROOT, key.toLowerCase(Locale.ROOT), results, new HashSet<>());
+        collectSearchResults(
+                LIBRARY_ROOT, key.toLowerCase(Locale.ROOT), results, new HashSet<>(), index);
         return results;
     }
 
     private void collectSearchResults(
-            String path, String key, List<FileEntryVO> results, Set<String> visited)
+            String path,
+            String key,
+            List<FileEntryVO> results,
+            Set<String> visited,
+            FileReferenceIndexCacheVO index)
             throws SQLException {
         if (results.size() >= 100 || !visited.add(path)) {
             return;
         }
-        for (FileEntryVO entry : list(path)) {
+        for (FileEntryVO entry : list(path, index)) {
             if (matches(entry, key)) {
                 results.add(entry);
                 if (results.size() >= 100) {
@@ -267,7 +330,7 @@ public class FileManagerService {
                 }
             }
             if ("directory".equals(entry.getType())) {
-                collectSearchResults(entry.getPath(), key, results, visited);
+                collectSearchResults(entry.getPath(), key, results, visited, index);
                 if (results.size() >= 100) {
                     return;
                 }
@@ -281,11 +344,11 @@ public class FileManagerService {
         return name.contains(key) || path.contains(key);
     }
 
-    public List<FileEntryVO> listBrokenLocalResourceReferences(String key) throws SQLException {
-        if (!this.webSiteService.isFeatureResourceReferenceEnabled()) {
-            return Collections.emptyList();
-        }
-        List<FileEntryVO> entries = referenceService.getMissingLocalResources(this::decorateEntry);
+    private List<FileEntryVO> listBrokenLocalResourceReferences(
+            String key, FileReferenceIndexCacheVO index) {
+        List<FileEntryVO> entries =
+                referenceService.getMissingLocalResources(
+                        index.getLocalReferences(), this::decorateEntry);
         if (StringUtils.isEmpty(key)) {
             return entries;
         }
@@ -432,6 +495,21 @@ public class FileManagerService {
         return uploadService.getCloudUrl(path, target.toString(), request, user);
     }
 
+    public boolean hasSavedReferences(String path) throws SQLException {
+        if (!path.startsWith(ATTACHED_ROOT + "/")) return false;
+        File target = resolveAndValidate(path);
+        String relative =
+                resolveAndValidate(ATTACHED_ROOT)
+                        .toPath()
+                        .normalize()
+                        .relativize(target.toPath().normalize())
+                        .toString()
+                        .replace(File.separatorChar, '/');
+        if (relative.isEmpty()) throw new IllegalArgumentException("Expected an attachment");
+        return referenceService.savedContentUsesPath(
+                ATTACHED_ROOT + "/" + relative, target.isDirectory());
+    }
+
     public boolean delete(String path) throws SQLException {
         if (!hasAction(path, FileEntryAction.DELETE)) {
             return false;
@@ -474,26 +552,50 @@ public class FileManagerService {
     public boolean rename(
             String path, String newName, boolean syncArticleReferences, AccountAccess actor)
             throws SQLException {
+        return renameResult(path, newName, syncArticleReferences, actor) != RenameResult.FAILED;
+    }
+
+    protected RenameResult renameResult(
+            String path, String newName, boolean syncArticleReferences, AccountAccess actor)
+            throws SQLException {
         if (syncArticleReferences && (actor == null || !AccountAction.FILE_MANAGE.allowed(actor))) {
             throw new PermissionErrorException();
         }
         if (!hasAction(path, FileEntryAction.RENAME)) {
-            return false;
+            return RenameResult.FAILED;
         }
         File target = resolveAndValidate(path);
+        if (newName == null
+                || newName.isBlank()
+                || newName.contains("/")
+                || newName.contains("\\")
+                || newName.contains("..")
+                || ".".equals(newName)
+                || newName.equals(target.getName())) {
+            return RenameResult.FAILED;
+        }
         File dest = new File(target.getParentFile(), newName);
         boolean directory = target.isDirectory();
-        boolean renamed = target.renameTo(dest);
-        if (renamed
-                && syncArticleReferences
-                && hasAction(path, FileEntryAction.UPDATE_REFERENCES)) {
+        try {
+            if (!syncArticleReferences || !hasAction(path, FileEntryAction.UPDATE_REFERENCES)) {
+                Files.move(target.toPath(), dest.toPath());
+                return RenameResult.RENAMED;
+            }
+            var pending = AttachmentRename.prepare(target.toPath(), dest.toPath());
+            String originalPath = referenceService.normalizePath(path);
             referenceService.replaceArticleResourceReferences(
                     actor,
-                    referenceService.normalizePath(path),
+                    originalPath,
                     referenceService.normalizePath(toRelativePath(path, newName)),
                     directory);
+            if (referenceService.revisionUsesPath(originalPath, directory)) {
+                return RenameResult.ORIGINAL_RETAINED;
+            }
+            pending.finish();
+            return RenameResult.RENAMED;
+        } catch (IOException failure) {
+            return RenameResult.FAILED;
         }
-        return renamed;
     }
 
     private String toRelativePath(String path, String newName) {

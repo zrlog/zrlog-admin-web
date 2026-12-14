@@ -18,7 +18,6 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class AIArticlePublishCheck implements ArticlePublishCheck {
-    private static final long PUBLISH_CHECK_WAIT_TIMEOUT_MILLIS = TimeUnit.SECONDS.toMillis(60);
     private final AIPublishCheckService publishing;
 
     @Inject
@@ -57,12 +56,13 @@ public final class AIArticlePublishCheck implements ArticlePublishCheck {
             AdminSseEmitter emitter,
             boolean wait)
             throws Exception {
+        if (publishCheckTask == null) return;
         sendPublishCheckIfReady(
                 publishCheckTask,
                 publishCheckSent,
                 emitter,
                 wait,
-                PUBLISH_CHECK_WAIT_TIMEOUT_MILLIS);
+                publishCheckTask.getPersistenceGuard().remainingMillis());
     }
 
     private void sendPublishCheckIfReady(
@@ -72,7 +72,8 @@ public final class AIArticlePublishCheck implements ArticlePublishCheck {
             boolean wait,
             long timeoutMillis)
             throws Exception {
-        if (publishCheckTask == null || (!wait && !publishCheckTask.getFuture().isDone())) {
+        if (publishCheckTask == null
+                || (!wait && timeoutMillis > 0 && !publishCheckTask.getFuture().isDone())) {
             return;
         }
         if (!publishCheckSent.compareAndSet(false, true)) {
@@ -80,7 +81,7 @@ public final class AIArticlePublishCheck implements ArticlePublishCheck {
         }
         try {
             PublishCheckResponse result =
-                    wait
+                    wait || timeoutMillis == 0
                             ? publishCheckTask.getFuture().get(timeoutMillis, TimeUnit.MILLISECONDS)
                             : publishCheckTask.getFuture().join();
             emitter.send("publish-check-complete", result);
@@ -88,6 +89,11 @@ public final class AIArticlePublishCheck implements ArticlePublishCheck {
             Throwable cause = Objects.requireNonNullElse(e.getCause(), e);
             while (cause instanceof CompletionException && cause.getCause() != null) {
                 cause = cause.getCause();
+            }
+            if (cause instanceof TimeoutException) {
+                sendCancelledPublishCheck(
+                        publishCheckTask, emitter, "admin.article.publishCheck.error.timeout");
+                return;
             }
             String message =
                     AIErrorMessages.message(cause, "admin.article.publishCheck.error.failed");

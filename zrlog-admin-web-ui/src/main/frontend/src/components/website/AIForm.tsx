@@ -30,6 +30,7 @@ const layout = {
 };
 
 export interface AIGlobalSettings {
+    ai_enabled: boolean;
     ai_prompt: string;
     ai_max_completion_tokens: number | null;
     ai_reasoning_enabled: boolean;
@@ -55,6 +56,7 @@ const AIForm = ({
     const savedPrompt = data.ai_prompt ?? "";
     const savedTokenLimit = data.ai_max_completion_tokens ?? null;
     const savedReasoning = data.ai_reasoning_enabled ?? true;
+    const enabled = data.ai_enabled ?? true;
     const [form] = Form.useForm<AIGlobalSettings>();
     const prompt = Form.useWatch("ai_prompt", form) ?? savedPrompt;
     const [promptEditorOpen, setPromptEditorOpen] = useState(false);
@@ -69,11 +71,12 @@ const AIForm = ({
 
     useEffect(() => {
         form.setFieldsValue({
+            ai_enabled: enabled,
             ai_prompt: savedPrompt,
             ai_max_completion_tokens: savedTokenLimit,
             ai_reasoning_enabled: savedReasoning,
         });
-    }, [form, savedPrompt, savedTokenLimit, savedReasoning]);
+    }, [form, savedPrompt, savedTokenLimit, savedReasoning, enabled]);
 
     useEffect(() => {
         let current = true;
@@ -135,12 +138,14 @@ const AIForm = ({
                 {...formLayout}
                 disabled={disabled || loading}
                 initialValues={{
+                    ai_enabled: enabled,
                     ai_prompt: savedPrompt,
                     ai_max_completion_tokens: savedTokenLimit,
                     ai_reasoning_enabled: savedReasoning,
                 }}
                 onFinish={(values) =>
                     onSubmit({
+                        ai_enabled: values.ai_enabled ?? enabled,
                         ai_prompt: values.ai_prompt ?? "",
                         ai_max_completion_tokens: values.ai_max_completion_tokens ?? null,
                         ai_reasoning_enabled: values.ai_reasoning_enabled ?? true,
@@ -157,6 +162,9 @@ const AIForm = ({
                 >
                     {res.globalSettings}
                 </h3>
+                <Form.Item name="ai_enabled" valuePropName="checked" label={res.aiEnabled} tooltip={res.aiEnabledTip}>
+                    <Switch aria-label={res.aiEnabled} />
+                </Form.Item>
                 <Form.Item
                     name="ai_max_completion_tokens"
                     label={res.aiMaxCompletionTokens}

@@ -55,3 +55,11 @@ rg -n '/api/admin/template/upload|operationId: uploadTemplate' docs/api/openapi.
 - `download`：文件或导出响应，不使用 JSON 响应包装。
 
 MCP 使用独立的[内容工具协议](mcp.md)，不从后台 OpenAPI 自动生成工具。
+
+## 4.1 编辑器内部会话
+
+以下接口只用于后台写作助手，要求当前账号有文章助手权限。响应使用 `private, no-store`。
+
+- 新建页首次发送时请求 `POST /api/admin/assistant/chat/draft?draftKey=<UUID>`。同页重试复用该键，不同页分别生成。返回的 `data.conversationId` 属于当前账号。省略参数时保留旧客户端的账号默认槽位。
+- 打开记录时请求 `GET /api/admin/assistant/chat/conversation?id=0&sessionId=<conversationId>`。具名会话的 `data.temporaryDraft` 表示当前账号能否继续写这份未绑定的草稿。历史记录只读。发送及首次保存均在服务端重新校验。
+- 首次创建文章后使用文章 ID 与原会话 ID 读取已迁移的消息。重复使用已绑定的页面键会被拒绝。刷新只恢复当前历史条目的会话标识，未发送的文字与附件仅保存在当前页面内存中。

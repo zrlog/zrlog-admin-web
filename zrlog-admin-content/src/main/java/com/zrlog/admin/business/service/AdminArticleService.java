@@ -14,6 +14,9 @@ import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.business.rest.response.CreateOrUpdateArticleResponse;
 import com.zrlog.admin.data.repository.AdminLogRepository;
+import com.zrlog.admin.data.repository.ArticleDraftRepository;
+import com.zrlog.admin.data.repository.LogVersionRepository;
+import com.zrlog.admin.data.repository.PublicationRepository;
 import com.zrlog.common.exception.ResourceLockedException;
 import com.zrlog.common.exception.UnknownException;
 import com.zrlog.data.security.AccountAccess;
@@ -28,6 +31,7 @@ import java.sql.Timestamp;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -66,16 +70,22 @@ public class AdminArticleService {
         this.locks = locks;
     }
 
-    private Lock getWriteLock(Integer logId) {
+    private DistributedLock getWriteLock(Integer logId) {
         // Existing articles share a lock across accounts; creation shares the max-id allocation
         // lock.
         return locks.create("write_article_" + (logId == null ? "create" : logId));
     }
 
-    private Lock lockForWrite(Integer logId) {
-        Lock lock = getWriteLock(logId);
+    Lock lockForWrite(Integer logId) {
+        return lockForWrite(logId, null);
+    }
+
+    private Lock lockForWrite(Integer logId, PublicationRepository.Receipt receipt) {
+        DistributedLock lock = getWriteLock(logId);
         try {
-            if (!lock.tryLock(20, TimeUnit.SECONDS)) {
+            String reference =
+                    logId == null || receipt == null ? null : receipt.lockReference(logId);
+            if (!lock.tryLock(20, TimeUnit.SECONDS, () -> false, reference)) {
                 throw new ResourceLockedException();
             }
         } catch (InterruptedException e) {
@@ -99,26 +109,35 @@ public class AdminArticleService {
             AccountAccess access = identities.revalidate(actor);
             permissionService.require(access, AccountAction.FILE_MANAGE);
             Log row = permissionService.article(access, logId, false);
-            var revision = articleVersionService.beforeUpdate(row);
             var changes = references.replace(row, from, to, prefix);
             if (changes.isEmpty()) return 0;
             int changedFields = changes.size();
-            changes.applyTo(row);
-            if (changes.getContent() != null) {
-                row.setPlainContent(ParseUtil.getPlainSearchText(row.getContent()));
-            }
-            commitUpdate(row, revision, Math.toIntExact(row.getVersion()), actor.getUserId());
+            commitUpdate(
+                    row,
+                    Math.toIntExact(row.getVersion()),
+                    actor.getUserId(),
+                    null,
+                    null,
+                    current -> {
+                        changes.applyTo(current);
+                        if (changes.getContent() != null) {
+                            current.setPlainContent(
+                                    ParseUtil.getPlainSearchText(current.getContent()));
+                        }
+                    });
             return changedFields;
         } finally {
             lock.unlock();
         }
     }
 
-    private void commitUpdate(
+    private Log commitUpdate(
             Log row,
-            ArticleVersionService.Revision revision,
             Integer expectedVersion,
-            Integer userId)
+            Integer userId,
+            UpdateArticleRequest draft,
+            PublicationRepository.Receipt receipt,
+            Consumer<Log> apply)
             throws SQLException {
         Long dbVersion = row.getVersion();
         if (expectedVersion == null
@@ -128,11 +147,63 @@ public class AdminArticleService {
             throw new UpdateArticleExpireException();
         }
         try {
-            if (logProvider.get().update(row)) {
-                articleVersionService.recordReversePatch(revision, row, userId);
-            }
+            return articleVersionService.write(
+                    write -> {
+                        // JDBC entities must be tracked by the transaction that updates them.
+                        Log current =
+                                write.transactional()
+                                        ? write.articles()
+                                                .findById(row.getId())
+                                                .orElseThrow(UpdateArticleExpireException::new)
+                                        : row;
+                        if (!Objects.equals(current.getVersion(), dbVersion)
+                                || !Objects.equals(current.getUserId(), row.getUserId()))
+                            throw new UpdateArticleExpireException();
+                        var revision = articleVersionService.beforeUpdate(current);
+                        boolean wasPublic = AccountPermissionService.isPublic(current);
+                        apply.accept(current);
+                        if (wasPublic && !AccountPermissionService.isPublic(current))
+                            write.prepareWithdrawal(current);
+                        if (!write.transactional()) {
+                            current =
+                                    articleVersionService.publishWebApi(
+                                            write, revision, current, userId, draft);
+                        } else if (write.articles().update(current)) {
+                            articleVersionService.recordReversePatch(
+                                    write, revision, current, userId);
+                        }
+                        if (draft != null) consumeDraft(write, draft, userId);
+                        if (receipt != null)
+                            write.recordPublication(
+                                    receipt,
+                                    Math.toIntExact(current.getId()),
+                                    Math.toIntExact(current.getVersion()));
+                        return current;
+                    });
         } catch (OptimisticLockException conflict) {
             throw new UpdateArticleExpireException();
+        }
+    }
+
+    private void consumeDraft(
+            LogVersionRepository.Write write, UpdateArticleRequest draft, int userId)
+            throws SQLException {
+        try {
+            boolean removed =
+                    write.drafts()
+                            .discard(
+                                    draft.getLogId(),
+                                    userId,
+                                    draft.getDraftId(),
+                                    draft.getDraftVersion());
+            if (!removed && write.transactional()) throw new UpdateArticleExpireException();
+        } catch (SQLException failure) {
+            if (write.transactional()) throw failure;
+            // WebAPI already committed the publication. Do not invite a second publish.
+            LOGGER.log(
+                    Level.WARNING,
+                    "Could not clear the published draft for article " + draft.getLogId(),
+                    failure);
         }
     }
 
@@ -144,16 +215,39 @@ public class AdminArticleService {
     CreateOrUpdateArticleResponse create(
             AccountAccess actor, CreateArticleRequest createArticleRequest, String runId)
             throws SQLException {
-        return save(actor, createArticleRequest, runId);
+        return save(actor, createArticleRequest, runId, null);
     }
 
     public CreateOrUpdateArticleResponse update(
             AccountAccess actor, UpdateArticleRequest updateArticleRequest) throws SQLException {
-        return save(actor, updateArticleRequest, null);
+        return save(actor, updateArticleRequest, null, null);
+    }
+
+    PublicationRepository publications() {
+        return logProvider.get().publications();
+    }
+
+    CreateOrUpdateArticleResponse restore(
+            AccountAccess actor, UpdateArticleRequest update, boolean automatic)
+            throws SQLException {
+        return save(actor, update, null, null, automatic);
+    }
+
+    CreateOrUpdateArticleResponse save(
+            AccountAccess actor,
+            CreateArticleRequest createArticleRequest,
+            String runId,
+            PublicationRepository.Receipt receipt)
+            throws SQLException {
+        return save(actor, createArticleRequest, runId, receipt, null);
     }
 
     private CreateOrUpdateArticleResponse save(
-            AccountAccess actor, CreateArticleRequest createArticleRequest, String runId)
+            AccountAccess actor,
+            CreateArticleRequest createArticleRequest,
+            String runId,
+            PublicationRepository.Receipt receipt,
+            Boolean restoredDigestMode)
             throws SQLException {
         if (Objects.isNull(createArticleRequest)
                 || StringUtils.isEmpty(createArticleRequest.getTitle())) {
@@ -168,7 +262,7 @@ public class AdminArticleService {
                 (createArticleRequest instanceof UpdateArticleRequest
                         ? ((UpdateArticleRequest) createArticleRequest).getLogId()
                         : null);
-        Lock lock = lockForWrite(logId);
+        Lock lock = lockForWrite(logId, receipt);
         try {
             AccountAccess access = identities.revalidate(actor);
             permissionService.require(
@@ -191,7 +285,9 @@ public class AdminArticleService {
                                 conversations.get(), ArticleConversationBindings.NONE);
                 try (var binding =
                         provider.prepareDraftConversationBinding(access, conversationId, runId)) {
-                    var saved = persistArticle(access, createArticleRequest, null, false);
+                    var saved =
+                            persistArticle(
+                                    access, createArticleRequest, null, false, receipt, null);
                     binding.bind(saved.getLogId());
                     return saved;
                 }
@@ -216,9 +312,17 @@ public class AdminArticleService {
                                     || createArticleRequest.isRubbish());
             if (clearsPublicState) {
                 return articlePinningService.withOrderLock(
-                        () -> persistArticle(actor, createArticleRequest, trackedRow, true));
+                        () ->
+                                persistArticle(
+                                        actor,
+                                        createArticleRequest,
+                                        trackedRow,
+                                        true,
+                                        receipt,
+                                        restoredDigestMode));
             }
-            return persistArticle(actor, createArticleRequest, trackedRow, false);
+            return persistArticle(
+                    actor, createArticleRequest, trackedRow, false, receipt, restoredDigestMode);
         } finally {
             lock.unlock();
         }
@@ -234,7 +338,29 @@ public class AdminArticleService {
             deleted =
                     articlePinningService.withOrderLock(
                             () -> {
-                                this.logProvider.get().delete(row);
+                                articleVersionService.write(
+                                        write -> {
+                                            Log article =
+                                                    write.articles()
+                                                            .findById(logId)
+                                                            .orElseThrow(
+                                                                    UpdateArticleExpireException
+                                                                            ::new);
+                                            if (!Objects.equals(
+                                                            article.getVersion(), row.getVersion())
+                                                    || !Objects.equals(
+                                                            article.getUserId(), row.getUserId()))
+                                                throw new UpdateArticleExpireException();
+                                            if (AccountPermissionService.isPublic(article))
+                                                write.prepareWithdrawal(article);
+                                            if (!write.deleteArticle(article))
+                                                throw new UpdateArticleExpireException();
+                                            write.drafts()
+                                                    .removeForDeletedArticle(
+                                                            Math.toIntExact(logId));
+                                            write.publications().removeArticle(logId);
+                                            return null;
+                                        });
                                 this.articlePinningService.normalizeOrderLocked();
                                 return true;
                             });
@@ -255,27 +381,68 @@ public class AdminArticleService {
         return deleted;
     }
 
+    private ArticleDraftRepository checkDraftForPublication(
+            AccountAccess actor, UpdateArticleRequest request, Log live) throws SQLException {
+        if (request.getDraftId() == null && request.getDraftVersion() == null) return null;
+        if (!AccountPermissionService.isPublic(live)
+                || request.isRubbish()
+                || request.isPrivacy()) {
+            throw new UpdateArticleExpireException();
+        }
+        var drafts = logProvider.get().drafts();
+        var draft =
+                drafts.find(request.getLogId(), actor.getUserId())
+                        .orElseThrow(UpdateArticleExpireException::new);
+        if (!Objects.equals(draft.getId(), request.getDraftId())
+                || !Objects.equals(draft.getVersion(), request.getDraftVersion())
+                || !Objects.equals(draft.getBaseVersion(), request.getVersion())) {
+            throw new UpdateArticleExpireException();
+        }
+        return drafts;
+    }
+
     private CreateOrUpdateArticleResponse persistArticle(
-            AccountAccess actor, CreateArticleRequest request, Log row, boolean normalizePinning)
+            AccountAccess actor,
+            CreateArticleRequest request,
+            Log row,
+            boolean normalizePinning,
+            PublicationRepository.Receipt receipt,
+            Boolean restoredDigestMode)
             throws SQLException {
         boolean wasPublic = AccountPermissionService.isPublic(row);
+        ArticleDigest digest = prepareDigest(actor, request, row, restoredDigestMode);
         if (row != null) {
-            // History, authorization and the optimistic write share this loaded entity.
-            var revision = articleVersionService.beforeUpdate(row);
-            applyRequest(row, actor, request, normalizePinning);
-            commitUpdate(
-                    row,
-                    revision,
-                    ((UpdateArticleRequest) request).getVersion(),
-                    actor.getUserId());
+            UpdateArticleRequest update = (UpdateArticleRequest) request;
+            var drafts = checkDraftForPublication(actor, update, row);
+            row =
+                    commitUpdate(
+                            row,
+                            update.getVersion(),
+                            actor.getUserId(),
+                            drafts == null ? null : update,
+                            receipt,
+                            current -> applyRequest(current, request, normalizePinning, digest));
             if (normalizePinning) articlePinningService.normalizeOrderLocked();
         } else {
             row = new Log();
             row.setId(logProvider.get().findMaxId() + 1);
             row.setReleaseTime(new Timestamp(System.currentTimeMillis()));
             row.setUserId(actor.getUserId());
-            applyRequest(row, actor, request, true);
-            logProvider.get().insert(row);
+            applyRequest(row, request, true, digest);
+            if (receipt == null) {
+                logProvider.get().insert(row);
+            } else {
+                Log created = row;
+                articleVersionService.write(
+                        write -> {
+                            write.articles().insert(created);
+                            write.recordPublication(
+                                    receipt,
+                                    Math.toIntExact(created.getId()),
+                                    Math.toIntExact(created.getVersion()));
+                            return null;
+                        });
+            }
         }
         CreateOrUpdateArticleResponse response = new CreateOrUpdateArticleResponse();
         response.setLogId(row.getId());
@@ -286,9 +453,38 @@ public class AdminArticleService {
         return response;
     }
 
-    private void applyRequest(
-            Log row, AccountAccess actor, CreateArticleRequest request, boolean normalizePinning)
+    private ArticleDigest prepareDigest(
+            AccountAccess actor,
+            CreateArticleRequest request,
+            Log previous,
+            Boolean restoredDigestMode)
             throws SQLException {
+        String digest =
+                Jsoup.clean(
+                        ObjectHelpers.requireNonNullElse(
+                                request.getDigest(),
+                                previous == null ? "" : Objects.toString(previous.getDigest(), "")),
+                        Safelist.basicWithImages());
+        if (restoredDigestMode != null) return new ArticleDigest(digest, restoredDigestMode);
+        boolean automatic =
+                StringUtils.isEmpty(digest)
+                        || (previous != null
+                                && ArticleDigest.isAutomatic(previous)
+                                && digest.equals(
+                                        Jsoup.clean(
+                                                Objects.toString(previous.getDigest(), ""),
+                                                Safelist.basicWithImages())));
+        if (automatic && !request.isRubbish()) {
+            long autoSize = userPreferenceService.effective(actor).editor.autoDigestLength;
+            if (autoSize < 0) digest = request.getContent();
+            else if (autoSize == 0) digest = "";
+            else digest = ParseUtil.autoDigest(request.getContent(), (int) autoSize);
+        }
+        return new ArticleDigest(digest, automatic);
+    }
+
+    private void applyRequest(
+            Log row, CreateArticleRequest request, boolean normalizePinning, ArticleDigest digest) {
         row.setContent(request.getContent());
         // Null/omitted values preserve arrangements selected by older clients.
         if (request.getArrange_plugin() != null) row.setArrangePlugin(request.getArrange_plugin());
@@ -305,18 +501,7 @@ public class AdminArticleService {
         row.setRubbish(request.isRubbish());
         if (normalizePinning && (request.isPrivacy() || request.isRubbish())) row.setSticky(0);
         row.setThumbnail(StringUtils.isEmpty(request.getThumbnail()) ? "" : request.getThumbnail());
-        String digest =
-                Jsoup.clean(
-                        ObjectHelpers.requireNonNullElse(request.getDigest(), ""),
-                        Safelist.basicWithImages());
-        if (StringUtils.isEmpty(digest) && !request.isRubbish()) {
-            long autoSize = userPreferenceService.effective(actor).editor.autoDigestLength;
-            if (autoSize < 0) row.setDigest(row.getContent());
-            else if (autoSize == 0) row.setDigest("");
-            else row.setDigest(ParseUtil.autoDigest(row.getContent(), (int) autoSize));
-        } else {
-            row.setDigest(digest);
-        }
+        digest.applyTo(row);
         row.setPlainContent(ParseUtil.getPlainSearchText(row.getContent()));
         row.setEditorType(request.getEditorType());
         String alias =

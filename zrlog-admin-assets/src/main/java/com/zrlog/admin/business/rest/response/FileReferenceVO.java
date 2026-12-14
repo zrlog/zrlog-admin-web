@@ -7,6 +7,21 @@ public class FileReferenceVO {
     private String alias;
     private boolean thumbnail;
     private boolean content;
+    private String draftKind;
+
+    public String getDraftKind() {
+        return draftKind;
+    }
+
+    public void setDraftKind(String draftKind) {
+        this.draftKind = draftKind;
+    }
+
+    public FileReferenceVO copySource() {
+        FileReferenceVO source = new FileReferenceVO(logId, title, alias);
+        source.draftKind = draftKind;
+        return source;
+    }
 
     public FileReferenceVO() {}
 

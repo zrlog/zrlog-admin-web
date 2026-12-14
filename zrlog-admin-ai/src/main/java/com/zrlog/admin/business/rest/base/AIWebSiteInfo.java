@@ -18,6 +18,16 @@ public class AIWebSiteInfo implements Validator {
     private String ai_prompt;
     private Integer ai_max_completion_tokens;
     private Boolean ai_reasoning_enabled = Boolean.TRUE;
+    private Boolean ai_enabled;
+
+    public Boolean getAi_enabled() {
+        return ai_enabled;
+    }
+
+    public void setAi_enabled(Boolean ai_enabled) {
+        this.ai_enabled = ai_enabled;
+    }
+
     private AIProviderType ai_image_provider;
     private String ai_image_model;
     private String ai_image_base_url;

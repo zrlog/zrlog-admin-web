@@ -24,6 +24,9 @@ import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -211,14 +214,33 @@ public class AIPublishCheckService {
     }
 
     public static final class PublishCheckPersistenceGuard {
+        private static final long MAX_WAIT = TimeUnit.SECONDS.toNanos(60);
+        private final LongSupplier clock;
+        private final long started;
         private boolean cancelled;
         private PublishCheckResponse committedResponse;
+
+        public PublishCheckPersistenceGuard() {
+            this(System::nanoTime);
+        }
+
+        PublishCheckPersistenceGuard(LongSupplier clock) {
+            this.clock = clock;
+            started = clock.getAsLong();
+        }
+
+        public long remainingMillis() {
+            long remaining = MAX_WAIT - (clock.getAsLong() - started);
+            return remaining <= 0 ? 0 : 1 + TimeUnit.NANOSECONDS.toMillis(remaining - 1);
+        }
 
         public synchronized PublishCheckResponse commit(PublishCheckCommit commit)
                 throws Exception {
             if (cancelled) {
                 throw new CancellationException();
             }
+            if (committedResponse != null) return committedResponse;
+            if (remainingMillis() == 0) throw new TimeoutException();
             PublishCheckResponse response = commit.commit();
             committedResponse = response;
             return response;

@@ -31,7 +31,10 @@ export const mergeArticleSynchronizationMetadata = (
         logId: savedArticle.logId,
         lastUpdateDate: savedArticle.lastUpdateDate,
         version: savedArticle.version,
+        draftId: savedArticle.draftId,
+        draftVersion: savedArticle.draftVersion,
         previewUrl: savedArticle.previewUrl,
+        canonicalUrl: savedArticle.canonicalUrl,
         socialPreview: savedArticle.socialPreview,
     };
     if (create && !currentArticle.alias?.trim()) {

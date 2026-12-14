@@ -26,22 +26,20 @@ public class AIToolService extends AIService {
             Pattern.compile("!?\\[[^\\]]*]\\(([^)\\s]+)(?:\\s+[\"'][^\"']*[\"'])?\\)");
     private static final Pattern BARE_URL_PATTERN =
             Pattern.compile("\\bhttps?://[^\\s<>\"')]+", Pattern.CASE_INSENSITIVE);
-    private final AIConfigService aIConfigService;
 
     @Inject
     public AIToolService(AIConfigService aIConfigService) {
-        this.aIConfigService = aIConfigService;
+        super(aIConfigService);
     }
 
     AIToolService(HttpClient client, AIConfigService aIConfigService) {
-        super(client);
-        this.aIConfigService = aIConfigService;
+        super(client, aIConfigService);
     }
 
     public OptimizeWebsiteDescriptionResponse optimizeWebsiteDescription(
             OptimizeWebsiteDescriptionRequest optimizeRequest)
             throws IOException, InterruptedException {
-        AIWebSiteInfo info = this.aIConfigService.ai();
+        AIWebSiteInfo info = configuration.ai();
         checkAiConfig(info);
         List<AIResponseEntry.AIContentEntry> messages =
                 List.of(
@@ -57,7 +55,7 @@ public class AIToolService extends AIService {
 
     public OptimizeAiPromptResponse optimizeAiPrompt(OptimizeAiPromptRequest optimizeRequest)
             throws IOException, InterruptedException {
-        AIWebSiteInfo info = this.aIConfigService.ai();
+        AIWebSiteInfo info = configuration.ai();
         checkAiConfig(info);
         List<AIResponseEntry.AIContentEntry> messages =
                 List.of(
@@ -79,7 +77,7 @@ public class AIToolService extends AIService {
     public GenerateArticleTitleResponse generateArticleTitles(
             GenerateArticleTitleRequest generateRequest, String conversationContext)
             throws IOException, InterruptedException {
-        AIWebSiteInfo info = this.aIConfigService.ai();
+        AIWebSiteInfo info = configuration.ai();
         checkAiConfig(info);
         List<AIResponseEntry.AIContentEntry> messages =
                 List.of(
@@ -103,7 +101,7 @@ public class AIToolService extends AIService {
     public ScoreArticleResponse scoreArticle(
             ScoreArticleRequest scoreRequest, String conversationContext)
             throws IOException, InterruptedException {
-        AIWebSiteInfo info = this.aIConfigService.ai();
+        AIWebSiteInfo info = configuration.ai();
         checkAiConfig(info);
         List<AIResponseEntry.AIContentEntry> messages =
                 List.of(
@@ -289,7 +287,7 @@ public class AIToolService extends AIService {
     private String requestArticleFieldCompletion(
             GenerateArticleFieldRequest request, AIPromptVO promptVO, String conversationContext)
             throws IOException, InterruptedException {
-        AIWebSiteInfo info = this.aIConfigService.ai();
+        AIWebSiteInfo info = configuration.ai();
         checkAiConfig(info);
         List<AIResponseEntry.AIContentEntry> messages =
                 List.of(

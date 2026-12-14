@@ -20,6 +20,7 @@ import java.util.*;
 
 /** Article queries used by content administration. */
 public class AdminLogRepository extends LogRepository {
+    private final DataSourceWrapper database;
     private static final Map<String, String> sortKeyMap = new HashMap<>();
 
     static {
@@ -34,6 +35,15 @@ public class AdminLogRepository extends LogRepository {
     @Inject
     public AdminLogRepository(DataSourceWrapper dataSource) {
         super(dataSource);
+        database = dataSource;
+    }
+
+    public ArticleDraftRepository drafts() {
+        return new ArticleDraftRepository(database);
+    }
+
+    public PublicationRepository publications() {
+        return new PublicationRepository(database);
     }
 
     private static String getPageSort(PageRequest pageRequest) {
@@ -41,10 +51,12 @@ public class AdminLogRepository extends LogRepository {
         if (orders == null || orders.isEmpty()) {
             return "l.logId desc";
         }
-        StringBuilder orderSort = new StringBuilder();
+        StringJoiner orderSort = new StringJoiner(", ");
         for (OrderBy orderBy : orders) {
-            orderSort.append(sortKeyMap.getOrDefault(orderBy.getSortKey(), "l.logId"));
-            orderSort.append(" ").append(orderBy.getDirection().name().toLowerCase());
+            orderSort.add(
+                    sortKeyMap.getOrDefault(orderBy.getSortKey(), "l.logId")
+                            + " "
+                            + orderBy.getDirection().name());
         }
         return orderSort.toString();
     }
@@ -156,22 +168,48 @@ public class AdminLogRepository extends LogRepository {
             searchParam.add(privateOwnerId);
         }
         String pageSort = getPageSort(pageRequest);
-        String sql =
+        String joined =
+                tableName
+                        + " l inner join user u on u.userId=l.userId inner join type t on t.typeId=l.typeId";
+        String from = " from " + joined + " where l.typeId is not null" + searchKeywords;
+        String columns =
                 "select l.*,t.typeName,l.logId as id,l.last_update_date as lastUpdateDate,t"
                         + ".alias as typeAlias,u.userName,u.header as header,(select count(commentId) from "
                         + CommentRepository.TABLE_NAME
-                        + " "
-                        + "where "
-                        + "logId=l.logId ) commentSize from "
-                        + tableName
-                        + " l inner join user u inner "
-                        + "join type t where u"
-                        + ".userId=l.userId"
-                        + searchKeywords
-                        + " and t.typeid=l.typeid and l.typeid is not null order "
-                        + "by "
-                        + pageSort;
-        return queryPageData(sql, pageRequest, searchParam.toArray(), ArticleBasicDTO.class);
+                        + " where logId=l.logId) commentSize";
+        String order = " order by " + pageSort;
+        return queryArticlePage(
+                pageRequest,
+                from,
+                searchParam.toArray(),
+                () -> {
+                    List<Object> args = new ArrayList<>(searchParam);
+                    String query = columns + from + order;
+                    if (pageRequest instanceof PageRequestImpl) {
+                        // Keep permission filters and both joins inside the page boundary.
+                        // Sorting by comment count needs that aggregate before applying LIMIT.
+                        if (pageSort.contains("commentSize")) {
+                            query += " limit ?,?";
+                        } else {
+                            String ids = "select l.logId" + from + order + " limit ?,?";
+                            query =
+                                    columns
+                                            + " from "
+                                            + joined
+                                            + " inner join ("
+                                            + ids
+                                            + ") p on p.logId=l.logId"
+                                            + order;
+                        }
+                        args.add(pageRequest.getOffset());
+                        args.add(pageRequest.getSize());
+                    }
+                    try {
+                        return queryList(query, ArticleBasicDTO.class, args.toArray());
+                    } catch (SQLException e) {
+                        throw new DAOException(e);
+                    }
+                });
     }
 
     public ArticleCounts getCounts() throws SQLException {
@@ -179,6 +217,17 @@ public class AdminLogRepository extends LogRepository {
     }
 
     public ArticleCounts getCounts(Integer authorId, Integer privateOwnerId) throws SQLException {
+        return countArticles(authorId, privateOwnerId, true);
+    }
+
+    /** The list only needs status totals. Omitting clicks lets the database use a covering index. */
+    public ArticleCounts getStatusCounts(Integer authorId, Integer privateOwnerId)
+            throws SQLException {
+        return countArticles(authorId, privateOwnerId, false);
+    }
+
+    private ArticleCounts countArticles(
+            Integer authorId, Integer privateOwnerId, boolean includeClicks) throws SQLException {
         List<Object> parameters = new ArrayList<>(Arrays.asList(false, false, true, true));
         if (authorId != null) {
             parameters.add(authorId);
@@ -191,9 +240,9 @@ public class AdminLogRepository extends LogRepository {
                 "SELECT count(1) AS totalCount,"
                         + "SUM(CASE WHEN l.rubbish = ? AND l.privacy = ? THEN 1 ELSE 0 END) AS publishedCount,"
                         + "SUM(CASE WHEN l.privacy = ? THEN 1 ELSE 0 END) AS privateCount,"
-                        + "SUM(CASE WHEN l.rubbish = ? THEN 1 ELSE 0 END) AS draftCount,"
-                        + "SUM(l.click) AS clickCount "
-                        + "FROM "
+                        + "SUM(CASE WHEN l.rubbish = ? THEN 1 ELSE 0 END) AS draftCount"
+                        + (includeClicks ? ",SUM(l.click) AS clickCount" : "")
+                        + " FROM "
                         + tableName
                         + " l "
                         + "inner join user u on u.userId = l.userId "

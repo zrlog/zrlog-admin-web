@@ -1,4 +1,6 @@
 import Typography from "@zrlog/ui/antd/Typography";
+import { Button } from "antd";
+import { correctionTarget } from "./proofread-correction";
 import { FunctionComponent } from "react";
 import { getRes } from "../../../../../utils/constants";
 import { WritingSkillPayload } from "../../writing-assistant.types";
@@ -12,11 +14,16 @@ type ProofreadToolPayload = Extract<WritingSkillPayload, { tool: "proofread" }>;
 const ProofreadToolContent: FunctionComponent<SpecificToolContentProps<ProofreadToolPayload>> = ({
     offline,
     loadingKey,
+    applyDisabled,
+    canApplyCorrection,
+    currentMarkdown,
+    onApplyValues,
     toolPayload,
     onRefine,
 }) => {
     const proofreadResult = toolPayload.payload;
     const items = proofreadResult.items || [];
+    const res = getRes().articleEdit.assistant;
     return (
         <WritingSkillResultCard tool={toolPayload.tool}>
             <ToolReportSummary summary={proofreadResult.summary} />
@@ -26,16 +33,39 @@ const ProofreadToolContent: FunctionComponent<SpecificToolContentProps<Proofread
                 </Typography.Paragraph>
             ) : (
                 <ToolReportList>
-                    {items.map((item, index) => (
-                        <ToolReportItem key={index} title={item.issue}>
-                            <ToolReportDetail label={getRes().articleEdit.assistant.reportOriginal} secondary>
-                                {item.original}
-                            </ToolReportDetail>
-                            <ToolReportDetail label={getRes().articleEdit.assistant.reportSuggestion} copyable>
-                                {item.suggestion}
-                            </ToolReportDetail>
-                        </ToolReportItem>
-                    ))}
+                    {items.map((item, index) => {
+                        const target = canApplyCorrection ? correctionTarget(currentMarkdown, item) : undefined;
+                        return (
+                            <ToolReportItem key={index} title={item.issue}>
+                                <ToolReportDetail
+                                    label={
+                                        target
+                                            ? res.correctionLine.replace("{line}", String(target.line))
+                                            : res.reportOriginal
+                                    }
+                                    secondary
+                                >
+                                    {item.original}
+                                </ToolReportDetail>
+                                <ToolReportDetail label={getRes().articleEdit.assistant.reportSuggestion} copyable>
+                                    {item.suggestion}
+                                </ToolReportDetail>
+                                {target ? (
+                                    <Button
+                                        size="small"
+                                        disabled={applyDisabled || !!loadingKey}
+                                        onClick={() => onApplyValues({ markdown: target.apply() })}
+                                    >
+                                        {res.applyCorrection}
+                                    </Button>
+                                ) : (
+                                    canApplyCorrection && (
+                                        <Typography.Text type="secondary">{res.correctionUnavailable}</Typography.Text>
+                                    )
+                                )}
+                            </ToolReportItem>
+                        );
+                    })}
                 </ToolReportList>
             )}
             <WritingSkillRefineActions

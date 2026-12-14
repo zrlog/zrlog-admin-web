@@ -15,10 +15,10 @@ import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.business.rest.response.*;
 import com.zrlog.admin.business.service.AdminPageDataFactory;
+import com.zrlog.admin.business.service.ArticleDraftService;
 import com.zrlog.admin.business.service.ArticlePublishingService;
 import com.zrlog.admin.business.service.ArticleQueryService;
 import com.zrlog.admin.business.service.UserPreferenceService;
-import com.zrlog.admin.util.AdminSseEmitter;
 import com.zrlog.admin.util.AdminStaticSiteSsePublisher;
 import com.zrlog.admin.web.annotation.RefreshCache;
 import com.zrlog.admin.web.annotation.RequiresAction;
@@ -29,6 +29,7 @@ import com.zrlog.business.plugin.type.StaticSiteType;
 import com.zrlog.business.util.ControllerUtil;
 import com.zrlog.common.controller.BaseController;
 import com.zrlog.common.exception.ArgsException;
+import com.zrlog.common.rest.response.ApiStandardResponse;
 import com.zrlog.data.security.AccountAction;
 import com.zrlog.util.ZrLogUtil;
 import jakarta.inject.Inject;
@@ -47,6 +48,7 @@ public class AdminArticleController extends BaseController {
     private final AdminPageDataFactory pages;
 
     private final ArticleQueryService articleService;
+    private final ArticleDraftService drafts;
     private final Supplier<ArticlePublishCheck> publishCheck;
     private final ArticlePublishingService publishingService;
     private final AdminStaticSiteSsePublisher staticSitePublisher;
@@ -54,6 +56,7 @@ public class AdminArticleController extends BaseController {
     @Inject
     public AdminArticleController(
             ArticleQueryService articleService,
+            ArticleDraftService drafts,
             ArticlePublishingService publishingService,
             AdminStaticSiteSsePublisher staticSitePublisher,
             Supplier<ArticlePublishCheck> publishCheck,
@@ -66,6 +69,7 @@ public class AdminArticleController extends BaseController {
         this.pages = pages;
         this.publishCheck = Objects.requireNonNull(publishCheck);
         this.articleService = articleService;
+        this.drafts = drafts;
         this.staticSitePublisher = staticSitePublisher;
         this.publishingService = publishingService;
     }
@@ -97,16 +101,7 @@ public class AdminArticleController extends BaseController {
             conditional = AccountAction.ARTICLE_PUBLISH,
             descriptionKey = "article.create")
     public void create() throws SQLException, IOException {
-        CreateArticleRequest body = getRequestBodyWithNullCheck(CreateArticleRequest.class);
-        publishingService.prepareRequest(body);
-        var actor = requestIdentity.current();
-        var audit = AdminAuditContexts.from(request, actor.getUserId());
-        if (publishingService.shouldUseTransparentPublishStream(body)) {
-            writeTransparentPublishStream(body, () -> publishingService.create(actor, body, audit));
-            return;
-        }
-        CreateOrUpdateArticleResponse create = publishingService.create(actor, body, audit);
-        renderArticleSaveResponse(body, create);
+        save(getRequestBodyWithNullCheck(CreateArticleRequest.class));
     }
 
     @RequestMethod(method = HttpMethod.POST)
@@ -115,72 +110,69 @@ public class AdminArticleController extends BaseController {
             conditional = AccountAction.ARTICLE_PUBLISH,
             descriptionKey = "article.update")
     public void update() throws SQLException, IOException {
-        UpdateArticleRequest body = getRequestBodyWithNullCheck(UpdateArticleRequest.class);
+        save(getRequestBodyWithNullCheck(UpdateArticleRequest.class));
+    }
+
+    private void save(CreateArticleRequest body) throws SQLException, IOException {
         publishingService.prepareRequest(body);
         var actor = requestIdentity.current();
         var audit = AdminAuditContexts.from(request, actor.getUserId());
         if (publishingService.shouldUseTransparentPublishStream(body)) {
-            writeTransparentPublishStream(body, () -> publishingService.update(actor, body, audit));
+            writeTransparentPublishStream(
+                    body, () -> publishingService.saveFromEditor(actor, body, audit, request));
             return;
         }
-        CreateOrUpdateArticleResponse update = publishingService.update(actor, body, audit);
-        renderArticleSaveResponse(body, update);
+        renderArticleSaveResponse(
+                body, publishingService.saveFromEditor(actor, body, audit, request));
+    }
+
+    @ResponseBody
+    @RequestMethod(method = HttpMethod.GET)
+    @RequiresAction(value = AccountAction.ARTICLE_READ, descriptionKey = "article.editor")
+    public ApiStandardResponse<ArticlePublicationStatus> publication() throws SQLException {
+        return publicationStatus(false);
+    }
+
+    @ResponseBody
+    @RequestMethod(method = HttpMethod.POST)
+    @RequiresAction(value = AccountAction.ARTICLE_PUBLISH, descriptionKey = "article.update")
+    public ApiStandardResponse<ArticlePublicationStatus> retryPublication() throws SQLException {
+        return publicationStatus(true);
+    }
+
+    private ApiStandardResponse<ArticlePublicationStatus> publicationStatus(boolean retry)
+            throws SQLException {
+        response.addHeader("Cache-Control", "private, no-store");
+        return new ApiStandardResponse<>(
+                publishingService.publication(
+                        requestIdentity.current(),
+                        getParamWithEmptyCheck("publishId"),
+                        request,
+                        retry));
     }
 
     private void renderArticleSaveResponse(
             CreateArticleRequest body, CreateOrUpdateArticleResponse saveResponse)
             throws SQLException, IOException {
-        boolean transparentPublish = publishingService.isTransparentPublish(body, saveResponse);
-        AdminPageDataResponse<ArticleGlobalResponse> detail =
-                publishingService.articleResponse(
-                        requestIdentity.current(), saveResponse, !transparentPublish, request);
-        if (!transparentPublish) {
-            response.renderJson(detail);
+        if (publishingService.isTransparentPublish(body, saveResponse)) {
+            writeTransparentPublishStream(body, () -> saveResponse);
             return;
         }
-        writeTransparentPublishStream(detail, body);
+        response.renderJson(
+                publishingService.editorResponse(
+                        requestIdentity.current(),
+                        saveResponse,
+                        true,
+                        request,
+                        body.getPublishId()));
     }
 
     private void writeTransparentPublishStream(CreateArticleRequest body, ArticleSaveTask saveTask)
             throws IOException {
+        List<StaticSiteType> siteTypes = List.of(StaticSiteType.BLOG);
         AtomicReference<AdminPageDataResponse<ArticleGlobalResponse>> detailRef =
                 new AtomicReference<>();
-        writeTransparentPublishStream(
-                body,
-                detailRef,
-                emitter -> {
-                    CreateOrUpdateArticleResponse saveResponse = saveTask.save();
-                    AdminPageDataResponse<ArticleGlobalResponse> detail =
-                            publishingService.articleResponse(
-                                    requestIdentity.current(), saveResponse, false, request);
-                    detailRef.set(detail);
-                    emitter.send("publish-start", AdminSsePayloads.message(detail.getMessage()));
-                    emitter.send("article", detail);
-                    return detail;
-                });
-    }
-
-    private void writeTransparentPublishStream(
-            AdminPageDataResponse<ArticleGlobalResponse> detail, CreateArticleRequest body)
-            throws IOException {
-        AtomicReference<AdminPageDataResponse<ArticleGlobalResponse>> detailRef =
-                new AtomicReference<>(detail);
-        writeTransparentPublishStream(
-                body,
-                detailRef,
-                emitter -> {
-                    emitter.send("publish-start", AdminSsePayloads.message(detail.getMessage()));
-                    emitter.send("article", detail);
-                    return detail;
-                });
-    }
-
-    private void writeTransparentPublishStream(
-            CreateArticleRequest body,
-            AtomicReference<AdminPageDataResponse<ArticleGlobalResponse>> detailRef,
-            PublishStartWriter publishStartWriter)
-            throws IOException {
-        List<StaticSiteType> siteTypes = List.of(StaticSiteType.BLOG);
+        AtomicReference<CreateOrUpdateArticleResponse> saved = new AtomicReference<>();
         AtomicReference<ArticlePublishCheck.PublishProgress> progressRef =
                 new AtomicReference<>(ArticlePublishCheck.PublishProgress.NONE);
         staticSitePublisher.write(
@@ -190,8 +182,17 @@ public class AdminArticleController extends BaseController {
                 "static-error",
                 siteTypes,
                 emitter -> {
-                    AdminPageDataResponse<ArticleGlobalResponse> detail =
-                            publishStartWriter.write(emitter);
+                    saved.set(saveTask.save());
+                    var detail =
+                            publishingService.editorResponse(
+                                    requestIdentity.current(),
+                                    saved.get(),
+                                    false,
+                                    request,
+                                    body.getPublishId());
+                    detailRef.set(detail);
+                    emitter.send("publish-start", AdminSsePayloads.message(detail.getMessage()));
+                    emitter.send("article", detail);
                     progressRef.set(
                             Objects.requireNonNullElse(publishCheck.get(), ArticlePublishCheck.NONE)
                                     .beginPublishCheck(
@@ -200,7 +201,11 @@ public class AdminArticleController extends BaseController {
                                             body,
                                             emitter));
                 },
-                () -> publishingService.updateBlogCacheWithStaticSyncNotice(request),
+                () -> {
+                    if (body.getPublishId() == null)
+                        publishingService.updateBlogCacheWithStaticSyncNotice(request);
+                    else saved.get().publicationTask().join();
+                },
                 emitter -> progressRef.get().progress(emitter),
                 emitter -> {
                     AdminPageDataResponse<ArticleGlobalResponse> detail = detailRef.get();
@@ -247,7 +252,19 @@ public class AdminArticleController extends BaseController {
     @RequestMethod(method = HttpMethod.GET)
     public AdminPageDataResponse<ArticleGlobalResponse> articleEdit() throws SQLException {
         String id = request.getParaToStr("id", "");
-        return articleService.loadDetailById(requestIdentity.current(), id, request);
+        var actor = requestIdentity.current();
+        var detail = articleService.loadDetailById(actor, id, request);
+        var article = detail.getData().getArticle();
+        if (article != null
+                && article.getLogId() != null
+                && article.getLogId() > 0
+                && !article.isRubbish()
+                && !article.isPrivacy()
+                && actor.canPublish()
+                && AccountAction.ARTICLE_UPDATE.allowed(actor)) {
+            detail.getData().editingDraft = drafts.load(actor, article.getLogId());
+        }
+        return detail;
     }
 
     /**
@@ -272,12 +289,5 @@ public class AdminArticleController extends BaseController {
     private interface ArticleSaveTask {
 
         CreateOrUpdateArticleResponse save() throws Exception;
-    }
-
-    @FunctionalInterface
-    private interface PublishStartWriter {
-
-        AdminPageDataResponse<ArticleGlobalResponse> write(AdminSseEmitter emitter)
-                throws Exception;
     }
 }

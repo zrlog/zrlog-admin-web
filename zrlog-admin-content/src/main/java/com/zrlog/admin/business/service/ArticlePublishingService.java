@@ -8,12 +8,15 @@ import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.business.rest.response.AdminPageDataResponse;
 import com.zrlog.admin.business.rest.response.ArticleGlobalResponse;
+import com.zrlog.admin.business.rest.response.ArticlePublicationStatus;
 import com.zrlog.admin.business.rest.response.CreateOrUpdateArticleResponse;
 import com.zrlog.admin.business.rest.response.DeleteResponse;
 import com.zrlog.admin.business.type.AdminAuditAction;
+import com.zrlog.admin.data.repository.PublicationRepository;
 import com.zrlog.business.plugin.type.StaticSiteType;
 import com.zrlog.business.service.CacheRefreshService;
 import com.zrlog.business.service.MarkdownRenderer;
+import com.zrlog.common.exception.ArgsException;
 import com.zrlog.data.exception.DAOException;
 import com.zrlog.data.security.AccountAccess;
 import com.zrlog.util.I18nUtil;
@@ -166,6 +169,7 @@ public class ArticlePublishingService {
                                         boolean removed =
                                                 articleService.delete(actor, Long.valueOf(id));
                                         if (removed) {
+                                            cacheRefresh.invalidatePublicPages();
                                             this.adminAuditService.record(
                                                     audit, AdminAuditAction.DELETE_ARTICLE, id);
                                         }
@@ -182,6 +186,136 @@ public class ArticlePublishingService {
                 && request.isTransparentPublish()
                 && !request.isRubbish()
                 && !request.isPrivacy();
+    }
+
+    public CreateOrUpdateArticleResponse saveFromEditor(
+            AccountAccess actor,
+            CreateArticleRequest body,
+            AdminAuditContext audit,
+            HttpRequest request)
+            throws SQLException {
+        String id = body.getPublishId();
+        if (id != null && (scheduled(body) || body.isPrivacy() || body.isRubbish()))
+            throw new com.zrlog.common.exception.ArgsException("publishId");
+        if (id == null)
+            return body instanceof UpdateArticleRequest
+                    ? update(actor, (UpdateArticleRequest) body, audit)
+                    : create(actor, body, audit);
+        PublicationReceipts.validate(actor.getUserId(), id);
+        var store = articleService.publications();
+        var reserved = store.reserve(actor.getUserId(), id);
+        try {
+            var saved = articleService.save(actor, body, null, reserved);
+            schedulePublication(actor, body, saved, audit, false);
+            if (!(body instanceof UpdateArticleRequest))
+                adminAuditService.record(audit, AdminAuditAction.CREATE_ARTICLE, body.getTitle());
+            recordPublication(body, saved, audit);
+            var task =
+                    saved.isPublicCacheRefreshRequired()
+                            ? cacheRefresh.updateCacheAsync(request, List.of(StaticSiteType.BLOG))
+                            : java.util.concurrent.CompletableFuture.completedFuture(false);
+            saved.setPublicationTask(
+                    observe(
+                            store,
+                            reserved,
+                            Math.toIntExact(saved.getLogId()),
+                            saved.getVersion(),
+                            task));
+            return saved;
+        } catch (RuntimeException | SQLException error) {
+            try {
+                store.rejectRolledBack(reserved);
+            } catch (SQLException | RuntimeException cleanup) {
+                error.addSuppressed(cleanup);
+            }
+            throw error;
+        }
+    }
+
+    private java.util.concurrent.CompletableFuture<Boolean> observe(
+            PublicationRepository store,
+            PublicationRepository.Receipt previous,
+            int articleId,
+            int version,
+            java.util.concurrent.CompletableFuture<Boolean> task) {
+        return task.whenComplete(
+                (generated, failure) -> {
+                    String state =
+                            failure != null
+                                    ? "failed"
+                                    : Boolean.TRUE.equals(generated) ? "success" : "not-required";
+                    try {
+                        if (!store.finish(previous, articleId, version, state)) return;
+                        if (failure != null || Boolean.TRUE.equals(generated))
+                            recordBlogStaticSiteSync(failure == null);
+                    } catch (SQLException | RuntimeException error) {
+                        LOGGER.log(
+                                Level.WARNING,
+                                "Could not record publication refresh result",
+                                error);
+                    }
+                });
+    }
+
+    private static PublicationRepository.Receipt lookup(
+            PublicationRepository store, int owner, String id) throws SQLException {
+        PublicationReceipts.validate(owner, id);
+        return store.find(owner, id)
+                .filter(row -> !"removed".equals(row.state()))
+                .orElseThrow(() -> new ArgsException("publishId"));
+    }
+
+    public ArticlePublicationStatus publication(
+            AccountAccess actor, String id, HttpRequest request, boolean retry)
+            throws SQLException {
+        var store = articleService.publications();
+        var receipt = lookup(store, actor.getUserId(), id);
+        if (receipt.logId() == 0)
+            return new ArticlePublicationStatus(id, 0, 0, receipt.state(), false);
+        var article = permissions.article(actor, receipt.logId(), retry);
+        boolean current =
+                article.getVersion() == receipt.articleVersion()
+                        && !Boolean.TRUE.equals(article.getPrivacy())
+                        && !Boolean.TRUE.equals(article.getRubbish());
+        if (retry && current) {
+            AccountPermissionService.requireActions(
+                    actor, List.of("article.read", "article.update", "article.publish"));
+            if (store.retry(receipt))
+                observe(
+                        store,
+                        receipt,
+                        receipt.logId(),
+                        receipt.articleVersion(),
+                        cacheRefresh.updateCacheAsync(request, List.of(StaticSiteType.BLOG)));
+            receipt = lookup(store, actor.getUserId(), id);
+        }
+        return new ArticlePublicationStatus(
+                id,
+                receipt.logId(),
+                receipt.articleVersion(),
+                receipt.state(),
+                current,
+                receipt.retryable());
+    }
+
+    public AdminPageDataResponse<ArticleGlobalResponse> editorResponse(
+            AccountAccess actor,
+            CreateOrUpdateArticleResponse saved,
+            boolean refreshCache,
+            HttpRequest request,
+            String id)
+            throws SQLException {
+        var detail = articleResponse(actor, saved, refreshCache && id == null, request);
+        if (id != null) {
+            detail.getData().publication =
+                    new ArticlePublicationStatus(
+                            id,
+                            saved.getLogId(),
+                            saved.getVersion(),
+                            PublicationReceipts.status(saved.publicationTask()),
+                            detail.getData().getArticle().getVersion() == saved.getVersion());
+        }
+        return detail;
     }
 
     public boolean isTransparentPublish(
@@ -213,6 +347,8 @@ public class ArticlePublishingService {
             throws SQLException {
         boolean scheduled = preparePublication(actor, body);
         CreateOrUpdateArticleResponse response = articleService.update(actor, body);
+        if (response.isPublicCacheRefreshRequired() && (body.isPrivacy() || body.isRubbish()))
+            cacheRefresh.invalidatePublicPages();
         schedulePublication(actor, body, response, audit, scheduled);
         recordPublication(body, response, audit);
         return response;

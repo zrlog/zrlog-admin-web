@@ -364,7 +364,8 @@ public class TemplateControllerTest {
                                 ApplicationServicesFixture.site(applicationConfig),
                                 () -> "test",
                                 ApplicationServicesFixture.messages(testDataSource)),
-                        AccountServicesFixture.component(testDataSource).requestIdentity());
+                        AccountServicesFixture.component(testDataSource).requestIdentity(),
+                        () -> null);
         setControllerField(controller, "request", request(params, body, file));
         setControllerField(controller, "response", response.response());
         return controller;

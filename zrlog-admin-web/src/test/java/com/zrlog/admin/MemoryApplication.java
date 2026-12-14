@@ -55,6 +55,21 @@ public class MemoryApplication {
         int port = resolvePort(args);
 
         DevZrLogConfig config = prepareRuntime(port);
+        if (Boolean.getBoolean("zrlog.test.rewrite")) {
+            var candidate =
+                    new com.zrlog.admin.business.rest.response.AIResponseEntry.AIContentEntry(
+                            "assistant", "改稿建议");
+            candidate.setMessageId("memory-rewrite");
+            candidate.setTool("rewrite");
+            candidate.setPayload(Map.of("markdown", "H2 改稿候选正文", "summary", "改稿建议"));
+            config.getServerConfig()
+                    .getBindings()
+                    .build()
+                    .get(com.zrlog.admin.web.di.ai.AIComponent.class)
+                    .conversations()
+                    .captureAccount(1)
+                    .appendAIMessageEntries(List.of(candidate), 1L);
+        }
         WebServerBuilder build = new WebServerBuilder.Builder().config(config).build();
         LOGGER.info(
                 "Start ZrLog admin memory application at http://127.0.0.1:"
@@ -78,6 +93,23 @@ public class MemoryApplication {
 
     static DevZrLogConfig prepareConfig(int port, String contextPath) {
         return new MemoryZrLogConfig(port, null, contextPath);
+    }
+
+    static DevZrLogConfig prepareConfig(
+            int port,
+            String contextPath,
+            java.util.function.UnaryOperator<com.hibegin.common.dao.DataSourceWrapper> decorate) {
+        return new MemoryZrLogConfig(port, null, contextPath) {
+            @Override
+            public synchronized com.hibegin.common.dao.DataSourceWrapper configDatabase()
+                    throws Exception {
+                // Modules bind to the first data source during superclass construction.
+                boolean initializing = dataSource == null;
+                var original = super.configDatabase();
+                if (initializing && original != null) dataSource = decorate.apply(original);
+                return dataSource;
+            }
+        };
     }
 
     static int resolvePort(String[] args) {
@@ -158,14 +190,49 @@ public class MemoryApplication {
 
     private static class MemoryPluginCorePlugin implements PluginCorePlugin {
         @Override
+        public boolean refreshCacheWithinBudget(
+                String cacheVersion, String triggerId, int actorId, long remainingMillis) {
+            return Boolean.getBoolean("zrlog.test.acceptPluginRefresh")
+                    && cacheVersion != null
+                    && triggerId != null
+                    && actorId > 0
+                    && remainingMillis > 0;
+        }
+
+        @Override
         public boolean refreshCache(String cacheVersion, HttpRequest request) {
+            if (Boolean.getBoolean("zrlog.test.failInteractiveRefresh")
+                    && request != null
+                    && !request.getUri().endsWith("/article/retryPublication"))
+                throw new IllegalStateException("Simulated interactive refresh failure");
             return false;
         }
 
         @Override
         public CloseResponseHandle getContext(
                 String uri, HttpMethod method, HttpRequest request, AdminTokenVO adminTokenVO) {
-            return new CloseResponseHandle();
+            var response = new CloseResponseHandle();
+            Integer port = Integer.getInteger("zrlog.test.staticViewPort");
+            if (port == null) return response;
+            var view =
+                    java.net.http.HttpRequest.newBuilder(
+                                    java.net.URI.create("http://127.0.0.1:" + port + "/view"))
+                            .timeout(java.time.Duration.ofSeconds(3))
+                            .build();
+            try {
+                response.handle(
+                        view,
+                        java.net.http.HttpClient.newHttpClient()
+                                .send(
+                                        view,
+                                        java.net.http.HttpResponse.BodyHandlers.ofInputStream()));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            return response;
         }
 
         @Override

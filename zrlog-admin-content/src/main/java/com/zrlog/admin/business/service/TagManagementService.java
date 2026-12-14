@@ -120,7 +120,6 @@ public class TagManagementService {
         response.setSourceTag(sourceTag);
         response.setTargetTag(remove ? "" : targetTag);
         response.setOperation(operation);
-        LogRepository logDao = this.logProvider.get();
         long affected = 0;
         long updated = 0;
         for (ArticleBasicDTO row : rows) {
@@ -142,22 +141,13 @@ public class TagManagementService {
                 int version = ((Number) row.getVersion()).intValue();
                 // This explicit projection supports a conditional bulk edit without loading article
                 // bodies.
-                if (version == Integer.MAX_VALUE
-                        || !logDao.execute(
-                                "UPDATE log SET keywords=?,last_update_date=?,version=version+1 WHERE logId=? AND keywords=? AND version=?",
-                                afterKeywords.isEmpty() ? null : afterKeywords,
-                                new java.sql.Timestamp(System.currentTimeMillis()).toString(),
-                                logId,
-                                beforeKeywords,
-                                version)) continue;
-                versions.recordKeywordPatch(
+                if (versions.updateKeywords(
                         logId.intValue(),
-                        version + 1,
+                        version,
                         row.getTitle(),
                         beforeKeywords,
                         afterKeywords.isEmpty() ? null : afterKeywords,
-                        actor.getUserId());
-                updated += 1;
+                        actor.getUserId())) updated += 1;
             }
         }
         response.setAffectedArticleCount(affected);

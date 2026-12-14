@@ -8,7 +8,7 @@ import jakarta.inject.Inject;
 public final class AssistantTaskRepository extends BaseRepository<AssistantTask, String> {
     @Inject
     public AssistantTaskRepository(DataSourceWrapper source) {
-        super(AssistantTask.class, source);
+        super(AssistantTask.class, AssistantTimeSource.forTasks(source));
     }
 
     public static final java.util.List<String> CONTENT_FIELDS =

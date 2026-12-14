@@ -38,12 +38,15 @@ public class TemplateController extends BaseController {
     private final AdminPageDataFactory pages;
 
     private final TemplateService templateService;
+    private final java.util.function.Supplier<com.zrlog.data.ThemePreviewRenderer> previews;
 
     @Inject
     public TemplateController(
             TemplateService templateService,
             AdminPageDataFactory pages,
-            AdminRequestIdentity requestIdentity) {
+            AdminRequestIdentity requestIdentity,
+            java.util.function.Supplier<com.zrlog.data.ThemePreviewRenderer> previews) {
+        this.previews = previews;
         this.requestIdentity = requestIdentity;
         this.pages = pages;
         this.templateService = templateService;
@@ -137,6 +140,22 @@ public class TemplateController extends BaseController {
                     AdminAuditContexts.from(request, AdminTokenThreadLocal.getUserId()));
         }
         return new UpdateRecordResponse();
+    }
+
+    @ResponseBody
+    @RequestMethod(method = HttpMethod.POST)
+    @RequiresAction(value = AccountAction.SITE_CONFIGURE, descriptionKey = "template.preview")
+    public ApiStandardResponse<String> previewConfig() throws Exception {
+        response.addHeader("Cache-Control", "private, no-store");
+        response.addHeader("X-Content-Type-Options", "nosniff");
+        var param = getRequestBodyWithNullCheck(UpdateTemplateConfigRequest.class);
+        var blog = previews.get();
+        if (blog == null) return new ApiStandardResponse<>("");
+        String template = param.getTemplate();
+        var values = templateService.previewSettings(template, param);
+        return new ApiStandardResponse<>(
+                com.zrlog.admin.util.PreviewHtml.sanitize(
+                        blog.renderHome(request, template, values)));
     }
 
     @ResponseBody

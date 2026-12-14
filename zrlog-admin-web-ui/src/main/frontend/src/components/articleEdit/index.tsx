@@ -1,7 +1,18 @@
 import { useUiApp, useUiMessage } from "@zrlog/ui/feedback";
 import { isModuleEnabled } from "../../utils/module-capabilities";
-import { FunctionComponent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+    FunctionComponent,
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
 import { InputRef } from "antd";
+import Alert from "antd/es/alert";
+import Button from "antd/es/button";
 import Divider from "antd/es/divider";
 import Card from "antd/es/card";
 import { getRealRouteUrl, getRes, tryAppendBackendServerUrl } from "../../utils/constants";
@@ -22,8 +33,8 @@ import { AIStateCache } from "@zrlog/editor/dist/ai/AIStateCache";
 import { useNavigate } from "react-router-dom";
 import PublishStatusBar from "./publish-status-bar";
 import { useAssistantConversation } from "../assistant/use-assistant-conversation";
-import { assistantComposerScope } from "../assistant/chat/assistant-composer-drafts";
-import useWritingConversation from "../assistant/writing/use-writing-conversation";
+import { createWritingScope, writingComposerKey } from "../assistant/chat/assistant-composer-drafts";
+import useWritingConversation, { useDraftViewKey } from "../assistant/writing/use-writing-conversation";
 import { getSsDate } from "../../base/SsData";
 import useArticleEditUiState from "./use-article-edit-ui-state";
 import ArticleVersionConflict from "./version-sync/article-version-conflict";
@@ -32,9 +43,16 @@ import { markdownToHtml } from "@zrlog/editor/dist/editor/utils/marked-utils";
 import { buildMarkdownImportedArticle, buildMarkdownImportedPatch } from "./markdown-import";
 import { MarkdownImportApplyOptions } from "./markdown-import-modal";
 import ArticlePublishReviewModal from "./article-publish-review-modal";
+import ArticleLinkModal from "./article-link-modal";
+import ArticleSeriesModal from "./article-series-modal";
+import OfflineCopyModal from "./offline-copy-modal";
+import PublicationNotices from "./publication-notices";
+import AuthorStyleModal from "./author-style-modal";
 import { ArticlePublishReviewTarget } from "./article-publish-review";
 import { createDraftAiSaveGate } from "./draft-ai-save-gate";
 import useArticleEditorDocument from "./use-article-editor-document";
+import ArticleImageModal, { ImageSelection } from "./article-image-modal";
+import { hasAction } from "../../utils/account-access";
 import useArticleEditorScreens from "./use-article-editor-screens";
 import useArticleEditorHeight from "./use-article-editor-height";
 
@@ -47,6 +65,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     updateCache,
 }) => {
     const location = useLocation();
+    const draftViewKey = useDraftViewKey(location.key, data.article.logId);
     const editCardRef = useRef<HTMLDivElement>(null);
     const getEditCard = useCallback(() => editCardRef.current as HTMLElement, []);
     const suppressedEditorMarkdownRef = useRef<string>();
@@ -73,7 +92,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         updateVersionDrawerOpen,
         updateArticleAssistantOpen,
         updatePublishStatus,
-    } = useArticleEditUiState(data.article.logId, location.search);
+    } = useArticleEditUiState(data.article.logId, location.search, draftViewKey);
     const titleRef = useRef<InputRef>(null);
     const aliasRef = useRef<InputRef>(null);
     const digestRef = useRef<InputRef>(null);
@@ -85,6 +104,8 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     const axiosInstance = useAxiosBaseInstance(getEditCard);
     const navigate = useNavigate();
     const writingDraftConversation = useRef<string>();
+    const accountKey = getSsDate().key;
+    const writingScope = useMemo(createWritingScope, [accountKey]);
     const draftAiSaveGate = useMemo(createDraftAiSaveGate, []);
     const draftAiPendingCount = useSyncExternalStore(
         draftAiSaveGate.subscribe,
@@ -94,14 +115,17 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     const {
         applyGeneratedCover,
         applyImportedArticle,
-        getLocalCacheKey,
         createImportedDraft,
         handleValuesChange,
         getCurrentArticle,
         isSaving,
         retryConflictRead,
+        retryLocalSave,
         versionSync,
         onRollback,
+        published,
+        scheduleRevision,
+        discardRevision,
         onSubmit,
         onArticleUpdated,
         restoreInputRevision,
@@ -122,7 +146,10 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         navigate,
         offline,
         preferredTypeId,
-        migrateUiStateToArticle: migrateArticleEditUiState,
+        migrateUiStateToArticle: (id) => {
+            migrateArticleEditUiState(id);
+            writingScope.migrate(accountKey, draftViewKey, id, writingDraftConversation.current);
+        },
         restoreUiState: applyCachedArticleEditUiState,
         updateCache,
         updatePublishStatus,
@@ -130,9 +157,38 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     useEffect(() => {
         if (state.contentConflict) setPublishReviewOpen(false);
     }, [state.contentConflict]);
+    useEffect(() => {
+        if (publishStatus.publishState === "unknown") setPublishReviewOpen(false);
+    }, [publishStatus.publishState]);
 
     const editorDocument = useArticleEditorDocument(state.article.markdown, restoreInputRevision, handleValuesChange);
     const editorViewRef = editorDocument.viewRef;
+    const imageInput = useRef<HTMLInputElement>(null);
+    const [images, setImages] = useState<ImageSelection>();
+    const [links, setLinks] =
+        useState<{ mode: "links" | "series"; view: EditorView; doc: string; cursor: number; id: number }>();
+    const LinkDialog = links?.mode === "series" ? ArticleSeriesModal : ArticleLinkModal;
+    const canSuggest = isModuleEnabled("ai") && state.aiConfigured === true;
+    const [styleText, setStyleText] = useState<string>();
+    const [offlineDocument, setOfflineDocument] = useState<{ view: EditorView; markdown: string }>();
+    const userId = getSsDate().user?.userId;
+    useLayoutEffect(
+        () => setOfflineDocument(undefined),
+        [accountKey, state.article.logId, offline, state.contentConflict]
+    );
+    useEffect(() => {
+        setLinks(undefined);
+        setStyleText(undefined);
+    }, [state.article.logId, canSuggest, offline]);
+    const selectImages = (files: File[]) => {
+        const view = editorViewRef.current;
+        if (!view || !files.length || images || state.contentConflict || offline || !hasAction("asset.upload")) return;
+        setImages({ files, view, document: view.state.doc, position: view.state.selection.main.head });
+    };
+    useLayoutEffect(
+        () => setImages(undefined),
+        [accountKey, data.article.logId, draftViewKey, restoreInputRevision, state.contentConflict]
+    );
     const draftAiPending = !state.article.logId && draftAiPendingCount > 0;
     const isNewArticle = !state.article.logId;
     const articleStatusText = isNewArticle
@@ -318,12 +374,11 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     );
     writingDraftConversation.current =
         !state.article.logId && !writingSessions.readOnly ? writingSessions.sessionId : undefined;
-    // The editor stays mounted when the draft is saved. Keep the same running turn and unsent queue.
-    const assistantScope = useRef(
-        assistantComposerScope(getSsDate().key, {
-            articleId: state.article.logId || 0,
-            sessionId: writingSessions.sessionId,
-        })
+    const composerKey = writingComposerKey(
+        accountKey,
+        draftViewKey,
+        state.article.logId || 0,
+        writingSessions.sessionId
     );
     const assistantData = { ...state, aiMessages: writingSessions.messages };
     const assistantConfig = useAssistantConversation({
@@ -331,9 +386,13 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         editor: {
             article: state.article,
             coverAspectRatio: state.articleCoverAspectRatio,
-            scopeKey: assistantScope.current,
+            scopeKey: writingScope.queueKey(composerKey),
+            composerKey,
             ensureDraftConversation: async () => {
                 const draft = await writingSessions.ensureDraft();
+                if (!writingSessions.sessionId && !state.article.logId && draft.sessionId) {
+                    writingScope.migrate(accountKey, draftViewKey, 0, draft.sessionId);
+                }
                 writingDraftConversation.current = draft.sessionId;
                 return draft;
             },
@@ -356,13 +415,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
 
     const aiDrawerCacheKey = "ai/chat/drawer/width";
     const editorPreviewStateKey = "editor/preview";
-    const articleAiStateCacheKey = useMemo(() => {
-        if (state.article.logId) {
-            return `ai/chat/state/${state.article.logId}`;
-        }
-        const url = new URL(window.location.href);
-        return `ai/chat/state/${getLocalCacheKey(url)}`;
-    }, [location.pathname, location.search, state.article.logId]);
+    const articleAiStateCacheKey = `ai/chat/state/${composerKey}`;
     const articleAiStateCache = useMemo<AIStateCache>(
         () => ({
             key: articleAiStateCacheKey,
@@ -416,6 +469,28 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     return (
         <>
             {messageContextHolder}
+            {offlineDocument && userId && state.article.logId && (
+                <OfflineCopyModal
+                    account={userId}
+                    article={state.article}
+                    markdown={offlineDocument.markdown}
+                    client={axiosInstance}
+                    container={getEditCard}
+                    close={() => setOfflineDocument(undefined)}
+                    apply={(markdown) => {
+                        const view = editorViewRef.current;
+                        if (view !== offlineDocument.view || getCurrentMarkdown() !== offlineDocument.markdown)
+                            return false;
+                        view.dispatch({
+                            changes: { from: 0, to: view.state.doc.length, insert: markdown },
+                            userEvent: "input",
+                        });
+                        setOfflineDocument(undefined);
+                        view.focus();
+                        return true;
+                    }}
+                />
+            )}
             <Card
                 title={""}
                 ref={editCardRef}
@@ -435,6 +510,48 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                     },
                 }}
             >
+                {retryLocalSave && (
+                    <Alert
+                        type="error"
+                        showIcon
+                        role="alert"
+                        title={getRes().articleEdit.contentSource.storageFailed}
+                        action={
+                            <Button onClick={retryLocalSave}>{getRes().articleEdit.contentSource.retryStorage}</Button>
+                        }
+                    />
+                )}
+                <PublicationNotices
+                    api={axiosInstance}
+                    offline={offline}
+                    articleId={state.article.logId || 0}
+                    pendingId={
+                        publishStatus.publishState === "unknown" ||
+                        publishStatus.staticStatus === "failed" ||
+                        publishStatus.staticStatus === "unknown"
+                            ? publishStatus.publishId
+                            : undefined
+                    }
+                    onChecked={(row) => {
+                        if (row.publishId !== publishStatus.publishId || !row.current) return;
+                        const status = row.staticStatus;
+                        if (status === "saving" || status === "rejected") return;
+                        updatePublishStatus((previous) =>
+                            previous.publishId !== row.publishId
+                                ? previous
+                                : {
+                                      ...previous,
+                                      publishState: "success",
+                                      publishText: getRes().staticSite.publishComplete,
+                                      publishError: undefined,
+                                      updatedAt: Date.now(),
+                                      staticStatus: status,
+                                      staticText: undefined,
+                                      staticError: undefined,
+                                  }
+                        );
+                    }}
+                />
                 {state.contentConflict && (
                     <ArticleVersionConflict
                         conflict={state.contentConflict}
@@ -487,7 +604,42 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                         onPreview={openContentPreview}
                         onAiDrawerSizeChange={updateAiDrawerWidth}
                         onInsertMarkdownFromAsset={insertAssetToMarkdown}
+                        onInsertImages={() => imageInput.current?.click()}
                         getCurrentMarkdown={getCurrentMarkdown}
+                        onOfflineCopy={
+                            userId && state.article.logId && state.article.markdown != null
+                                ? () => {
+                                      const view = editorViewRef.current;
+                                      if (view && !isSaving)
+                                          setOfflineDocument({ view, markdown: getCurrentMarkdown() });
+                                  }
+                                : undefined
+                        }
+                        onCompareStyle={canSuggest && userId ? () => setStyleText(getCurrentMarkdown()) : undefined}
+                        onSuggestLinks={
+                            canSuggest
+                                ? (mode) => {
+                                      const view = editorViewRef.current;
+                                      if (view)
+                                          setLinks({
+                                              mode,
+                                              view,
+                                              doc: view.state.doc.toString(),
+                                              cursor: view.state.selection.main.head,
+                                              id: state.article.logId || 0,
+                                          });
+                                  }
+                                : undefined
+                        }
+                        onJumpToHeading={(offset) => {
+                            const view = editorViewRef.current;
+                            if (!view || offset > view.state.doc.length) return;
+                            view.dispatch({
+                                selection: { anchor: offset },
+                                effects: EditorView.scrollIntoView(offset, { y: "center" }),
+                            });
+                            view.focus();
+                        }}
                         onImportMarkdown={importMarkdown}
                         importMarkdownIntent={importMarkdownIntent}
                         onExitFullScreen={onExitFullScreen}
@@ -501,7 +653,41 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                     ref={editorLayout.slotRef}
                     style={{ flex: "1 1 0", minHeight: 120 }}
                 >
-                    <div ref={editorLayout.contentRef}>
+                    <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        hidden
+                        ref={imageInput}
+                        onChange={(event) => {
+                            selectImages(
+                                Array.from(event.target.files || []).filter((file) => file.type.startsWith("image/"))
+                            );
+                            event.target.value = "";
+                        }}
+                    />
+                    {images && !state.contentConflict && (
+                        <ArticleImageModal
+                            selection={images}
+                            viewRef={editorViewRef}
+                            containerRef={editCardRef}
+                            client={axiosInstance}
+                            close={() => setImages(undefined)}
+                        />
+                    )}
+                    <div
+                        ref={editorLayout.contentRef}
+                        onPasteCapture={(event) => {
+                            if (!editorViewRef.current?.contentDOM.contains(event.target as Node)) return;
+                            const files = Array.from(event.clipboardData.files).filter((file) =>
+                                file.type.startsWith("image/")
+                            );
+                            if (!files.length) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            selectImages(files);
+                        }}
+                    >
                         <Editor
                             config={
                                 {
@@ -600,8 +786,39 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                     />
                 </div>
             </Card>
+            {styleText !== undefined && userId && canSuggest && !offline && !state.contentConflict && (
+                <AuthorStyleModal
+                    key={userId}
+                    owner={userId}
+                    client={axiosInstance}
+                    doc={styleText}
+                    id={state.article.logId}
+                    close={() => setStyleText(undefined)}
+                    container={() => editCardRef.current!}
+                />
+            )}
+            {links &&
+                userId &&
+                canSuggest &&
+                !offline &&
+                !state.contentConflict &&
+                links.id === (state.article.logId || 0) && (
+                    <LinkDialog
+                        key={userId}
+                        owner={userId}
+                        initial={links}
+                        client={axiosInstance}
+                        close={() => setLinks(undefined)}
+                        current={() => editorViewRef.current}
+                        container={() => editCardRef.current!}
+                    />
+                )}
             <ArticlePublishReviewModal
+                client={axiosInstance}
                 open={publishReviewOpen}
+                published={published}
+                onSchedule={state.contentSource === "server" && state.article.draftId ? scheduleRevision : undefined}
+                onDiscard={state.contentSource === "server" && state.article.draftId ? discardRevision : undefined}
                 previewOnly={publishReviewMode === "preview"}
                 article={state.article}
                 typeOptions={state.typeOptions}

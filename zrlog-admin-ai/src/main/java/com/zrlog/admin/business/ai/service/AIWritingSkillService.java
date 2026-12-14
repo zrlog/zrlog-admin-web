@@ -4,6 +4,7 @@ import com.hibegin.common.util.StringUtils;
 import com.zrlog.admin.business.ai.dto.AIStreamPayloads;
 import com.zrlog.admin.business.ai.dto.AIStreamResponse;
 import com.zrlog.admin.business.ai.exception.*;
+import com.zrlog.admin.business.ai.model.AIChatModels.SkillContract;
 import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.rest.base.AIWebSiteInfoWithAIMessages;
 import com.zrlog.admin.business.rest.request.GenerateArticleFieldRequest;
@@ -81,7 +82,7 @@ public class AIWritingSkillService extends AIService {
         AIResponseEntry.AIContentEntry userMessage = messages.get(messages.size() - 1);
         ToolResult toolResult =
                 runTool(tool, articleContext, buildToolConversationContext(tool, messages));
-        return List.of(userMessage, buildToolMessage(tool, toolResult, info));
+        return List.of(userMessage, buildToolMessage(tool, toolResult, info, articleContext));
     }
 
     private AIStreamResponse startToolStreamResponse(
@@ -97,12 +98,14 @@ public class AIWritingSkillService extends AIService {
             ToolResult toolResult =
                     runTool(tool, articleContext, buildToolConversationContext(tool, messages));
             AIResponseEntry.AIContentEntry savedMessage =
-                    saveToolMessage(messages, articleId, tool, toolResult, info);
+                    saveToolMessage(messages, articleId, tool, toolResult, info, articleContext);
+            var chunk =
+                    AIStreamPayloads.Chunk.tool(
+                            tool, toolResult.payload, savedMessage.getMessageId());
+            chunk.setSkillContract(savedMessage.getSkillContract());
             String payload =
                     "data: "
-                            + gson.toJson(
-                                    AIStreamPayloads.Chunk.tool(
-                                            tool, toolResult.payload, savedMessage.getMessageId()))
+                            + gson.toJson(chunk)
                             + "\n\n"
                             + "data: "
                             + gson.toJson(AIStreamPayloads.Chunk.content(toolResult.content))
@@ -514,10 +517,12 @@ public class AIWritingSkillService extends AIService {
             Long articleId,
             String tool,
             ToolResult toolResult,
-            AIWebSiteInfoWithAIMessages info)
+            AIWebSiteInfoWithAIMessages info,
+            GenerateArticleFieldRequest articleContext)
             throws SQLException {
         authorize(articleId);
-        AIResponseEntry.AIContentEntry entry = buildToolMessage(tool, toolResult, info);
+        AIResponseEntry.AIContentEntry entry =
+                buildToolMessage(tool, toolResult, info, articleContext);
         AIResponseEntry.AIContentEntry userMessage = messages.get(messages.size() - 1);
         if (!conversationStore.appendAIMessageEntries(List.of(userMessage, entry), articleId)) {
             throw new AIMessageSaveException();
@@ -526,11 +531,22 @@ public class AIWritingSkillService extends AIService {
     }
 
     private AIResponseEntry.AIContentEntry buildToolMessage(
-            String tool, ToolResult toolResult, AIWebSiteInfoWithAIMessages info) {
+            String tool,
+            ToolResult toolResult,
+            AIWebSiteInfoWithAIMessages info,
+            GenerateArticleFieldRequest articleContext) {
         AIResponseEntry.AIContentEntry entry =
                 new AIResponseEntry.AIContentEntry("assistant", toolResult.content);
         entry.setTool(tool);
         entry.setPayload(toolResult.payload);
+        // Older editors did not send a revision. Their results stay read-only.
+        if ("proofread".equals(tool) && articleContext.getContextRevision() != null) {
+            SkillContract contract = new SkillContract();
+            contract.contextRevision = articleContext.getContextRevision();
+            contract.applicableFields = AIWritingSkillCatalog.applicableFields(tool);
+            entry.setMessageType("writingSkill");
+            entry.setSkillContract(contract);
+        }
         fillModelTrace(entry, info);
         return entry;
     }

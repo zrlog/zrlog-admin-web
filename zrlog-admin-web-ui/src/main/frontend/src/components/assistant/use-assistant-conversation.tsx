@@ -54,6 +54,7 @@ type ArticleEditorContext = {
     coverAspectRatio: string;
     draftAiSaveGate: DraftAiSaveGate;
     scopeKey?: string;
+    composerKey?: string;
     ensureDraftConversation?: () => Promise<{ sessionId?: string; messages: AIContent[] }>;
     readOnly?: boolean;
     onArticleUpdated?: (event: ArticleUpdatedEvent) => void;
@@ -110,6 +111,9 @@ export const useAssistantConversation = ({
     const migrateQueue = useRef<(scope: string) => void>();
 
     const aiMessages = data.aiMessages ? data.aiMessages : [];
+    const latestHistory = useRef(aiMessages);
+    latestHistory.current = aiMessages;
+    const [rejecting, setRejecting] = useState<string>();
     const chat = useAssistantChat(
         axiosInstance,
         offline || data.aiConfigured !== true,
@@ -297,13 +301,15 @@ export const useAssistantConversation = ({
         thinking: boolean,
         reasoningContent?: string,
         toolPayload?: WritingSkillPayload,
-        messageId?: string
+        messageId?: string,
+        skillContract?: AssistantMessage["skillContract"]
     ): AssistantMessage => ({
         ...baseContent,
         content,
         thinking,
         ...(reasoningContent ? { reasoningContent } : {}),
         ...(messageId ? { messageId } : {}),
+        ...(skillContract ? { messageType: "writingSkill", skillContract } : {}),
         ...(toolPayload ? { tool: toolPayload.tool, payload: toolPayload.payload } : {}),
     });
 
@@ -332,6 +338,33 @@ export const useAssistantConversation = ({
         return toolPayloads[messageIndex];
     };
 
+    const rejectRewrite = async (messageId: string, targetId: number | undefined, release: () => void) => {
+        setRejecting(messageId);
+        try {
+            const { data: response } = await axiosInstance.post(
+                `/api/admin/assistant/chat/message?${getContextQuery(targetId)}`,
+                { messageId, tool: "rewrite", payload: { discarded: true } }
+            );
+            if (scopeRef.current !== scope) return;
+            if (response.error !== 0 || response.data !== true) {
+                void message.error(getRes().articleEdit.assistant.rejectionFailed);
+                return;
+            }
+            const history = latestHistory.current;
+            const index = history.findIndex((entry) => (entry as AssistantMessage).messageId === messageId);
+            const result = history[index] as AssistantMessage | undefined;
+            if (result?.tool !== "rewrite" || !result.payload) return;
+            const next = history.slice();
+            next[index] = { ...result, payload: { ...result.payload, discarded: true } } as AssistantMessage;
+            onAiMessagesChange?.(next, targetId);
+        } catch {
+            if (scopeRef.current === scope) void message.error(getRes().articleEdit.assistant.rejectionFailed);
+        } finally {
+            setRejecting((pending) => (pending === messageId ? undefined : pending));
+            release();
+        }
+    };
+
     const updateToolPayload = (
         messageIndex: number,
         toolPayload: WritingSkillPayload,
@@ -340,9 +373,18 @@ export const useAssistantConversation = ({
     ) => {
         const messageId = (aiMessages[messageIndex] as AssistantMessage | undefined)?.messageId;
         const targetId = startedArticleId ?? articleId;
+        const reject = toolPayload.tool === "rewrite" && toolPayload.payload.discarded === true;
+        if (reject && (offline || readOnly || rejecting || !messageId)) {
+            void message.warning(getRes().articleEdit.assistant.rejectionFailed);
+            return;
+        }
         const releaseRequest = messageId && persist ? draftAiSaveGate?.tryBeginAiRequest(targetId) : undefined;
         if (messageId && persist && !releaseRequest) {
             void message.warning(getRes().articleEdit.assistant.saveInProgress);
+            return;
+        }
+        if (reject && messageId && releaseRequest) {
+            void rejectRewrite(messageId, targetId, releaseRequest);
             return;
         }
         try {
@@ -509,9 +551,12 @@ export const useAssistantConversation = ({
             }
             if (requestSessionId) query.set("sessionId", requestSessionId);
             let currentContent = "";
+            const snapshot = tool ? getEditorContext(selectedText) : null;
             const { data: responseData, status } = await axiosInstance.post(
                 `/api/admin/assistant/chat?${query.toString()}`,
-                tool ? getEditorContext(selectedText) : null,
+                tool === "proofread" && snapshot
+                    ? { ...snapshot, contextRevision: editorContextRevision(snapshot) }
+                    : snapshot,
                 {
                     signal: controller.signal,
                     headers: {
@@ -537,7 +582,8 @@ export const useAssistantConversation = ({
                                     true,
                                     parsed.reasoningContent,
                                     parsed.toolPayload,
-                                    parsed.messageId
+                                    parsed.messageId,
+                                    parsed.skillContract
                                 ),
                             ],
                             articleId
@@ -571,7 +617,8 @@ export const useAssistantConversation = ({
                         false,
                         parsed.reasoningContent,
                         parsed.toolPayload,
-                        parsed.messageId
+                        parsed.messageId,
+                        parsed.skillContract
                     ),
                 ],
                 articleId
@@ -777,7 +824,7 @@ export const useAssistantConversation = ({
             )
                 return <Alert type="warning" title={getRes().articleEdit.interaction.invalidResult} />;
             const stale = contract && contract.contextRevision !== getSkillContextRevision(toolAwareContent);
-            const applyDisabled = readOnly || Boolean(contract && (stale || activeRun || busy));
+            const applyDisabled = readOnly || !!rejecting || Boolean(contract && (stale || activeRun || busy));
             const applyValues = (values: ArticleChangeableValue) => {
                 if (
                     readOnly ||
@@ -801,6 +848,11 @@ export const useAssistantConversation = ({
                     currentMarkdown={editor.article.markdown || ""}
                     toolPayload={toolPayload}
                     applyDisabled={applyDisabled}
+                    canApplyCorrection={
+                        toolAwareContent.messageType === "writingSkill" &&
+                        contract?.version === 1 &&
+                        contract.applicableFields.includes("markdown")
+                    }
                     onApplyValues={applyValues}
                     onSelectTitle={(messageIndex, title) =>
                         setSelectedTitles((prevState) => ({
@@ -886,7 +938,7 @@ export const useAssistantConversation = ({
     const renderFooter = (selectedText?: string) => (
         <AssistantComposer
             key={queue.key}
-            draftKey={scope}
+            draftKey={editor?.composerKey ?? scope}
             writingContext={Boolean(editor)}
             api={axiosInstance}
             fileInput={data.aiFileInput}

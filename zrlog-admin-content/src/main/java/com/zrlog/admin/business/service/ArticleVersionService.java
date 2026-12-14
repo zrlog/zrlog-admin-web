@@ -1,10 +1,13 @@
 package com.zrlog.admin.business.service;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
 import com.hibegin.common.dao.ResultValueConvertUtils;
 import com.hibegin.common.util.BeanUtil;
-import com.hibegin.common.util.StringUtils;
+import com.zrlog.admin.business.exception.UpdateArticleExpireException;
+import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.business.rest.response.ArticleVersionCompareResponse;
 import com.zrlog.admin.business.rest.response.ArticleVersionResponse;
 import com.zrlog.admin.business.rest.response.LoadEditArticleResponse;
@@ -18,12 +21,21 @@ import com.zrlog.model.Log;
 import com.zrlog.model.LogVersion;
 import jakarta.inject.Inject;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.stream.Collectors;
 
 public class ArticleVersionService {
     private static final Gson GSON = new Gson();
+    private static final int CHECKPOINT_INTERVAL = 32;
+    private static final int MAX_CHECKPOINT_INTERVAL = 4 * CHECKPOINT_INTERVAL;
+    private static final int LONG_BODY_CHARS = 32768;
+    private static final String CHECKPOINT = "_snapshotSha256";
+    private static final String PATCH_HASH = "_patchSha256";
+    private static final String AUTO_DIGEST = "_autoDigest";
     private static final Type PATCH_TYPE = new TypeToken<Map<String, Object>>() {}.getType();
     private static final List<String> SNAPSHOT_FIELDS =
             List.of(
@@ -84,16 +96,34 @@ public class ArticleVersionService {
         Integer suffixValue = toInteger(delta.get("suffixLength"));
         int prefix = Objects.requireNonNullElse(prefixValue, 0);
         int suffix = Objects.requireNonNullElse(suffixValue, 0);
-        String oldMiddle = Objects.toString(delta.get("oldMiddle"), "");
+        if (!(delta.get("oldMiddle") instanceof String)) throw new NotFindDbEntryException();
+        String oldMiddle = (String) delta.get("oldMiddle");
         if (current == null) {
             current = "";
         }
-        if (prefix + suffix > current.length()) {
-            return current;
+        if (prefix < 0 || suffix < 0 || prefix > current.length() - suffix) {
+            throw new NotFindDbEntryException();
         }
-        return current.substring(0, prefix)
-                + oldMiddle
-                + current.substring(current.length() - suffix);
+        String restored =
+                current.substring(0, prefix)
+                        + oldMiddle
+                        + current.substring(current.length() - suffix);
+        // Legacy patches can split a pair. Accept them only when both joins are intact.
+        checkJoin(restored, prefix);
+        checkJoin(restored, restored.length() - suffix);
+        return restored;
+    }
+
+    private static void checkJoin(String value, int position) {
+        boolean high = position > 0 && Character.isHighSurrogate(value.charAt(position - 1));
+        boolean low = position < value.length() && Character.isLowSurrogate(value.charAt(position));
+        if (high != low) throw new NotFindDbEntryException();
+    }
+
+    private static boolean splitsPair(String value, int position) {
+        return position > 0
+                && position < value.length()
+                && Character.isSurrogatePair(value.charAt(position - 1), value.charAt(position));
     }
 
     private static int commonPrefixLength(String oldStr, String newStr) {
@@ -102,7 +132,7 @@ public class ArticleVersionService {
         while (index < max && oldStr.charAt(index) == newStr.charAt(index)) {
             index++;
         }
-        return index;
+        return splitsPair(oldStr, index) || splitsPair(newStr, index) ? index - 1 : index;
     }
 
     private static int commonSuffixLength(String oldStr, String newStr, int prefixLength) {
@@ -113,7 +143,10 @@ public class ArticleVersionService {
                         == newStr.charAt(newStr.length() - 1 - index)) {
             index++;
         }
-        return index;
+        return splitsPair(oldStr, oldStr.length() - index)
+                        || splitsPair(newStr, newStr.length() - index)
+                ? index - 1
+                : index;
     }
 
     private static Integer toInteger(Object value) {
@@ -121,19 +154,24 @@ public class ArticleVersionService {
             return null;
         }
         if (value instanceof Number) {
-            return ((Number) value).intValue();
+            var number = (Number) value;
+            int result = number.intValue();
+            if (number.doubleValue() != result) throw new NotFindDbEntryException();
+            return result;
         }
         return Integer.parseInt(value.toString());
     }
 
     private static Boolean toBoolean(Object value) {
-        if (value == null) {
-            return null;
+        if (value == null) return null;
+        if (value instanceof Boolean) return (Boolean) value;
+        if (value instanceof Number) {
+            double number = ((Number) value).doubleValue();
+            if (number == 0 || number == 1) return number == 1;
         }
-        if (value instanceof Boolean) {
-            return (Boolean) value;
-        }
-        return Boolean.parseBoolean(value.toString());
+        if ("true".equalsIgnoreCase(Objects.toString(value)) || "1".equals(value)) return true;
+        if ("false".equalsIgnoreCase(Objects.toString(value)) || "0".equals(value)) return false;
+        throw new NotFindDbEntryException();
     }
 
     private static String toStringValue(Object value) {
@@ -145,12 +183,20 @@ public class ArticleVersionService {
         private final Long id;
         private final Long version;
         private final String title;
+        private final Integer sticky;
+        private final String plainContent;
+        private final String extensions;
+        private final boolean automaticDigest;
         private final Object[] values;
 
         private Revision(Log article) {
             id = article.getId();
             version = article.getVersion();
             title = article.getTitle();
+            sticky = article.getSticky();
+            plainContent = article.getPlainContent();
+            extensions = article.getExtensions();
+            automaticDigest = ArticleDigest.isAutomatic(article);
             values =
                     SNAPSHOT_FIELDS.stream()
                             .map(field -> getLogFieldValue(article, field))
@@ -162,42 +208,209 @@ public class ArticleVersionService {
         return new Revision(article);
     }
 
-    void recordReversePatch(Revision before, Log article, Integer userId) throws SQLException {
+    public boolean releaseStoppedWriter(
+            int articleId, String expected, com.zrlog.data.util.LockManager locks)
+            throws SQLException {
+        return logVersionProvider.get().releaseStoppedWriter(articleId, expected, locks);
+    }
+
+    <T> T write(LogVersionRepository.Change<T> change) throws SQLException {
+        return logVersionProvider.get().write(change);
+    }
+
+    void recordReversePatch(
+            LogVersionRepository.Write write, Revision before, Log article, Integer userId)
+            throws SQLException {
         if (!Objects.equals(before.id, article.getId())
                 || before.version == null
                 || article.getVersion() != Math.addExact(before.version, 1)) {
             throw new IllegalArgumentException(
                     "History requires the confirmed next article version");
         }
-        Map<String, Object> patch = buildReversePatch(before, article);
-        if (patch.isEmpty()) return;
-        logVersionProvider
-                .get()
-                .savePatch(
-                        Math.toIntExact(article.getId()),
-                        Math.toIntExact(article.getVersion()),
-                        GSON.toJson(patch),
-                        userId,
-                        Objects.toString(before.title, ""),
-                        new Date(),
-                        Math.toIntExact(before.version));
+        String patch =
+                needsCheckpoint(write, before, article)
+                        ? checkpoint(before)
+                        : checkedPatch(before.id, before.version, buildReversePatch(before, article));
+        // Even a metadata-only update needs a link to its predecessor.
+        write.history()
+                .insert(
+                        LogVersionRepository.patch(
+                                Math.toIntExact(article.getId()),
+                                Math.toIntExact(article.getVersion()),
+                                patch,
+                                userId,
+                                Objects.toString(before.title, ""),
+                                Math.toIntExact(before.version)));
     }
 
-    public void recordKeywordPatch(
+    Log publishWebApi(
+            LogVersionRepository.Write write,
+            Revision before,
+            Log article,
+            int userId,
+            UpdateArticleRequest draft)
+            throws SQLException {
+        var fields = new ArrayList<String>();
+        for (int i = 0; i < SNAPSHOT_FIELDS.size(); i++) {
+            String name = SNAPSHOT_FIELDS.get(i);
+            if (!Objects.equals(before.values[i], getLogFieldValue(article, name)))
+                fields.add(name.equals("arrange_plugin") ? "arrangePlugin" : name);
+        }
+        if (!Objects.equals(before.sticky, article.getSticky())) fields.add("sticky");
+        if (!Objects.equals(before.extensions, article.getExtensions())) fields.add("extensions");
+        if (!Objects.equals(before.plainContent, article.getPlainContent()))
+            fields.add("plainContent");
+        if (fields.isEmpty()) return article;
+        int id = Math.toIntExact(before.id);
+        int previous = Math.toIntExact(before.version);
+        int next = Math.addExact(previous, 1);
+        String json =
+                needsCheckpoint(write, before, article)
+                        ? checkpoint(before)
+                        : checkedPatch(before.id, before.version, buildReversePatch(before, article));
+        Long draftId = draft == null ? null : draft.getDraftId();
+        Long draftVersion = draft == null ? null : draft.getDraftVersion();
+        var history =
+                LogVersionRepository.patch(
+                        id, next, json, userId, Objects.toString(before.title, ""), previous);
+        // updateWhere requires an untracked template and changes only the named fields.
+        Log values = new Log();
+        values.setTitle(article.getTitle());
+        values.setContent(article.getContent());
+        values.setMarkdown(article.getMarkdown());
+        values.setDigest(article.getDigest());
+        values.setExtensions(article.getExtensions());
+        values.setKeywords(article.getKeywords());
+        values.setAlias(article.getAlias());
+        values.setThumbnail(article.getThumbnail());
+        values.setArrangePlugin(article.getArrangePlugin());
+        values.setTypeId(article.getTypeId());
+        values.setCanComment(article.getCanComment());
+        values.setRecommended(article.getRecommended());
+        values.setPrivacy(article.getPrivacy());
+        values.setRubbish(article.getRubbish());
+        values.setEditorType(article.getEditorType());
+        values.setSticky(article.getSticky());
+        values.setPlainContent(article.getPlainContent());
+        if (!write.publishWithHistory(history, values, fields, draftId, draftVersion))
+            throw new UpdateArticleExpireException();
+        return write.articles().findById(before.id).orElseThrow(UpdateArticleExpireException::new);
+    }
+
+    private static boolean needsCheckpoint(
+            LogVersionRepository.Write write, Revision before, Log after) throws SQLException {
+        long next = before.version + 1;
+        if (next % CHECKPOINT_INTERVAL != 0) return false;
+        if (next % MAX_CHECKPOINT_INTERVAL == 0) return true;
+        var html = before.values[SNAPSHOT_FIELDS.indexOf("content")];
+        var markdown = before.values[SNAPSHOT_FIELDS.indexOf("markdown")];
+        int size =
+                Math.max(
+                        Objects.toString(html, "").length(),
+                        Objects.toString(markdown, "").length());
+        if (size < LONG_BODY_CHARS
+                || !Objects.equals(html, after.getContent())
+                || !Objects.equals(markdown, after.getMarkdown())) return true;
+        // Don't duplicate an untouched long document for a run of tiny metadata edits.
+        // Use this transaction's history so the decision also sees uncommitted batch edits.
+        return write.hasLargePatch(
+                before.id, next - CHECKPOINT_INTERVAL, next, size / CHECKPOINT_INTERVAL);
+    }
+
+    private static String checksum(long id, long version, String json) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update((id + "/" + version + "/").getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder()
+                    .encodeToString(digest.digest(json.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static String checkedPatch(long id, long version, Map<String, ?> changes) {
+        // Keep the existing empty continuity marker for non-document edits such as pinning.
+        if (changes.isEmpty()) return "{}";
+        Map<String, Object> fields = new LinkedHashMap<>(changes);
+        fields.put(PATCH_HASH, checksum(id, version, GSON.toJson(fields)));
+        return GSON.toJson(fields);
+    }
+
+    // Full value patches remain readable by clients that ignore unknown fields.
+    private static String checkpoint(Revision before) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        for (int i = 0; i < SNAPSHOT_FIELDS.size(); i++) {
+            Map<String, Object> field = new LinkedHashMap<>();
+            field.put("type", "value");
+            field.put("old", before.values[i]);
+            fields.put(SNAPSHOT_FIELDS.get(i), field);
+        }
+        fields.put(AUTO_DIGEST, before.automaticDigest);
+        fields.put(CHECKPOINT, checksum(before.id, before.version, GSON.toJson(fields)));
+        return GSON.toJson(fields);
+    }
+
+    boolean updateKeywords(
             int logId, int version, String title, String before, String after, int userId)
             throws SQLException {
         Map<String, Object> patch = buildFieldReversePatch(before, after);
-        if (patch == null) return;
-        logVersionProvider
-                .get()
-                .savePatch(
-                        logId,
-                        version,
-                        GSON.toJson(Map.of("keywords", patch)),
-                        userId,
-                        Objects.toString(title, ""),
-                        new Date(),
-                        version - 1);
+        if (patch == null || version < 0 || version == Integer.MAX_VALUE) return false;
+        return write(
+                write -> {
+                    String json;
+                    if ((version + 1) % CHECKPOINT_INTERVAL == 0) {
+                        var current = write.articles().findById((long) logId).orElse(null);
+                        if (current == null
+                                || current.getVersion() != version
+                                || !Objects.equals(current.getKeywords(), before)) return false;
+                        var revision = beforeUpdate(current);
+                        json =
+                                needsCheckpoint(write, revision, current)
+                                        ? checkpoint(revision)
+                                        : checkedPatch(logId, version, Map.of("keywords", patch));
+                    } else {
+                        json = checkedPatch(logId, version, Map.of("keywords", patch));
+                    }
+                    var values = new Log();
+                    values.setKeywords(after);
+                    if (!write.transactional()) {
+                        var row = write.articles().findById((long) logId).orElse(null);
+                        if (row == null
+                                || row.getVersion() != version
+                                || !Objects.equals(row.getKeywords(), before)) return false;
+                        return write.publishWithHistory(
+                                LogVersionRepository.patch(
+                                        logId,
+                                        version + 1,
+                                        json,
+                                        userId,
+                                        Objects.toString(title, ""),
+                                        version),
+                                values,
+                                List.of("keywords"),
+                                null,
+                                null);
+                    }
+                    if (write.articles()
+                                    .updateWhere(
+                                            values,
+                                            List.of("keywords"),
+                                            "logId=? AND keywords=? AND version=?",
+                                            logId,
+                                            before,
+                                            version)
+                            != 1) return false;
+                    write.history()
+                            .insert(
+                                    LogVersionRepository.patch(
+                                            logId,
+                                            version + 1,
+                                            json,
+                                            userId,
+                                            Objects.toString(title, ""),
+                                            version));
+                    return true;
+                });
     }
 
     public List<ArticleVersionResponse> listVersions(AccountAccess actor, Integer logId)
@@ -265,18 +478,54 @@ public class ArticleVersionService {
         if (Objects.equals(current.getVersion(), targetVersion)) {
             return current;
         }
-        List<LogVersion> rows =
-                this.logVersionProvider
-                        .get()
-                        .findReversePatchesGreaterThanVersion(logId, targetVersion);
+        var history = logVersionProvider.get();
         LoadEditArticleResponse snapshot = cloneArticle(current);
-        for (LogVersion row : rows) {
-            Integer version = toInteger(row.getArticleVersion());
-            if (version == null || version > snapshot.getVersion()) {
-                continue;
+        List<LogVersion> rows;
+        LogVersion verified = null;
+        if (current.getVersion() - targetVersion > CHECKPOINT_INTERVAL) {
+            int boundary =
+                    targetVersion + CHECKPOINT_INTERVAL - targetVersion % CHECKPOINT_INTERVAL;
+            rows = history.findReversePatches(logId, targetVersion, boundary);
+            while (true) {
+                if (!rows.isEmpty()
+                        && Objects.equals(rows.get(0).getArticleVersion(), boundary)
+                        && verifiedCheckpoint(rows.get(0), logId)) {
+                    verified = rows.get(0);
+                    snapshot.setVersion(boundary);
+                    break;
+                }
+                if (boundary == current.getVersion()) break;
+                // Checkpoints can be deferred. Older installations can have none at all.
+                int through =
+                        boundary % MAX_CHECKPOINT_INTERVAL == 0
+                                ? current.getVersion()
+                                : (int)
+                                        Math.min(
+                                                current.getVersion(),
+                                                (long) boundary + CHECKPOINT_INTERVAL);
+                var newer = new ArrayList<>(history.findReversePatches(logId, boundary, through));
+                newer.addAll(rows);
+                rows = newer;
+                boundary = through;
             }
-            applyReversePatch(snapshot, Objects.toString(row.getPatchJson(), ""));
-            snapshot.setVersion(version - 1);
+        } else {
+            rows = history.findReversePatches(logId, targetVersion, current.getVersion());
+        }
+        for (LogVersion row : rows) {
+            Integer version = row.getArticleVersion();
+            // The history query can see commits newer than the caller's snapshot.
+            if (version != null && version > current.getVersion()) continue;
+            if (!Objects.equals(version, snapshot.getVersion())
+                    || !Objects.equals(row.getFromVersion(), version - 1)) {
+                throw new NotFindDbEntryException();
+            }
+            if (row.getPatchJson() == null) throw new NotFindDbEntryException();
+            if (row != verified
+                    && (row.getPatchJson().contains(CHECKPOINT)
+                            || row.getPatchJson().contains(PATCH_HASH)))
+                verifiedCheckpoint(row, logId);
+            applyReversePatch(snapshot, row.getPatchJson());
+            snapshot.setVersion(row.getFromVersion());
             if (Objects.equals(snapshot.getVersion(), targetVersion)) {
                 return snapshot;
             }
@@ -313,17 +562,61 @@ public class ArticleVersionService {
         snapshot.setVersion(current.getVersion());
         snapshot.setLogId(current.getLogId());
         snapshot.setPreviewUrl(current.getPreviewUrl());
+        snapshot.setCanonicalUrl(current.getCanonicalUrl());
+        snapshot.historicalAutoDigest(current.historicalAutoDigest());
         snapshot.setLastUpdateDate(current.getLastUpdateDate());
         return snapshot;
     }
 
-    private void applyReversePatch(LoadEditArticleResponse article, String patchJson) {
-        if (StringUtils.isEmpty(patchJson)) {
-            return;
+    private static boolean verifiedCheckpoint(LogVersion row, int logId) {
+        try {
+            var fields = JsonParser.parseString(row.getPatchJson()).getAsJsonObject();
+            var hash = fields.remove(CHECKPOINT);
+            var patchHash = fields.remove(PATCH_HASH);
+            fields.remove("_consumedDraft");
+            fields.remove("_webApi");
+            fields.remove("_writeId");
+            // Legacy deltas have no checksum. Only a verified full snapshot can end the search.
+            if (hash == null && patchHash == null) return false;
+            var expected = hash != null ? hash : patchHash;
+            if ((hash != null && patchHash != null)
+                    || !expected.isJsonPrimitive()
+                    || !expected.getAsJsonPrimitive().isString()
+                    || !checksum(logId, row.getArticleVersion() - 1L, GSON.toJson(fields))
+                            .equals(expected.getAsString())) throw new NotFindDbEntryException();
+            if (hash == null) return false;
+            if (!fields.keySet().containsAll(SNAPSHOT_FIELDS)) throw new NotFindDbEntryException();
+            for (String field : SNAPSHOT_FIELDS) {
+                if (!"value".equals(fields.getAsJsonObject(field).get("type").getAsString()))
+                    throw new NotFindDbEntryException();
+            }
+            return true;
+        } catch (JsonParseException
+                | IllegalStateException
+                | ClassCastException
+                | NullPointerException
+                | UnsupportedOperationException ex) {
+            throw new NotFindDbEntryException();
         }
-        Map<String, Object> patch = GSON.fromJson(patchJson, PATCH_TYPE);
-        for (Map.Entry<String, Object> entry : patch.entrySet()) {
-            setSnapshotValue(article, entry.getKey(), entry.getValue());
+    }
+
+    private void applyReversePatch(LoadEditArticleResponse article, String patchJson) {
+        try {
+            Map<String, Object> patch = GSON.fromJson(patchJson, PATCH_TYPE);
+            if (patch == null) throw new NotFindDbEntryException();
+            if (patch.containsKey(AUTO_DIGEST)) {
+                Object automatic = patch.remove(AUTO_DIGEST);
+                if (!(automatic instanceof Boolean)) throw new NotFindDbEntryException();
+                article.historicalAutoDigest((Boolean) automatic);
+            } else if (patch.containsKey("digest") || patch.containsKey(CHECKPOINT)) {
+                // Earlier patches cannot distinguish a generated summary from an author's text.
+                article.historicalAutoDigest(false);
+            }
+            for (Map.Entry<String, Object> entry : patch.entrySet()) {
+                setSnapshotValue(article, entry.getKey(), entry.getValue());
+            }
+        } catch (JsonParseException | NumberFormatException invalidPatch) {
+            throw new NotFindDbEntryException();
         }
     }
 
@@ -336,6 +629,8 @@ public class ArticleVersionService {
                 value = applyTextReversePatch(current, delta);
             } else if (Objects.equals(type, "value")) {
                 value = delta.get("old");
+            } else {
+                throw new NotFindDbEntryException();
             }
         }
         switch (field) {
@@ -369,15 +664,17 @@ public class ArticleVersionService {
                 article.setTypeId(typeId == null ? null : typeId.longValue());
                 break;
             case "canComment":
-                article.setCanComment(toBoolean(value));
+                article.setCanComment(Boolean.TRUE.equals(toBoolean(value)));
                 break;
             case "recommended":
-                article.setRecommended(toBoolean(value));
+                article.setRecommended(Boolean.TRUE.equals(toBoolean(value)));
                 break;
             case "privacy":
+                if (value == null) throw new NotFindDbEntryException();
                 article.setPrivacy(toBoolean(value));
                 break;
             case "rubbish":
+                if (value == null) throw new NotFindDbEntryException();
                 article.setRubbish(toBoolean(value));
                 break;
             case "editorType":
@@ -389,6 +686,8 @@ public class ArticleVersionService {
 
     private Map<String, Object> buildReversePatch(Revision before, Log article) {
         Map<String, Object> patch = new LinkedHashMap<>();
+        if (before.automaticDigest || ArticleDigest.isAutomatic(article))
+            patch.put(AUTO_DIGEST, before.automaticDigest);
         for (int i = 0; i < SNAPSHOT_FIELDS.size(); i++) {
             String field = SNAPSHOT_FIELDS.get(i);
             Object oldValue = before.values[i];

@@ -6,6 +6,7 @@ import com.zrlog.admin.business.rest.response.FileEntryVO;
 import com.zrlog.admin.business.rest.response.FileReferenceIndexCacheVO;
 import com.zrlog.admin.business.rest.response.FileReferenceVO;
 import com.zrlog.admin.business.rest.response.ReplaceArticleResourceUrlResponse;
+import com.zrlog.admin.data.repository.ArticleDraftRepository;
 import com.zrlog.admin.support.AccountServicesFixture;
 import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
@@ -13,6 +14,8 @@ import com.zrlog.common.vo.AdminTokenVO;
 import com.zrlog.data.cache.WebsiteCacheService;
 import com.zrlog.data.repository.LogRepository;
 import com.zrlog.data.repository.WebSiteRepository;
+import com.zrlog.data.security.AccountAccess;
+import com.zrlog.data.security.AccountAction;
 import com.zrlog.test.support.TestLogCapture;
 import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
@@ -22,6 +25,72 @@ import java.util.logging.Level;
 import org.junit.Test;
 
 public class FileManagerReferenceServiceTest {
+    @Test
+    public void candidateFilterPreservesEntitiesDirectoriesAndLiteralNames() throws Exception {
+        for (String backend : List.of("h2", "sqlite", "web-api")) {
+            try (var db =
+                    backend.equals("sqlite")
+                            ? InMemoryZrLogDatabase.openSqlite()
+                            : backend.equals("web-api")
+                                    ? InMemoryZrLogDatabase.openWebApi()
+                                    : InMemoryZrLogDatabase.open()) {
+                var service =
+                        new FileManagerReferenceService(
+                                null, "/blog", null, () -> new LogRepository(db.dataSource()));
+                String insert =
+                        "insert into log(logId,title,version,rubbish,privacy,content,markdown,digest,thumbnail)"
+                                + " values(?,'Example',0,false,true,?,?,?,?)";
+                // Keep candidates separate so an entity in one field cannot mask a missing filter.
+                db.execute(
+                        insert,
+                        8,
+                        "<img src='/blog/&#97;ttached/&#97;lbum/&#110;ame.png?x=1'>",
+                        "",
+                        "",
+                        "");
+                db.execute(insert, 9, "", "![cover](/blog/attached/covers/湖畔_%25.png)", "", "");
+                db.execute(
+                        insert,
+                        10,
+                        "",
+                        "",
+                        "<a href='/attached/digest/&#105;mage.pdf'>Notes</a>",
+                        "");
+                db.execute(insert, 11, "", "", "", "/blog\\attached\\cover\\thumb.png#image");
+                assertTrue(backend, service.savedContentUsesPath("/attached/album", true));
+                assertTrue(backend, service.savedContentUsesPath("/attached/album/name.png", false));
+                assertTrue(backend, service.savedContentUsesPath("/attached/covers/湖畔_%25.png", false));
+                assertTrue(backend, service.savedContentUsesPath("/attached/digest/image.pdf", false));
+                assertTrue(backend, service.savedContentUsesPath("/attached/cover/thumb.png", false));
+                assertFalse(backend, service.savedContentUsesPath("/attached/other/thumb.png", false));
+                assertFalse(backend, service.savedContentUsesPath("/attached/covers/湖畔A25.png", false));
+            }
+        }
+    }
+
+    @Test
+    public void checksCurrentReferencesBeyondFirstBatchWithoutUsingListingCache() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openSqlite()) {
+            var service =
+                    new FileManagerReferenceService(
+                            null, "", null, () -> new LogRepository(db.dataSource()));
+            for (int id = 1; id <= 65; id++) {
+                db.execute(
+                        "insert into log(logId,title,version,rubbish,privacy,content,markdown)"
+                                + " values(?,'Example',0,false,false,'<p>images/cover.png</p>','Body')",
+                        id);
+            }
+            assertFalse(service.savedContentUsesPath("/attached/images", true));
+            db.execute(
+                    "update log set digest=? where logId=65",
+                    "<img src='/attached/images/cover.png?short=1'>");
+            assertTrue(service.savedContentUsesPath("/attached/images", true));
+            assertTrue(service.savedContentUsesPath("/attached/images/cover.png", false));
+            assertFalse(service.savedContentUsesPath("/attached/image", true));
+            db.execute("update log set digest='' where logId=65");
+            assertFalse(service.savedContentUsesPath("/attached/images", true));
+        }
+    }
 
     private static FileReferenceVO reference(int logId, boolean thumbnail, boolean content) {
         FileReferenceVO reference =
@@ -304,6 +373,87 @@ public class FileManagerReferenceServiceTest {
         assertEquals("targetMissing", entry.getMissingReason());
         assertEquals("decorated", entry.getIconType());
         assertEquals(1, entry.getReferenceCount());
+    }
+
+    @Test
+    public void draftReferencesArePrivateAndSeparateFromTheSharedIndex() throws Exception {
+        try (var db = InMemoryZrLogDatabase.open()) {
+            checkDrafts(db);
+        }
+        try (var db = InMemoryZrLogDatabase.openSqlite()) {
+            checkDrafts(db);
+        }
+        try (var db = InMemoryZrLogDatabase.openWebApi()) {
+            checkDrafts(db);
+        }
+    }
+
+    private static void checkDrafts(InMemoryZrLogDatabase db) throws Exception {
+        db.execute(
+                "insert into log(logId,userId,typeId,title,version,rubbish,privacy,thumbnail) values(42,1,1,'Public',7,false,false,'/attached/images/shared.png')");
+        var drafts = new ArticleDraftRepository(db.dataSource());
+        var mine =
+                drafts.create(
+                                42,
+                                1,
+                                7,
+                                "{\"title\":\"Private edit\",\"markdown\":\"![cover](/attached/images/shared.png) ![pic](https://private.example/c.png)\",\"thumbnail\":\"/attached/images/private.png\"}")
+                        .orElseThrow();
+        drafts.create(42, 2, 7, "{\"title\":\"Other edit\",\"thumbnail\":\"/attached/other.png\"}")
+                .orElseThrow();
+        var service =
+                new FileManagerReferenceService(
+                        ApplicationServicesFixture.websiteCache(db.dataSource()),
+                        "",
+                        null,
+                        () -> new LogRepository(db.dataSource()));
+        var actor = AccountAccess.fromRow(Map.of("userId", 1, "enabled", true, "role", "owner"));
+        var other = AccountAccess.fromRow(Map.of("userId", 2, "enabled", true, "role", "admin"));
+        var index = service.forAccount(actor);
+        var sources = index.getLocalReferences().get("/attached/images/shared.png");
+        assertEquals(2, sources.size());
+        assertNull(sources.get(0).getDraftKind());
+        assertTrue(sources.get(0).isThumbnail());
+        assertEquals("revision", sources.get(1).getDraftKind());
+        assertEquals("Private edit", sources.get(1).getTitle());
+        assertTrue(sources.get(1).isContent());
+        assertFalse(index.getLocalReferences().containsKey("/attached/other.png"));
+        assertTrue(index.getExternalReferences().containsKey("https://private.example/c.png"));
+        var directory = new FileEntryVO("images", "/attached/images", "directory", 0, "", 0);
+        service.applyReferenceInfo(List.of(directory), index.getLocalReferences());
+        assertEquals(2, directory.getReferenceCount());
+        assertTrue(directory.getReferences().get(1).isThumbnail());
+        assertTrue(directory.getReferences().get(1).isContent());
+        var otherIndex = service.forAccount(other);
+        assertTrue(otherIndex.getLocalReferences().containsKey("/attached/other.png"));
+        assertFalse(otherIndex.getLocalReferences().containsKey("/attached/images/private.png"));
+        assertTrue(otherIndex.getExternalReferences().isEmpty());
+        assertTrue(
+                service.forAccount(
+                                actor.restrictActions(List.of(AccountAction.FILE_MANAGE.getId())))
+                        .getLocalReferences()
+                        .isEmpty());
+        assertTrue(
+                service.forAccount(
+                                actor.restrictActions(
+                                        List.of(
+                                                AccountAction.FILE_MANAGE.getId(),
+                                                AccountAction.ARTICLE_READ.getId())))
+                        .getExternalReferences()
+                        .isEmpty());
+        assertEquals(1, service.buildLocalReferenceMap().get("/attached/images/shared.png").size());
+        String cache =
+                String.valueOf(
+                        db.scalar(
+                                "select value from website where name='cache_v1:file_manager_reference_index'"));
+        assertTrue(cache.contains("Public"));
+        assertFalse(cache.contains("Private edit"));
+        assertFalse(cache.contains("private.example"));
+        assertTrue(drafts.discard(42, 1, mine.getId(), mine.getVersion()));
+        assertFalse(
+                service.forAccount(actor)
+                        .getLocalReferences()
+                        .containsKey("/attached/images/private.png"));
     }
 
     @Test

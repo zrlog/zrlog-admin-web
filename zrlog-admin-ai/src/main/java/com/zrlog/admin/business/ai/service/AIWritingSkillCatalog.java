@@ -70,6 +70,7 @@ public final class AIWritingSkillCatalog {
             case "tags":
                 return List.of("keywords");
             case "rewrite":
+            case "proofread":
                 return List.of("markdown");
             case "cover":
                 return List.of("thumbnail");

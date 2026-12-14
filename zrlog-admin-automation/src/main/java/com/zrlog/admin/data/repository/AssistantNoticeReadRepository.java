@@ -9,7 +9,7 @@ public final class AssistantNoticeReadRepository
         extends BaseRepository<AssistantNoticeRead, String> {
     @Inject
     public AssistantNoticeReadRepository(DataSourceWrapper source) {
-        super(AssistantNoticeRead.class, source);
+        super(AssistantNoticeRead.class, AssistantTimeSource.forTasks(source));
     }
 
     public static final java.util.List<String> CONTENT_FIELDS =

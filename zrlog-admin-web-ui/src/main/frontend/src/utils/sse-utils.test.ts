@@ -1,6 +1,7 @@
 import {afterAll, beforeEach, describe, expect, it, jest} from "@jest/globals";
 import type {MessageInstance} from "antd/es/message/interface";
 import {getRefreshCacheSse, postRefreshCacheSse} from "./sse-utils";
+import {createBackgroundTask, finishBackgroundTask} from "./background-task-store";
 
 let mockSupportSse = true;
 
@@ -82,6 +83,20 @@ const sseResponse = (read: () => Promise<ReadableStreamReadResult<Uint8Array>>) 
     } as unknown as Response);
 
 describe("postRefreshCacheSse", () => {
+    it("marks the publication unconfirmed when the first response is aborted", async () => {
+        jest.mocked(createBackgroundTask).mockReturnValueOnce("pending-publication");
+        const controller = new AbortController();
+        mockFetch.mockImplementationOnce((_url, options) => new Promise((_resolve,reject) => {
+            options!.signal!.addEventListener("abort", () => reject(new DOMException("Aborted","AbortError")));
+        }));
+        const request = postRefreshCacheSse("/article/update", {signal:controller.signal,
+            abortWarning:"Not confirmed",backgroundTaskTitle:"Publish"});
+        controller.abort();
+        await expect(request).rejects.toThrow("Aborted");
+        expect(finishBackgroundTask).toHaveBeenCalledTimes(1);
+        expect(finishBackgroundTask).toHaveBeenCalledWith("pending-publication","warning","Not confirmed");
+    });
+
     it("preserves the backend message on a failed HTTP response", async () => {
         mockFetch.mockResolvedValueOnce({
             ok: false,

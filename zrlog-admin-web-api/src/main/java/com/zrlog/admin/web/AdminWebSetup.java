@@ -122,7 +122,11 @@ public class AdminWebSetup implements WebSetup, TokenServiceProvider {
                                             resolver.get(CacheRefreshService.class), execution)));
         }
         var aiTasks = aiFeature(ai -> resolver.get(AIComponent.class).scheduledTasks());
-        if (aiTasks != null) providers.add(aiTasks);
+        if (aiTasks != null) {
+            providers.add(aiTasks);
+            if (zrLogConfig.getWebSetup(ContentWebSetup.class) != null)
+                providers.add(resolver.get(AIComponent.class).inspection());
+        }
         return providers;
     }
 
@@ -323,7 +327,11 @@ public class AdminWebSetup implements WebSetup, TokenServiceProvider {
                                                                         AccessWebSetup.class)
                                                                 != null,
                                                 this::capabilities,
-                                                this::siteInfo))
+                                                this::siteInfo,
+                                                () ->
+                                                        zrLogConfig.getWebSetup(
+                                                                com.zrlog.data.ThemePreviewRenderer
+                                                                        .class)))
                 .singleton(
                         AdminDashboardService.class, r -> r.get(AdminComponent.class).dashboard())
                 .singleton(

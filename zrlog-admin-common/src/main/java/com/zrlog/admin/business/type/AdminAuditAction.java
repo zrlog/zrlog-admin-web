@@ -46,6 +46,7 @@ public enum AdminAuditAction {
     REFRESH_CACHE("admin.audit.action.refreshCache", "system"),
     SYNC_ADMIN_STATIC_SITE("admin.audit.action.syncAdminStaticSite", "system"),
     RELEASE_DEV_LOCKS("admin.audit.action.releaseDevLocks", "system"),
+    RELEASE_ARTICLE_LOCK("admin.audit.action.releaseArticleLock", "system"),
     ENABLE_DEV_MODE("admin.audit.action.enableDevMode", "system"),
     DISABLE_DEV_MODE("admin.audit.action.disableDevMode", "system"),
     UPDATE_DASHBOARD_CONFIG("admin.audit.action.updateDashboardConfig", "dashboard"),

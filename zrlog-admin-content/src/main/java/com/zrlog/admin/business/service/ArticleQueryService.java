@@ -167,7 +167,7 @@ public class ArticleQueryService {
     private ArticleStatusCountResponse getStatusCounts(Integer authorId, Integer privateOwnerId) {
         ArticleStatusCountResponse counts = new ArticleStatusCountResponse();
         try {
-            ArticleCounts row = this.logProvider.get().getCounts(authorId, privateOwnerId);
+            ArticleCounts row = this.logProvider.get().getStatusCounts(authorId, privateOwnerId);
             counts.setTotal(row.totalCount);
             counts.setPublished(row.publishedCount);
             counts.setPrivateCount(row.privateCount);
@@ -313,20 +313,16 @@ public class ArticleQueryService {
         return standardResponse;
     }
 
-    private String getPreviewUrl(
+    private String getCanonicalUrl(
             LoadEditArticleResponse articleResponseEntry, HttpRequest request) {
-        if (request == null) {
+        if (request == null
+                || articleResponseEntry.isPrivacy()
+                || articleResponseEntry.isRubbish()) {
             return null;
         }
         String key = articleResponseEntry.getLogId() + "";
         if (StringUtils.isNotEmpty(articleResponseEntry.getAlias())) {
             key = articleResponseEntry.getAlias();
-        }
-        if (articleResponseEntry.isPrivacy() || articleResponseEntry.isRubbish()) {
-            return AdminConstants.ADMIN_URI_BASE_PATH
-                    + "/403?message="
-                    + I18nUtil.getAdminBackendStringFromRes(
-                            "admin.article.preview.error.forbidden");
         }
         return ZrLogUtil.getHomeUrlWithHost(request, cacheService.getPublicWebSiteInfo().getHost())
                 + Constants.getArticleUri()
@@ -334,9 +330,7 @@ public class ArticleQueryService {
                 + StaticSitePlugin.getSuffix(
                         request,
                         Boolean.TRUE.equals(
-                                cacheService.getPublicWebSiteInfo().getGenerator_html_status()))
-                + "?v="
-                + articleResponseEntry.getVersion();
+                                cacheService.getPublicWebSiteInfo().getGenerator_html_status()));
     }
 
     private LoadEditArticleResponse toResponse(ArticleBasicDTO log, HttpRequest request) {
@@ -346,6 +340,8 @@ public class ArticleQueryService {
         LoadEditArticleResponse loadEditArticleResponse =
                 BeanUtil.convert(log, LoadEditArticleResponse.class);
         loadEditArticleResponse.setArrange_plugin(Objects.toString(log.getArrange_plugin(), ""));
+        loadEditArticleResponse.historicalAutoDigest(
+                ArticleDigest.isAutomatic(log.getExtensions()));
         if (Objects.isNull(loadEditArticleResponse.getDigest())) {
             loadEditArticleResponse.setDigest("");
         }
@@ -353,7 +349,17 @@ public class ArticleQueryService {
             loadEditArticleResponse.setContent("");
         }
         loadEditArticleResponse.setLastUpdateDate(lastUpdateDate);
-        loadEditArticleResponse.setPreviewUrl(getPreviewUrl(loadEditArticleResponse, request));
+        String canonicalUrl = getCanonicalUrl(loadEditArticleResponse, request);
+        loadEditArticleResponse.setCanonicalUrl(canonicalUrl);
+        if (request != null) {
+            loadEditArticleResponse.setPreviewUrl(
+                    canonicalUrl == null
+                            ? AdminConstants.ADMIN_URI_BASE_PATH
+                                    + "/403?message="
+                                    + I18nUtil.getAdminBackendStringFromRes(
+                                            "admin.article.preview.error.forbidden")
+                            : canonicalUrl + "?v=" + loadEditArticleResponse.getVersion());
+        }
         loadEditArticleResponse.setSocialPreview(
                 buildSocialPreview(loadEditArticleResponse, request));
         return loadEditArticleResponse;
@@ -374,9 +380,11 @@ public class ArticleQueryService {
         article.setThumbnail(loadEditArticleResponse.getThumbnail());
         String title = buildSocialPreviewTitle(loadEditArticleResponse.getTitle(), webSite);
         String url =
-                StringUtils.isNotEmpty(loadEditArticleResponse.getPreviewUrl())
-                        ? loadEditArticleResponse.getPreviewUrl()
-                        : ZrLogUtil.getFullUrl(request, webSite.getHost());
+                StringUtils.isNotEmpty(loadEditArticleResponse.getCanonicalUrl())
+                        ? loadEditArticleResponse.getCanonicalUrl()
+                        : StringUtils.isNotEmpty(loadEditArticleResponse.getPreviewUrl())
+                                ? loadEditArticleResponse.getPreviewUrl()
+                                : ZrLogUtil.getFullUrl(request, webSite.getHost());
         return SocialPreviewUtils.article(
                 webSite, article, title, url, loadEditArticleResponse.getThumbnail());
     }

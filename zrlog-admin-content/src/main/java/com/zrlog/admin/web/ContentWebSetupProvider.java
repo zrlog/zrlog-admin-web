@@ -23,6 +23,9 @@ public class ContentWebSetupProvider implements WebSetupProvider {
 
     @Override
     public WebSetup create(WebSetupContext context) {
-        return new ContentWebSetup(context.getZrLogConfig().getServerConfig());
+        var config = context.getZrLogConfig();
+        return new ContentWebSetup(
+                config.getServerConfig(),
+                () -> config.getWebSetup(com.zrlog.data.ArticlePreviewRenderer.class));
     }
 }

@@ -6,6 +6,7 @@ export type WritingSkillContentCommonProps = {
     messageId?: string;
     offline: boolean;
     applyDisabled?: boolean;
+    canApplyCorrection?: boolean;
     loadingKey?: string;
     applyingCoverMessageId?: string;
     selectedTitle?: string;

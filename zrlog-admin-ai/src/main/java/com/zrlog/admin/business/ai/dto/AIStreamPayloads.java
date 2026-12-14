@@ -1,5 +1,7 @@
 package com.zrlog.admin.business.ai.dto;
 
+import com.zrlog.admin.business.ai.model.AIChatModels.SkillContract;
+
 public final class AIStreamPayloads {
 
     private AIStreamPayloads() {}
@@ -11,6 +13,7 @@ public final class AIStreamPayloads {
         private String content;
         private String reasoningContent;
         private String messageId;
+        private SkillContract skillContract;
 
         public static Chunk content(String content) {
             Chunk chunk = new Chunk();
@@ -71,6 +74,10 @@ public final class AIStreamPayloads {
 
         public void setMessageId(String messageId) {
             this.messageId = messageId;
+        }
+
+        public void setSkillContract(SkillContract skillContract) {
+            this.skillContract = skillContract;
         }
     }
 

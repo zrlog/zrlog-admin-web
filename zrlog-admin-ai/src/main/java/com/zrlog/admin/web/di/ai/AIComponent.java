@@ -32,6 +32,8 @@ public interface AIComponent {
 
     com.zrlog.admin.business.ai.service.AIScheduledTaskProvider scheduledTasks();
 
+    com.zrlog.admin.business.ai.service.ArticleInspectionProvider inspection();
+
     AIConversationService conversations();
 
     AIArticleConversations articleConversations();

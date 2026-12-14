@@ -37,6 +37,7 @@ import loginPublishingWorkspace from "../../assets/login-publishing-workspace.we
 
 import { authenticateWithPasskey, canUsePasskeys, isPasskeyCancellation } from "../../utils/passkey";
 import { applyUserPreferences } from "../../utils/user-preferences";
+import { announceAccountChange } from "../../utils/account-change";
 import { hasUserAppearance } from "../../utils/user-appearance";
 
 const md5 = require("md5");
@@ -243,6 +244,7 @@ const preloadApiCache = (axiosInstance: AxiosInstance, uris: string[]) => {
 };
 
 const saveApiCache = (axiosInstance: AxiosInstance, responseBody: LoginResponse) => {
+    announceAccountChange();
     getSsDate().pageBuildId = responseBody.pageBuildId;
     getSsDate().user = responseBody.data;
     getSsDate().key = responseBody.data.key;

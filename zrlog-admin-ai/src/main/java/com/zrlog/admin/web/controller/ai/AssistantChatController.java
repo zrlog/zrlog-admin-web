@@ -9,6 +9,7 @@ import com.zrlog.admin.business.ai.dto.AIStreamResponse;
 import com.zrlog.admin.business.ai.exception.AIMessageSaveException;
 import com.zrlog.admin.business.ai.model.AIChatModels;
 import com.zrlog.admin.business.ai.service.*;
+import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.knowledge.KnowledgeModels;
 import com.zrlog.admin.business.rest.request.ApplyArticleCoverRequest;
 import com.zrlog.admin.business.rest.request.GenerateArticleFieldRequest;
@@ -204,7 +205,7 @@ public class AssistantChatController extends BaseController {
         String conversationId =
                 conversations
                         .captureAccount(requestIdentity.current().getUserId())
-                        .openDraftConversation();
+                        .openDraftConversation(request.getParaToStr("draftKey"));
         return new ApiStandardResponse<>(new AIChatModels.DraftConversation(conversationId));
     }
 
@@ -221,6 +222,12 @@ public class AssistantChatController extends BaseController {
                         "1".equals(request.getParaToStr("earlier")),
                         sessionId());
         var view = new AIChatModels.ConversationView();
+        if (Long.valueOf(0).equals(articleId()) && sessionId() != null) {
+            view.temporaryDraft =
+                    conversations
+                            .captureAccount(requestIdentity.current().getUserId())
+                            .isCurrentNamedDraft(sessionId());
+        }
         view.hasEarlierFeedback =
                 info.getAiMessages().stream()
                         .map(
@@ -300,8 +307,27 @@ public class AssistantChatController extends BaseController {
     @RequestMethod(method = HttpMethod.GET)
     public ApiStandardResponse<KnowledgeModels.SearchResult> aiReferences() throws SQLException {
         response.addHeader("Cache-Control", "private, no-store");
+        String purpose = request.getParaToStr("purpose", "");
+        boolean style = "style".equals(purpose);
+        var actor = requestIdentity.current();
+        boolean links = "links".equals(purpose);
+        if (style || links) {
+            String owner = String.valueOf(actor.getUserId());
+            if (!owner.equals(request.getParaToStr(style ? "styleOwner" : "linkOwner", owner))) {
+                throw new PermissionErrorException();
+            }
+        }
+        Integer beforeId = null;
+        if (links && !request.getParaToStr("beforeId", "").isEmpty()) {
+            beforeId = request.getParaToInt("beforeId", -1);
+        }
         return new ApiStandardResponse<>(
-                references.search(requestIdentity.current(), request.getParaToStr("query", "")));
+                references.references(
+                        actor,
+                        request.getParaToStr("query", ""),
+                        style || links ? request.getParaToInt("target", 0) : null,
+                        style,
+                        beforeId));
     }
 
     @ResponseBody

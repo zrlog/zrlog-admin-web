@@ -50,12 +50,36 @@ public final class AIReferenceService {
     }
 
     public SearchResult search(AccountAccess actor, String query) throws SQLException {
+        return references(actor, query, null);
+    }
+
+    public SearchResult references(AccountAccess actor, String query, Integer linkTarget)
+            throws SQLException {
+        return references(actor, query, linkTarget, false);
+    }
+
+    public SearchResult references(
+            AccountAccess actor, String query, Integer linkTarget, boolean style)
+            throws SQLException {
+        return references(actor, query, linkTarget, style, null);
+    }
+
+    public SearchResult references(
+            AccountAccess actor, String query, Integer linkTarget, boolean style, Integer beforeId)
+            throws SQLException {
         if (query == null || query.length() > 200) throw new ArgsException();
+        if (beforeId != null && (style || !Integer.valueOf(0).equals(linkTarget) || beforeId < 0))
+            throw new ArgsException();
         identities.revalidate(actor);
         if (!AccountAction.ARTICLE_ASSIST.allowed(actor)) throw new PermissionErrorException();
         UserPreferences.Assistant settings = this.userPreferenceService.assistant(actor);
         if ("off".equals(settings.knowledgeScope) || !AccountAction.ARTICLE_READ.allowed(actor))
             return new SearchResult();
+        if (linkTarget != null) {
+            var content = knowledge(actor, settings);
+            if (beforeId != null) return content.linkPage(beforeId);
+            return style ? content.styleSamples(linkTarget) : content.linkCandidates(linkTarget);
+        }
         JsonObject arguments = new JsonObject();
         arguments.addProperty("query", query);
         arguments.addProperty("limit", 8);

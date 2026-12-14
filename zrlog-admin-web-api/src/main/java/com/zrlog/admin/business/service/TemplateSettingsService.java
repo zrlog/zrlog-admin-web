@@ -38,8 +38,25 @@ public final class TemplateSettingsService {
 
     public UpdateRecordResponse save(String template, Map<String, Object> settingMap)
             throws SQLException, IOException {
-        TemplateVO.TemplateConfigMap configMap =
-                TemplateInfoHelper.loadTemplateVO(template).getConfig();
+        clean(TemplateInfoHelper.loadTemplateVO(template).getConfig(), settingMap);
+        this.webSiteProvider.get().updateTemplateConfigMap(template, settingMap);
+        UpdateRecordResponse updateRecordResponse = new UpdateRecordResponse();
+        updateRecordResponse.setMessage(
+                I18nUtil.getAdminBackendStringFromRes("admin.template.update.success"));
+        return updateRecordResponse;
+    }
+
+    Map<String, Object> preview(String template, Map<String, Object> proposed) {
+        var theme = TemplateInfoHelper.loadTemplateVO(template);
+        if (theme == null || theme.getConfig() == null)
+            throw new com.zrlog.common.exception.ArgsException("template");
+        var values = new LinkedHashMap<>(proposed);
+        values.keySet().retainAll(theme.getConfig().keySet());
+        clean(theme.getConfig(), values);
+        return values;
+    }
+
+    private void clean(TemplateVO.TemplateConfigMap configMap, Map<String, Object> settingMap) {
         for (Map.Entry<String, Object> entry : settingMap.entrySet()) {
             // Boolean switches and numeric settings keep their JSON types; only text needs HTML
             // cleaning.
@@ -49,6 +66,8 @@ public final class TemplateSettingsService {
                 continue;
             }
             String key = entry.getKey();
+            if (!(entry.getValue() instanceof String))
+                throw new com.zrlog.common.exception.ArgsException(key);
             TemplateVO.TemplateConfigVO templateConfigVO = configMap.get(key);
             if (Objects.isNull(templateConfigVO)) {
                 continue;
@@ -64,11 +83,6 @@ public final class TemplateSettingsService {
                 settingMap.put(key, Jsoup.clean((String) entry.getValue(), Safelist.none()));
             }
         }
-        this.webSiteProvider.get().updateTemplateConfigMap(template, settingMap);
-        UpdateRecordResponse updateRecordResponse = new UpdateRecordResponse();
-        updateRecordResponse.setMessage(
-                I18nUtil.getAdminBackendStringFromRes("admin.template.update.success"));
-        return updateRecordResponse;
     }
 
     public TemplateVO loadTemplateConfig(String templateName) {

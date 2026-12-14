@@ -392,8 +392,9 @@ public final class AutomationStore {
         if (before != null && beforeId != null) {
             requireRunId(beforeId);
             query.where += " AND (r.updatedAt<? OR (r.updatedAt=? AND r.id<?))";
-            query.parameters.add(dateParameter(before));
-            query.parameters.add(dateParameter(before));
+            var cutoff = runs.get().dateParameter(before);
+            query.parameters.add(cutoff);
+            query.parameters.add(cutoff);
             query.parameters.add(beforeId);
         }
         query.order = "r.updatedAt DESC,r.id DESC";
@@ -471,7 +472,7 @@ public final class AutomationStore {
         String predicate =
                 "r.status='success' AND r.finishedAt<? AND NOT EXISTS (SELECT 1 FROM assistant_task t WHERE t.activeRunId=r.id)";
         List<Object> params = new ArrayList<>();
-        params.add(dateParameter(now - java.time.Duration.ofDays(30).toMillis()));
+        params.add(runs.get().dateParameter(now - java.time.Duration.ofDays(30).toMillis()));
         if (ownerId != null) {
             predicate += " AND r.ownerId=?";
             params.add(ownerId);

@@ -57,6 +57,6 @@ public class ArticleRevisionService {
         UpdateArticleRequest update = BeanUtil.convert(target, UpdateArticleRequest.class);
         update.setLogId(body.getLogId());
         update.setVersion(body.getVersion());
-        return articles.update(actor, update);
+        return articles.restore(actor, update, target.historicalAutoDigest());
     }
 }

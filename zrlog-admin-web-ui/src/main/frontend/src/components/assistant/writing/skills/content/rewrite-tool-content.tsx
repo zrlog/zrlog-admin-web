@@ -56,6 +56,7 @@ const RewriteToolContent: FunctionComponent<SpecificToolContentProps<RewriteTool
                             </Button>
                             <Button
                                 size="small"
+                                disabled={offline || applyDisabled || !!loadingKey}
                                 onClick={() =>
                                     onUpdateToolPayload(
                                         messageIndex,
@@ -66,7 +67,7 @@ const RewriteToolContent: FunctionComponent<SpecificToolContentProps<RewriteTool
                                                 discarded: true,
                                             },
                                         },
-                                        false
+                                        true
                                     )
                                 }
                             >

@@ -29,17 +29,28 @@ public class AIService {
 
     protected final Gson gson = new Gson();
     private final HttpClient client;
+    protected final AIConfigService configuration;
 
     public AIService() {
+        this((AIConfigService) null);
+    }
+
+    protected AIService(AIConfigService configuration) {
         this(
                 HttpClient.newBuilder()
                         .version(HttpClient.Version.HTTP_1_1)
                         .connectTimeout(Duration.ofSeconds(30))
-                        .build());
+                        .build(),
+                configuration);
     }
 
     protected AIService(HttpClient client) {
+        this(client, null);
+    }
+
+    protected AIService(HttpClient client, AIConfigService configuration) {
         this.client = client;
+        this.configuration = configuration;
     }
 
     protected static String resolveEndpointUrl(
@@ -68,6 +79,8 @@ public class AIService {
     }
 
     protected HttpClient client() {
+        // Queued work, retries and continuations can outlive their settings snapshot.
+        if (configuration != null) configuration.requireEnabled();
         return client;
     }
 
@@ -76,7 +89,8 @@ public class AIService {
             throws IOException, InterruptedException {
         String requestBody = buildRequestBody(messages, info, false);
         HttpRequest request = buildRequest(info, requestBody);
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response =
+                client().send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) {
             throw new AIRequestException(
                     buildProviderErrorDetail(response.statusCode(), response.body()));

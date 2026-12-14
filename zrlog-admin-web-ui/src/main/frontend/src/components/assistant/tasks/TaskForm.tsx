@@ -24,6 +24,7 @@ export default function TaskForm({
     const type = Form.useWatch("type", form);
     const articleTitle = Form.useWatch(["parameters", "title"], form);
     const articleVersion = Form.useWatch(["parameters", "version"], form);
+    const draftVersion = Form.useWatch(["parameters", "draftVersion"], form);
     const kind = Form.useWatch(["schedule", "kind"], form);
     const definition = definitions.find((item) => item.type === type);
     const res = getRes().assistant;
@@ -124,9 +125,16 @@ export default function TaskForm({
                                 readOnly={!!plan.id}
                                 title={typeof articleTitle === "string" ? articleTitle : undefined}
                                 version={typeof articleVersion === "number" ? articleVersion : undefined}
-                                onConfirm={(title, version) => {
+                                draftVersion={typeof draftVersion === "number" ? draftVersion : undefined}
+                                onConfirm={(title, version, draftId, draftVersion) => {
                                     form.setFieldsValue({
-                                        parameters: { ...form.getFieldValue("parameters"), title, version },
+                                        parameters: {
+                                            ...form.getFieldValue("parameters"),
+                                            title,
+                                            version,
+                                            draftId,
+                                            draftVersion,
+                                        },
                                     });
                                 }}
                             />
@@ -157,6 +165,12 @@ export default function TaskForm({
                         </Form.Item>
                         <Form.Item name={["parameters", "title"]} hidden>
                             <Input />
+                        </Form.Item>
+                        <Form.Item name={["parameters", "draftId"]} hidden>
+                            <InputNumber />
+                        </Form.Item>
+                        <Form.Item name={["parameters", "draftVersion"]} hidden>
+                            <InputNumber />
                         </Form.Item>
                     </>
                 )}

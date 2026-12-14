@@ -120,7 +120,7 @@ describe("RewriteToolContent", () => {
         expect(onUpdateToolPayload).not.toHaveBeenCalled();
     });
 
-    it("discards the candidate without applying it or requesting server persistence", () => {
+    it("requests a saved rejection without applying the candidate", () => {
         const Harness = () => {
             const [toolPayload, setToolPayload] = useState<RewriteToolPayload>(candidate);
             return (
@@ -154,7 +154,7 @@ describe("RewriteToolContent", () => {
                     discarded: true,
                 },
             },
-            false
+            true
         );
         expect(container.querySelector('[data-testid="rewrite-diff"]')).toBeNull();
         expect(container.textContent).toContain("Candidate rejected. The article body was not changed");

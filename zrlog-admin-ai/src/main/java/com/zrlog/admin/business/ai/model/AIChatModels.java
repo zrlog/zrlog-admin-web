@@ -104,6 +104,7 @@ public final class AIChatModels {
     }
 
     public static class ConversationView {
+        public Boolean temporaryDraft;
         public boolean hasEarlierFeedback;
         public com.zrlog.admin.business.ai.model.AIProviderType aiProvider;
         public String aiModel;

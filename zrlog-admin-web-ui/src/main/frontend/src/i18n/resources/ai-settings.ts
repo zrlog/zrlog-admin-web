@@ -41,6 +41,8 @@ export const zhCN = {
         aiMaxCompletionTokensPlaceholder: "使用提供方默认值",
         aiMaxCompletionTokensTip: "限制单次文本回复最多生成的 token 数。留空时使用所选提供方的默认值",
         aiReasoningEnabled: "推理过程",
+        aiEnabled: "启用 AI 助手",
+        aiEnabledTip: "关闭后保留连接设置，停止新的文字和图片生成请求。已发送的请求仍可能完成。",
         aiReasoningEnabledTip:
             "开启后会请求并展示模型提供的推理内容，OpenAI 返回推理摘要；关闭后不会保存或展示这些内容",
         imageModel: "图片模型",
@@ -102,6 +104,8 @@ export const enUS: I18nShape<typeof zhCN> = {
         aiMaxCompletionTokensTip:
             "Limits the maximum tokens generated for each text response. Leave blank to use the selected provider default",
         aiReasoningEnabled: "Reasoning Process",
+        aiEnabled: "Enable AI assistant",
+        aiEnabledTip: "Turning this off keeps your connections and stops new text and image requests. Requests already sent may finish.",
         aiReasoningEnabledTip:
             "When enabled, requests and shows reasoning provided by the model. OpenAI returns reasoning summaries. When disabled, this content is not stored or shown",
         imageModel: "Image Model",

@@ -371,10 +371,10 @@ const useArticleDraftSync = ({
         [transition]
     );
 
-    const discard = useCallback(() => {
+    const discard = useCallback((replacement?: ArticleEntry) => {
         transition({type: "commit"});
         onRemoveRef.current(articleRef.current);
-        articleRef.current = renderedArticleRef.current;
+        articleRef.current = replacement || renderedArticleRef.current;
         onSyncedRef.current();
     }, [transition]);
 

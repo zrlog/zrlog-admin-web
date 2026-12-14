@@ -4,7 +4,7 @@ import Table from "@zrlog/ui/antd/Table";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import { FunctionComponent, useState } from "react";
 import { AdminCommonProps } from "../type";
-import { Button, Empty, Flex, Grid, Space, TableColumnsType, theme, Typography } from "antd";
+import { Button, Checkbox, Empty, Flex, Grid, Modal, Space, TableColumnsType, theme, Typography } from "antd";
 import { useNavigate } from "react-router-dom";
 import { useAxiosBaseInstance } from "../base/AppBase";
 import { getLabelValueSeparator, getRealRouteUrl, getRes, setRes } from "../utils/constants";
@@ -14,6 +14,7 @@ import AdminSettingsLayout from "./common/AdminSettingsLayout";
 type Lock = {
     name: string;
     remark: string;
+    recoveryId?: string;
 };
 
 type CacheEntry = {
@@ -37,6 +38,9 @@ const Dev: FunctionComponent<AdminCommonProps<DevResponse>> = ({ data }) => {
     const [devMode, setDevMode] = useState(data.devMode);
     const [devModeUpdating, setDevModeUpdating] = useState(false);
     const [locks, setLocks] = useState(data.locks ?? []);
+    const [selection, setSelection] = useState<Lock | "all">();
+    const [confirmed, setConfirmed] = useState(false);
+    const [releasing, setReleasing] = useState(false);
     const cacheEntries = data.cacheEntries ?? [];
     const renderEntryCount = (count: number) => res.entryCount.replace("{count}", `${count}`);
 
@@ -60,15 +64,48 @@ const Dev: FunctionComponent<AdminCommonProps<DevResponse>> = ({ data }) => {
         }
     };
 
+    const articleId = (lock: Lock) => /^write_article_([1-9]\d*)$/.exec(lock.name)?.[1];
+    const choose = (lock: Lock | "all") => {
+        setConfirmed(false);
+        setSelection(lock);
+    };
+
     const releaseLocks = async () => {
-        const { data } = await axiosInstance.get("/api/admin/dev/releaseLocks");
-        if (data.error) {
-            messageApi.error(data.message);
-        } else {
-            setLocks([]);
-            messageApi.success(data.message);
+        if (!selection || !confirmed || releasing) return;
+        setReleasing(true);
+        try {
+            const { data } =
+                selection === "all"
+                    ? await axiosInstance.get("/api/admin/dev/releaseLocks")
+                    : await axiosInstance.post(
+                          "/api/admin/dev/releaseArticleLock?articleId=" +
+                              articleId(selection) +
+                              "&confirmedStopped=true",
+                          {},
+                          { headers: { "If-Match": JSON.stringify(selection.recoveryId) } }
+                      );
+            if (data.error) {
+                messageApi.error(data.message);
+                return;
+            }
+            setSelection(undefined);
+            if (selection !== "all" && data.data !== true) {
+                messageApi.warning(res.lockChanged);
+                return;
+            }
+            setLocks((current) => (selection === "all" ? [] : current.filter((lock) => lock !== selection)));
+            messageApi.success(data.message || getRes().common.operationCompleted);
+        } finally {
+            setReleasing(false);
         }
     };
+
+    const releaseButton = (lock: Lock) =>
+        lock.recoveryId && articleId(lock) ? (
+            <Button size="small" onClick={() => choose(lock)}>
+                {res.releaseWriteLock}
+            </Button>
+        ) : null;
 
     const cacheColumns: TableColumnsType<CacheEntry> = screens.md
         ? [
@@ -149,6 +186,12 @@ const Dev: FunctionComponent<AdminCommonProps<DevResponse>> = ({ data }) => {
                   title: getRes().value,
                   dataIndex: "remark",
                   key: "remark",
+                  render: (text, record) => (
+                      <Flex justify="space-between" wrap gap={8}>
+                          {text}
+                          {releaseButton(record)}
+                      </Flex>
+                  ),
               },
           ]
         : [
@@ -159,6 +202,7 @@ const Dev: FunctionComponent<AdminCommonProps<DevResponse>> = ({ data }) => {
                       <Space direction="vertical" size={4} style={{ width: "100%" }}>
                           <Typography.Text strong>{record.name}</Typography.Text>
                           <Typography.Text type="secondary">{record.remark}</Typography.Text>
+                          {releaseButton(record)}
                       </Space>
                   ),
               },
@@ -167,6 +211,28 @@ const Dev: FunctionComponent<AdminCommonProps<DevResponse>> = ({ data }) => {
     return (
         <AdminSettingsLayout activeKey="dev">
             {messageContextHolder}
+            <Modal
+                title={
+                    selection && selection !== "all"
+                        ? res.unlockArticle.replace("{id}", articleId(selection) || "")
+                        : res.releaseAllLocks
+                }
+                open={!!selection}
+                confirmLoading={releasing}
+                okButtonProps={{ danger: true, disabled: !confirmed }}
+                okText={selection === "all" ? res.releaseAllLocks : res.releaseWriteLock}
+                onOk={releaseLocks}
+                onCancel={() => !releasing && setSelection(undefined)}
+            >
+                <Typography.Paragraph>{res.releaseWarning}</Typography.Paragraph>
+                <Checkbox
+                    checked={confirmed}
+                    disabled={releasing}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                >
+                    {selection === "all" ? res.confirmAllStopped : res.confirmArticleStopped}
+                </Checkbox>
+            </Modal>
             <Flex vertical gap={token.marginLG} style={{ paddingBottom: token.paddingLG }}>
                 <SettingsSection
                     title={res.devMode}
@@ -212,10 +278,10 @@ const Dev: FunctionComponent<AdminCommonProps<DevResponse>> = ({ data }) => {
                     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
                         <Space direction={screens.sm ? "horizontal" : "vertical"} wrap style={{ width: "100%" }}>
                             <Button
-                                type="primary"
+                                danger
                                 block={!screens.sm}
                                 disabled={locks.length === 0}
-                                onClick={releaseLocks}
+                                onClick={() => choose("all")}
                             >
                                 {res.releaseAllLocks}
                             </Button>

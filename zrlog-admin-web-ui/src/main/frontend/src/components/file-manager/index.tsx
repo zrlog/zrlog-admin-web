@@ -19,7 +19,6 @@ import {
 } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
 import Input from "@zrlog/ui/antd/Input";
-import Popconfirm from "@zrlog/ui/antd/Popconfirm";
 import { useUiApp } from "@zrlog/ui/feedback";
 import AppsIcon from "@zrlog/ui/icons/apps";
 import CopyIcon from "@zrlog/ui/icons/copy";
@@ -51,6 +50,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { useTheme } from "antd-style";
 import { useAxiosBaseInstance } from "../../base/AppBase";
+import { ADMIN_ERROR_CODE } from "../../common/admin-error-code";
 import { addToCache, getCacheByKey } from "../../utils/cache";
 import { getLabelValueSeparator, getRealRouteUrl, getRes, tryAppendBackendServerUrl } from "../../utils/constants";
 import TimeAgo from "@zrlog/editor/dist/editor/TimeAgo";
@@ -112,7 +112,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     const themeVars = useTheme();
     const screens = useBreakpoint();
     const axiosInstance = useAxiosBaseInstance();
-    const { message: msgApi } = useUiApp();
+    const { message: msgApi, modal } = useUiApp();
     const borderSecondary = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
     const sidebarMenuItemStyle: CSSProperties = {
         height: token.controlHeight,
@@ -326,9 +326,39 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         return [{ key: "", title: <a onClick={() => setCurrentPath("")}>{res.title}</a> }, ...items];
     })();
 
+    const submitFileChange = async (operation: "delete" | "rename", params: URLSearchParams) => {
+        const send = () => axiosInstance.post<ApiResponse<boolean>>(`${FILE_MANAGER_API}/${operation}?${params}`);
+        const { data } = await send();
+        if (data.error !== ADMIN_ERROR_CODE.attachmentInUse) return data;
+        const action = operation === "delete" ? getRes().common.delete : res.rename;
+        const confirmed = await new Promise<boolean>((resolve) => {
+            modal.confirm({
+                title: action,
+                content: (
+                    <Space direction="vertical">
+                        <Text strong style={{ overflowWrap: "anywhere" }}>
+                            {params.get("path")?.split("/").pop()}
+                        </Text>
+                        <Text>{data.message}</Text>
+                    </Space>
+                ),
+                okText: action,
+                cancelText: getRes().common.cancel,
+                okButtonProps: { danger: true },
+                onOk: () => resolve(true),
+                onCancel: () => resolve(false),
+            });
+        });
+        if (!confirmed) return;
+        // The acknowledgement belongs only to this request and is never persisted.
+        params.set("confirmReferences", "true");
+        return (await send()).data;
+    };
+
     const handleDelete = async (entry: FileEntry) => {
         const params = new URLSearchParams({ path: entry.path });
-        const { data } = await axiosInstance.post(`${FILE_MANAGER_API}/delete?${params.toString()}`);
+        const data = await submitFileChange("delete", params);
+        if (!data) return;
         if (data.error) {
             msgApi.error(data.message || getRes().error.requestFailed);
             return;
@@ -422,7 +452,8 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                     newName: nextName,
                     syncArticleReferences: String(renameSyncReferences && hasAction(renameTarget, "UPDATE_REFERENCES")),
                 });
-                const { data } = await axiosInstance.post(`${FILE_MANAGER_API}/rename?${params.toString()}`);
+                const data = await submitFileChange("rename", params);
+                if (!data) return;
                 if (data.error) {
                     msgApi.error(data.message || getRes().error.requestFailed);
                     return;
@@ -514,6 +545,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
 
     const getReferenceUsageText = (reference: NonNullable<FileEntry["references"]>[number]) => {
         const usages = [];
+        if (reference.draftKind) usages.push(res.referenceUsage[reference.draftKind]);
         if (reference.thumbnail) {
             usages.push(res.referenceUsage.thumbnail);
         }
@@ -523,10 +555,10 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         return usages.length > 0 ? usages.join(" / ") : res.referenceUsage.unknown;
     };
 
-    const renderReferenceImpactPreview = (entry: FileEntry) => {
+    const renderReferenceImpactPreview = (entry: FileEntry, deleting = false) => {
         const references = entry.references || [];
         const syncDisabled =
-            hasAction(entry, "RENAME") && hasAction(entry, "UPDATE_REFERENCES") && !renameSyncReferences;
+            !deleting && hasAction(entry, "RENAME") && hasAction(entry, "UPDATE_REFERENCES") && !renameSyncReferences;
 
         return (
             <div
@@ -539,10 +571,13 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             >
                 <Space direction="vertical" size={4} style={{ width: "100%" }}>
                     <Text strong>{res.replaceArticleResourceUrl.impactTitle}</Text>
-                    {syncDisabled ? (
-                        <Text type="secondary">{res.replaceArticleResourceUrl.syncDisabled}</Text>
-                    ) : references.length > 0 ? (
+                    {syncDisabled && <Text type="secondary">{res.replaceArticleResourceUrl.syncDisabled}</Text>}
+                    {references.length > 0 ? (
                         <>
+                            {deleting && <Text type="danger">{res.replaceArticleResourceUrl.deleteWarning}</Text>}
+                            {!deleting && !syncDisabled && references.some((ref) => ref.draftKind === "revision") && (
+                                <Text type="warning">{res.replaceArticleResourceUrl.revisionWarning}</Text>
+                            )}
                             <Text type="secondary">
                                 {res.replaceArticleResourceUrl.impactSummary.replace(
                                     "{count}",
@@ -556,7 +591,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                             >
                                 {references.map((reference) => (
                                     <div
-                                        key={reference.logId}
+                                        key={`${reference.logId}-${reference.draftKind || "article"}`}
                                         style={{
                                             display: "flex",
                                             alignItems: "center",
@@ -651,17 +686,8 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             if (hasAction(entry, "DELETE")) {
                 items.push({
                     key: "delete",
-                    label: (
-                        <Popconfirm
-                            title={res.confirmDelete}
-                            onConfirm={() => handleDelete(entry)}
-                            okText={getRes().common.delete}
-                            cancelText={getRes().common.cancel}
-                            okType="danger"
-                        >
-                            <span style={{ color: token.colorError }}>{getRes().common.delete}</span>
-                        </Popconfirm>
-                    ),
+                    label: <span style={{ color: token.colorError }}>{getRes().common.delete}</span>,
+                    onClick: () => setDeleteTarget(entry),
                     icon: <DeleteIcon style={{ color: token.colorError }} />,
                 });
             }
@@ -873,21 +899,19 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                     </Tooltip>
                                 )}
                                 {hasAction(entry, "DELETE") && (
-                                    <Popconfirm
-                                        title={res.confirmDelete}
-                                        onConfirm={() => handleDelete(entry)}
-                                        okText={getRes().common.delete}
-                                        cancelText={getRes().common.cancel}
-                                        okType="danger"
-                                    >
+                                    <Tooltip title={getRes().common.delete}>
                                         <Button
                                             size="small"
                                             type="text"
                                             danger
+                                            aria-label={getRes().common.delete}
                                             icon={<DeleteIcon />}
-                                            onClick={(e) => e.stopPropagation()}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setDeleteTarget(entry);
+                                            }}
                                         />
-                                    </Popconfirm>
+                                    </Tooltip>
                                 )}
                             </>
                         )}
@@ -1005,6 +1029,8 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         if (!matched) {
             setSelectedEntry(visibleEntries[0]);
             setMobileDetailOpen(false);
+        } else if (matched !== selectedEntry) {
+            setSelectedEntry(matched);
         }
     }, [selectedEntry, visibleEntries]);
 
@@ -1321,7 +1347,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                         <FileDetailMetadata entry={selectedEntry} />
                                         {selectedEntry.type === "file" && selectedEntry.missing !== true ? (
                                             <div>
-                                                <Text type="secondary">
+                                                <Text type="secondary" style={{ overflowWrap: "anywhere" }}>
                                                     {res.accessUrl}
                                                     {getLabelValueSeparator()}
                                                 </Text>
@@ -1355,7 +1381,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                             {selectedEntry.references && selectedEntry.references.length > 0 ? (
                                                 selectedEntry.references.map((reference) => (
                                                     <div
-                                                        key={reference.logId}
+                                                        key={`${reference.logId}-${reference.draftKind || "article"}`}
                                                         style={{
                                                             display: "flex",
                                                             alignItems: "center",
@@ -1432,17 +1458,13 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                         </Button>
                                     )}
                                     {hasAction(selectedEntry, "DELETE") && (
-                                        <Popconfirm
-                                            title={res.confirmDelete}
-                                            onConfirm={() => handleDelete(selectedEntry)}
-                                            okText={getRes().common.delete}
-                                            cancelText={getRes().common.cancel}
-                                            okType="danger"
+                                        <Button
+                                            danger
+                                            icon={<DeleteIcon />}
+                                            onClick={() => setDeleteTarget(selectedEntry)}
                                         >
-                                            <Button danger icon={<DeleteIcon />}>
-                                                {getRes().common.delete}
-                                            </Button>
-                                        </Popconfirm>
+                                            {getRes().common.delete}
+                                        </Button>
                                     )}
                                 </Space>
                             </Space>
@@ -1465,7 +1487,10 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                         okText={getRes().common.delete}
                         cancelText={getRes().common.cancel}
                     >
-                        {deleteTarget?.name}
+                        <Space direction="vertical" style={{ width: "100%" }}>
+                            <Text style={{ overflowWrap: "anywhere" }}>{deleteTarget?.name}</Text>
+                            {!!deleteTarget?.references?.length && renderReferenceImpactPreview(deleteTarget, true)}
+                        </Space>
                     </Modal>
                     <Drawer
                         title={res.detailTitle}
@@ -1504,6 +1529,29 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                     {isReplaceArticleResourceUrlEntry(selectedEntry) && (
                                         <Button icon={<EditIcon />} onClick={() => openRename(selectedEntry)}>
                                             {getReplaceArticleResourceUrlAction(selectedEntry)}
+                                        </Button>
+                                    )}
+                                    {hasAction(selectedEntry, "RENAME") && (
+                                        <Button
+                                            icon={<EditIcon />}
+                                            onClick={() => {
+                                                setMobileDetailOpen(false);
+                                                openRename(selectedEntry);
+                                            }}
+                                        >
+                                            {res.rename}
+                                        </Button>
+                                    )}
+                                    {hasAction(selectedEntry, "DELETE") && (
+                                        <Button
+                                            danger
+                                            icon={<DeleteIcon />}
+                                            onClick={() => {
+                                                setMobileDetailOpen(false);
+                                                setDeleteTarget(selectedEntry);
+                                            }}
+                                        >
+                                            {getRes().common.delete}
                                         </Button>
                                     )}
                                 </Space>

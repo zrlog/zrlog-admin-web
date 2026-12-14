@@ -7,6 +7,8 @@ const source = readFileSync(new URL('../zrlog-admin-web-ui/src/main/frontend/pub
 const origin = 'https://blog.example';
 const asset = `${origin}/sub/admin/static/js/main.123.js`;
 const page = `${origin}/sub/admin/article-edit?id=42`;
+const writer = `${origin}/sub/admin/static/js/offline-writer.abc123.js`;
+const navigation = {mode:'navigate', destination:'document'};
 const html = () => new Response('<html>private article / original account</html>', {headers: {'Content-Type': 'text/html'}});
 const script = () => new Response('/* shared build asset */', {headers: {'Content-Type': 'application/javascript'}});
 
@@ -107,6 +109,40 @@ test('account switches and offline requests never reuse cached HTML or API data'
         }
     }
     assert.equal(sw.requests.length, 0);
+});
+
+test('offline editor uses an empty generated document only on a failed writing navigation', async () => {
+    const sw = worker([writer, page]);
+    await sw.lifecycle('install');
+    sw.network = () => html();
+    assert.match(await (await sw.fetch(page, navigation)).text(), /private article/);
+    sw.network = () => new Response("denied", {status:403});
+    assert.equal((await sw.fetch(page, navigation)).status, 403);
+    sw.network = () => { throw new Error('offline'); };
+    for (const path of ['article-edit?id=42','article-edit.html','index','index.html','']) {
+        const response = await sw.fetch(origin + '/sub/admin/' + path, navigation);
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        assert.match(response.headers.get('Content-Security-Policy'), /default-src 'none'/);
+        const body = await response.text();
+        assert.match(body, /offline-writer\.abc123\.js/);
+        assert.doesNotMatch(body, /private article|id=42/);
+    }
+    for (const path of ['/sub/admin/login','/sub/admin/user','/admin/index','/sub/api/admin/article-edit',
+        '/sub/admin/article-edit/extra','/sub/admin/logout','/sub/admin/website/members']) {
+        assert.equal(sw.fetch(origin + path, navigation), undefined);
+    }
+    assert.equal(sw.fetch(page), undefined);
+    assert.equal(sw.fetch(page, {...navigation, method:'POST'}), undefined);
+    assert.deepEqual([...sw.stores.get('my-cache-v9').keys()], [writer]);
+});
+
+test('writer fallback requires a cached safe script under the current admin scope', async () => {
+    const sw = worker([writer]);
+    sw.network = () => { throw new Error('offline'); };
+    await assert.rejects(sw.fetch(page, navigation), /offline/);
+    for (const wrong of [writer.replace('/sub/', '/other/'), writer.replace(origin, 'https://elsewhere.example')]) {
+        assert.equal(worker([wrong]).fetch(page, navigation), undefined);
+    }
 });
 
 test('unavailable assets do not leave the legacy worker and its private cache active', async () => {

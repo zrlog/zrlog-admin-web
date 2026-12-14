@@ -2,18 +2,21 @@ package com.zrlog.admin.business.service;
 
 import static org.junit.Assert.*;
 
+import com.hibegin.http.server.util.PathUtil;
 import com.zrlog.admin.business.content.ArticleResourceReferences;
 import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.exception.UpdateArticleExpireException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.support.AccountServicesFixture;
+import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
 import com.zrlog.admin.web.di.account.AccountComponent;
 import com.zrlog.admin.web.di.content.ContentComponent;
 import com.zrlog.admin.web.token.AdminTokenThreadLocal;
 import com.zrlog.common.vo.AdminTokenVO;
 import com.zrlog.data.security.AccountAction;
+import java.nio.file.Files;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
@@ -21,9 +24,211 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 public class ArticleResourceServiceDatabaseTest {
+    @Rule public TemporaryFolder temporary = new TemporaryFolder();
+
+    @Test
+    public void syncedRenameKeepsOriginalWhileAnotherAccountsRevisionUsesIt() throws Exception {
+        for (String backend : List.of("sqlite", "h2", "webapi")) {
+            try (var db = open(backend)) {
+                var graph = db.component(ContentComponent.class);
+                var actor =
+                        AccountServicesFixture.component(db.dataSource())
+                                .identities()
+                                .account(token());
+                int id = graph.articles().create(actor, article()).getLogId().intValue();
+                var changes = edit(id);
+                changes.setRubbish(true);
+                graph.drafts().save(actor, changes);
+                db.execute("update log_draft set user_id=2 where log_id=?", id);
+                var before = db.queryOne("select * from log_draft where log_id=?", id);
+                var references =
+                        new FileManagerReferenceService(
+                                ApplicationServicesFixture.websiteCache(db.dataSource()),
+                                "/blog",
+                                graph::resources,
+                                () -> new com.zrlog.data.repository.LogRepository(db.dataSource()));
+                var manager = new FileManagerService(null, references, null, null, null, null);
+                String previous = PathUtil.getRootPath();
+                try {
+                    PathUtil.setRootPath(temporary.newFolder().getAbsolutePath());
+                    String path = "/attached/old/body.png";
+                    var source = PathUtil.getStaticFile(path).toPath();
+                    var dest = source.resolveSibling("new.png");
+                    Files.createDirectories(source.getParent());
+                    Files.writeString(source, "original image");
+                    assertEquals(
+                            FileManagerService.RenameResult.ORIGINAL_RETAINED,
+                            manager.renameResult(path, "new.png", true, actor));
+                    assertEquals("original image", Files.readString(dest));
+                    assertTrue("Draft image lost on " + backend, Files.exists(source));
+                    assertEquals("original image", Files.readString(source));
+                    assertEquals(before, db.queryOne("select * from log_draft where log_id=?", id));
+                    assertEquals(
+                            "![image](/blog/attached/old/new.png)",
+                            db.scalar("select markdown from log where logId=?", id));
+                    db.execute("delete from log_draft where log_id=?", id);
+                    assertEquals(
+                            FileManagerService.RenameResult.RENAMED,
+                            manager.renameResult(path, "new.png", true, actor));
+                    assertFalse(Files.exists(source));
+                    assertEquals(
+                            1,
+                            ((Number)
+                                            db.scalar(
+                                                    "select count(*) from log_version where log_id=?",
+                                                    id))
+                                    .intValue());
+                } finally {
+                    PathUtil.setRootPath(previous);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void directoryRenameFindsReferencesPastTheFirstPageAndRespectsPathBoundaries()
+            throws Exception {
+        try (var db = open("sqlite")) {
+            var graph = db.component(ContentComponent.class);
+            var actor =
+                    AccountServicesFixture.component(db.dataSource()).identities().account(token());
+            var references =
+                    new FileManagerReferenceService(
+                            ApplicationServicesFixture.websiteCache(db.dataSource()),
+                            "/blog",
+                            graph::resources,
+                            () -> new com.zrlog.data.repository.LogRepository(db.dataSource()));
+            var manager = new FileManagerService(null, references, null, null, null, null);
+            for (int i = 1; i <= 65; i++) {
+                String image =
+                        i == 65
+                                ? "/blog/attached/old/nested/body.png?v=42#crop"
+                                : "/blog/attached/older/body.png";
+                db.execute(
+                        "insert into log_draft(log_id,user_id,base_version,draft_json) values(?,2,0,?)",
+                        i,
+                        new com.google.gson.Gson().toJson(Map.of("thumbnail", image)));
+            }
+            String previous = PathUtil.getRootPath();
+            try {
+                PathUtil.setRootPath(temporary.newFolder().getAbsolutePath());
+                String path = "/attached/old";
+                var source = PathUtil.getStaticFile(path + "/nested/body.png").toPath();
+                var dest = PathUtil.getStaticFile("/attached/new/nested/body.png").toPath();
+                Files.createDirectories(source.getParent());
+                Files.writeString(source, "directory image");
+                assertEquals(
+                        FileManagerService.RenameResult.ORIGINAL_RETAINED,
+                        manager.renameResult(path, "new", true, actor));
+                assertEquals("directory image", Files.readString(source));
+                assertEquals("directory image", Files.readString(dest));
+                db.execute("delete from log_draft where log_id=65");
+                assertEquals(
+                        FileManagerService.RenameResult.RENAMED,
+                        manager.renameResult(path, "new", true, actor));
+                assertFalse(Files.exists(source.getParent()));
+                assertEquals("directory image", Files.readString(dest));
+            } finally {
+                PathUtil.setRootPath(previous);
+            }
+        }
+    }
+
+    @Test
+    public void partialRenameKeepsBothUrlsAndRetriesOnlyUncommittedArticles() throws Exception {
+        try (var db = open("sqlite")) {
+            var graph = db.component(ContentComponent.class);
+            var actor =
+                    AccountServicesFixture.component(db.dataSource()).identities().account(token());
+            var first = article();
+            var second = article();
+            second.setAlias("resource-rename-second");
+            var a = graph.articles().create(actor, first).getLogId();
+            var b = graph.articles().create(actor, second).getLogId();
+            var references =
+                    new FileManagerReferenceService(
+                            ApplicationServicesFixture.websiteCache(db.dataSource()),
+                            "/blog",
+                            graph::resources,
+                            () -> new com.zrlog.data.repository.LogRepository(db.dataSource()));
+            var manager = new FileManagerService(null, references, null, null, null, null);
+            String previous = PathUtil.getRootPath();
+            try {
+                PathUtil.setRootPath(temporary.newFolder().getAbsolutePath());
+                String path = "/attached/old/body.png";
+                var source = PathUtil.getStaticFile(path).toPath();
+                var dest = source.resolveSibling("new.png");
+                Files.createDirectories(source.getParent());
+                Files.writeString(source, "original image");
+                db.execute(
+                        "CREATE TRIGGER fail_second BEFORE INSERT ON log_version "
+                                + "WHEN (SELECT COUNT(*) FROM log_version WHERE log_id IN ("
+                                + a
+                                + ","
+                                + b
+                                + "))=1 "
+                                + "BEGIN SELECT RAISE(ABORT,'second history write failed'); END");
+                assertThrows(
+                        SQLException.class, () -> manager.rename(path, "new.png", true, actor));
+                assertEquals("original image", Files.readString(source));
+                assertEquals("original image", Files.readString(dest));
+                assertEquals(
+                        1,
+                        ((Number)
+                                        db.scalar(
+                                                "select sum(version) from log where logId in (?,?)",
+                                                a,
+                                                b))
+                                .intValue());
+                for (var id : List.of(a, b)) {
+                    int version =
+                            ((Number) db.scalar("select version from log where logId=?", id))
+                                    .intValue();
+                    String expected = version == 1 ? "new.png" : "body.png";
+                    assertTrue(
+                            db.scalar("select content from log where logId=?", id)
+                                    .toString()
+                                    .contains(expected));
+                    assertTrue(
+                            db.scalar("select markdown from log where logId=?", id)
+                                    .toString()
+                                    .contains(expected));
+                    assertEquals(
+                            version,
+                            ((Number)
+                                            db.scalar(
+                                                    "select count(*) from log_version where log_id=?",
+                                                    id))
+                                    .intValue());
+                }
+                db.execute("DROP TRIGGER fail_second");
+                assertTrue(manager.rename(path, "new.png", true, actor));
+                assertFalse(Files.exists(source));
+                assertEquals("original image", Files.readString(dest));
+                for (var id : List.of(a, b)) {
+                    assertTrue(
+                            db.scalar("select markdown from log where logId=? and version=1", id)
+                                    .toString()
+                                    .contains("new.png"));
+                    assertEquals(
+                            1,
+                            ((Number)
+                                            db.scalar(
+                                                    "select count(*) from log_version where log_id=?",
+                                                    id))
+                                    .intValue());
+                }
+            } finally {
+                PathUtil.setRootPath(previous);
+            }
+        }
+    }
+
     private static final ArticleResourceReferences REFERENCES =
             new ArticleResourceReferences("/blog");
 

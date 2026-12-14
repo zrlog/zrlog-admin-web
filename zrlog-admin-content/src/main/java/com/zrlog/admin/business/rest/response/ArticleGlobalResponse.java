@@ -22,6 +22,8 @@ public class ArticleGlobalResponse {
     private List<TagDTO> tags;
     private List<TypeDTO> types;
     private LoadEditArticleResponse article;
+    public ArticleDraftResponse editingDraft;
+    public ArticlePublicationStatus publication;
     private Boolean linkPreviewEnabled;
     private Boolean publishCheckEnabled;
     private String articleCoverAspectRatio;

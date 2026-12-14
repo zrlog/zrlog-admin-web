@@ -314,6 +314,40 @@ public class ArticleConcurrentSaveTest {
     }
 
     @Test
+    public void rejectedPreparationCannotOverwriteOrRemoveTheNextWritersPatch() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openWebApi()) {
+            db.loadAdminWebModules();
+            var service = db.component(ContentComponent.class).articles();
+            var actor = db.component(AccountComponent.class).identities().account(token(1));
+            int id = service.create(actor, article("Original")).getLogId().intValue();
+            var raced = new AtomicBoolean();
+            String winner = "{\"_webApi\":1,\"_writeId\":\"other\"}";
+            db.beforeWebApiUpdate(
+                    (sql, args) -> {
+                        if (sql.replace("`", "")
+                                        .toLowerCase(java.util.Locale.ROOT)
+                                        .startsWith("update log ")
+                                && raced.compareAndSet(false, true)) {
+                            // Simulate another request preparing the same version, even with a
+                            // reused row ID.
+                            db.execute(
+                                    "update log_version set patch_json=? where log_id=? and article_version=1",
+                                    winner,
+                                    id);
+                        }
+                    });
+            assertThrows(
+                    UpdateArticleExpireException.class,
+                    () -> service.update(actor, update(id, 0, "Stale")));
+            assertTrue(raced.get());
+            assertEquals(
+                    "Original", db.scalar("select title from log where logId=? and version=0", id));
+            assertEquals(
+                    winner, db.scalar("select patch_json from log_version where log_id=?", id));
+        }
+    }
+
+    @Test
     public void missingStaleAndFutureVersionsCannotChangeContentOrHistory() throws Exception {
         for (String backend : List.of("h2", "sqlite", "webapi")) {
             try (InMemoryZrLogDatabase db = open(backend)) {

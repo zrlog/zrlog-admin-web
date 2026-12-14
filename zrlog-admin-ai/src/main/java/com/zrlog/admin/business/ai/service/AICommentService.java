@@ -15,17 +15,15 @@ import java.util.Set;
 
 /** Internal, advisory-only comment assistance; provider access stays in admin-ai. */
 public class AICommentService extends AIService {
-    private final AIConfigService aIConfigService;
-
     @Inject
     public AICommentService(AIConfigService aIConfigService) {
-        this.aIConfigService = aIConfigService;
+        super(aIConfigService);
     }
 
     public AnalyzeCommentResponse analyze(AnalyzeCommentRequest request)
             throws IOException, InterruptedException {
         request.doValid();
-        return analyze(request, this.aIConfigService.ai());
+        return analyze(request, configuration.ai());
     }
 
     AnalyzeCommentResponse analyze(AnalyzeCommentRequest request, AIWebSiteInfo info)

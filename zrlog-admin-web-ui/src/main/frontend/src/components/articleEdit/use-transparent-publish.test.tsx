@@ -6,6 +6,11 @@ import { postRefreshCacheSse, RefreshCacheSseOptions, SseEvent } from "../../uti
 import { ArticleEntry, PublishStatusPopoverState } from "./index.types";
 import { AssistantMessage } from "../assistant/chat/assistant-chat.types";
 import useTransparentPublish from "./use-transparent-publish";
+import { pendingPublications } from "./pending-publications";
+
+jest.mock("../../utils/assistant-session", () => ({
+    newAssistantSessionId: () => "d5becfa2-12da-4dab-84e1-9ce07f3b86bd",
+}));
 
 let mockSupportSse = true;
 
@@ -15,6 +20,7 @@ jest.mock("../../utils/constants", () => ({
             actions: { release: "Publish" },
             publishCheck: { failed: "Check failed", finished: "Check finished", running: "Checking" },
             saveFailed: "Publish failed",
+            publishStatus: { unconfirmed: "Check before publishing again" },
         },
         backgroundTask: { title: "Tasks" },
         staticSite: {
@@ -68,8 +74,10 @@ describe("useTransparentPublish", () => {
         publishStatus = typeof action === "function" ? action(publishStatus) : action;
     };
 
-    const Harness = () => {
+    const Harness = ({ api }: { api?: any }) => {
         publish = useTransparentPublish({
+            api,
+            owner: api ? 1 : undefined,
             messageApi: {} as never,
             onAiMessagesChange: (action: SetStateAction<AIContent[]>, articleId?: number) => {
                 aiMessages = typeof action === "function" ? action(aiMessages) : action;
@@ -115,11 +123,81 @@ describe("useTransparentPublish", () => {
     });
 
     afterEach(() => {
+        jest.useRealTimers();
+        localStorage.clear();
         act(() => {
             root.unmount();
         });
         container.remove();
         reactActEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    });
+
+    it.each([true, false])("stops waiting for confirmation without replaying the POST (SSE %s)", async (support) => {
+        jest.useFakeTimers();
+        mockSupportSse = support;
+        const api = { get: jest.fn() };
+        act(() => root.render(<Harness api={api} />));
+        let received: RefreshCacheSseOptions<unknown> | undefined;
+        postPublish.mockImplementationOnce(
+            (_uri, options) =>
+                new Promise((_resolve, reject) => {
+                    received = options;
+                    options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+                })
+        );
+        const result = publish("/api/admin/article/update", { ...article, logId: 42 });
+        const failed = expect(result).rejects.toThrow("Check before publishing again");
+        jest.advanceTimersByTime(29999);
+        expect(received?.signal?.aborted).toBe(false);
+        jest.advanceTimersByTime(1);
+        await failed;
+        expect(received?.signal?.aborted).toBe(true);
+        expect(postPublish).toHaveBeenCalledTimes(1);
+        expect(api.get).not.toHaveBeenCalled();
+        expect(pendingPublications(1)[0]).toMatchObject({ publishId: publishStatus.publishId, articleId: 42 });
+        received?.onEvent?.({ event: "article", data: articleResponse });
+        expect(publishStatus.publishState).toBe("unknown");
+    });
+
+    it("shares the confirmation deadline with read-only recovery", async () => {
+        jest.useFakeTimers();
+        let onRead!: () => void;
+        const reading = new Promise<void>((resolve) => {
+            onRead = resolve;
+        });
+        const api = {
+            get: jest.fn(
+                (_uri: string, config: { signal: AbortSignal }) =>
+                    new Promise((_resolve, reject) => {
+                        config.signal.addEventListener("abort", () => reject(new Error("aborted")));
+                        onRead();
+                    })
+            ),
+        };
+        act(() => root.render(<Harness api={api} />));
+        postPublish.mockRejectedValueOnce(new Error("lost connection"));
+        const result = publish("/api/admin/article/create", article);
+        const failed = expect(result).rejects.toThrow("Check before publishing again");
+        await reading;
+        expect(api.get).toHaveBeenCalledTimes(1);
+        jest.advanceTimersByTime(30000);
+        await failed;
+        expect(api.get).toHaveBeenCalledTimes(1);
+        expect(postPublish).toHaveBeenCalledTimes(1);
+        expect(publishStatus.publishState).toBe("unknown");
+    });
+
+    it("leaves the stream live for post-save checks once an article arrives", async () => {
+        jest.useFakeTimers();
+        act(() => root.render(<Harness api={{ get: jest.fn() }} />));
+        postPublish.mockImplementationOnce(async (_uri, options) => {
+            options?.onEvent?.({ event: "article", data: articleResponse });
+            jest.advanceTimersByTime(65000);
+            expect(options?.signal?.aborted).toBe(false);
+            return articleResponse;
+        });
+        await publish("/api/admin/article/create", article);
+        expect(publishStatus.publishState).toBe("success");
     });
 
     it("records a successful static sync and the public article URL", async () => {
@@ -253,6 +331,17 @@ describe("useTransparentPublish", () => {
             publishError: "database unavailable",
             staticStatus: "idle",
         });
+    });
+
+    it("keeps the sharing URL separate from the versioned link", async () => {
+        const canonicalUrl = "//blog.example.com/article";
+        await publishWithEvents([
+            {
+                event: "article",
+                data: { ...articleResponse, data: { article: { ...articleResponse.data.article, canonicalUrl } } },
+            },
+        ]);
+        expect(publishStatus).toMatchObject({ canonicalUrl, publicUrl: canonicalUrl + "?v=1" });
     });
 
     it("uses a successful JSON fallback response", async () => {

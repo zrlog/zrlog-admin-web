@@ -2,6 +2,9 @@ import AdminEditorIconProvider from "../components/editor/AdminEditorIconProvide
 import { App, ConfigProvider, theme as antdTheme } from "antd";
 import { useEffect, useState } from "react";
 import { isOffline } from "../utils/env-utils";
+import { observeConnectivity } from "../utils/backend-connectivity";
+import { getBackendServerUrl } from "../utils/constants";
+import { API_VERSION_PATH } from "../api";
 import { getContextPath } from "../utils/helpers";
 import zh_CN from "antd/es/locale/zh_CN";
 import en_US from "antd/es/locale/en_US";
@@ -106,15 +109,6 @@ const ConfigProviderApp = () => {
     // Shared editor components also appear in messages and lists before the editor is opened.
     setEditorLang(appState.lang === "en_US" ? "en_US" : "zh_CN");
 
-    const updateOnlineStatus = () => {
-        setState((prevState) => {
-            return {
-                ...prevState,
-                offline: isOffline(),
-            };
-        });
-    };
-
     window.changeAppState = (newAppState: ChangeAbleState) => {
         setState((prevState) => {
             gAppState = {
@@ -126,15 +120,19 @@ const ConfigProviderApp = () => {
         });
     };
 
-    useEffect(() => {
-        window.addEventListener("online", updateOnlineStatus);
-        window.addEventListener("offline", updateOnlineStatus);
-        // Cleanup event listeners on component unmount
-        return () => {
-            window.removeEventListener("online", updateOnlineStatus);
-            window.removeEventListener("offline", updateOnlineStatus);
-        };
-    }, []);
+    useEffect(
+        () =>
+            observeConnectivity(
+                () => getBackendServerUrl() + API_VERSION_PATH.slice(1),
+                (offline) =>
+                    setState((previous) => {
+                        if (previous.offline === offline) return previous;
+                        gAppState = { ...previous, offline };
+                        return gAppState;
+                    })
+            ),
+        []
+    );
 
     const basePath = getContextPath() + "admin";
 
