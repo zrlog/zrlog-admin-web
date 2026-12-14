@@ -125,7 +125,8 @@ public class AIReferenceServiceTest {
                 db.execute("update log set privacy=? where logId=1", true);
                 assertTrue(service.references(actor, "", 0, false, 5).articles.isEmpty());
                 assertTrue(service.references(actor, "", 1).articles.isEmpty());
-                assertThrows(ArgsException.class, () -> service.references(actor, "", 0, false, -1));
+                assertThrows(
+                        ArgsException.class, () -> service.references(actor, "", 0, false, -1));
                 assertThrows(ArgsException.class, () -> service.references(actor, "", 1, false, 1));
                 scope("off", db.dataSource());
                 assertTrue(service.references(actor, "", 0, false, 0).articles.isEmpty());

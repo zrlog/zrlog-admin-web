@@ -85,41 +85,48 @@ final class ArticleInspection {
                 }
                 String tag = element.normalName();
                 switch (tag) {
-                    case "img": {
-                        images++;
-                        String source = element.attr("data-src");
-                        if (source.isBlank()) source = element.attr("src");
-                        if (source.isBlank() && element.attr("srcset").isBlank())
-                            issues.putIfAbsent("image", images);
-                        if (!element.hasAttr("alt") && !"presentation".equals(element.attr("role")))
-                            issues.putIfAbsent("alt", images);
-                        if (!issues.containsKey("imageFile") && missing(source, site, attachments))
-                            issues.put("imageFile", images);
-                        break;
-                    }
-                    case "a": {
-                        if (element.hasAttr("href")) {
-                            links++;
-                            String target = element.attr("href").trim();
-                            if (target.isEmpty()) issues.putIfAbsent("link", links);
-                            if (!partial && target.startsWith("#") && target.length() > 1
-                                    && !target.contains("%"))
-                                anchors.putIfAbsent(target.substring(1), links);
+                    case "img":
+                        {
+                            images++;
+                            String source = element.attr("data-src");
+                            if (source.isBlank()) source = element.attr("src");
+                            if (source.isBlank() && element.attr("srcset").isBlank())
+                                issues.putIfAbsent("image", images);
+                            if (!element.hasAttr("alt")
+                                    && !"presentation".equals(element.attr("role")))
+                                issues.putIfAbsent("alt", images);
+                            if (!issues.containsKey("imageFile")
+                                    && missing(source, site, attachments))
+                                issues.put("imageFile", images);
+                            break;
                         }
-                        break;
-                    }
+                    case "a":
+                        {
+                            if (element.hasAttr("href")) {
+                                links++;
+                                String target = element.attr("href").trim();
+                                if (target.isEmpty()) issues.putIfAbsent("link", links);
+                                if (!partial
+                                        && target.startsWith("#")
+                                        && target.length() > 1
+                                        && !target.contains("%"))
+                                    anchors.putIfAbsent(target.substring(1), links);
+                            }
+                            break;
+                        }
                     case "h1":
                     case "h2":
                     case "h3":
                     case "h4":
                     case "h5":
-                    case "h6": {
-                        headings++;
-                        int level = tag.charAt(1) - '0';
-                        if (level > previous + 1) issues.putIfAbsent("heading", headings);
-                        previous = level;
-                        break;
-                    }
+                    case "h6":
+                        {
+                            headings++;
+                            int level = tag.charAt(1) - '0';
+                            if (level > previous + 1) issues.putIfAbsent("heading", headings);
+                            previous = level;
+                            break;
+                        }
                 }
                 if (element.hasParent()) element.remove();
             }

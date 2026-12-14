@@ -28,7 +28,9 @@ final class AssistantTimeSource implements DataSourceWrapper {
     private final QueryRunner runner;
 
     static boolean isMySql(DataSourceWrapper source) {
-        return source.getDataSourceProperties().getProperty("jdbcUrl", "").startsWith("jdbc:mysql:");
+        return source.getDataSourceProperties()
+                .getProperty("jdbcUrl", "")
+                .startsWith("jdbc:mysql:");
     }
 
     static DataSourceWrapper forTasks(DataSourceWrapper source) {
@@ -42,7 +44,8 @@ final class AssistantTimeSource implements DataSourceWrapper {
                     @Override
                     public <T> T query(String sql, ResultSetHandler<T> handler, Object... params)
                             throws SQLException {
-                        return source.getQueryRunner().query(sql, timestampHandler(handler), params);
+                        return source.getQueryRunner()
+                                .query(sql, timestampHandler(handler), params);
                     }
                 };
     }

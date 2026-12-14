@@ -203,8 +203,10 @@ public final class KnowledgeService implements ToolProvider {
                         limit);
     }
 
-    /** Expand only the current long article. Recheck ownership, visibility and the selected
-     * version before reading beyond the initial window. A changed article is skipped. */
+    /**
+     * Expand only the current long article. Recheck ownership, visibility and the selected version
+     * before reading beyond the initial window. A changed article is skipped.
+     */
     public ArticleBasicDTO inspectionArticle(ArticleBasicDTO row, java.time.LocalDate start)
             throws SQLException {
         if (row.getContent() == null || row.getContent().length() <= 32000) return row;

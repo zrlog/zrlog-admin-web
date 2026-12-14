@@ -230,7 +230,8 @@ public class ArticleVersionService {
         String patch =
                 needsCheckpoint(write, before, article)
                         ? checkpoint(before)
-                        : checkedPatch(before.id, before.version, buildReversePatch(before, article));
+                        : checkedPatch(
+                                before.id, before.version, buildReversePatch(before, article));
         // Even a metadata-only update needs a link to its predecessor.
         write.history()
                 .insert(
@@ -267,7 +268,8 @@ public class ArticleVersionService {
         String json =
                 needsCheckpoint(write, before, article)
                         ? checkpoint(before)
-                        : checkedPatch(before.id, before.version, buildReversePatch(before, article));
+                        : checkedPatch(
+                                before.id, before.version, buildReversePatch(before, article));
         Long draftId = draft == null ? null : draft.getDraftId();
         Long draftVersion = draft == null ? null : draft.getDraftVersion();
         var history =

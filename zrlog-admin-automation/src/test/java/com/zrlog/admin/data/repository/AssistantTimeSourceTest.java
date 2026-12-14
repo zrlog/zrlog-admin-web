@@ -67,8 +67,7 @@ public class AssistantTimeSourceTest {
     }
 
     @Test
-    public void readsLeaseAndRunMapsWithDriverTimestampAndPreservesOtherFields()
-            throws Exception {
+    public void readsLeaseAndRunMapsWithDriverTimestampAndPreservesOtherFields() throws Exception {
         var single = AssistantTimeSource.timestampHandler(new MapHandler()).handle(row());
         var many = AssistantTimeSource.timestampHandler(new MapListHandler()).handle(row());
         assertEquals(1, many.size());
