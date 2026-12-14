@@ -10,11 +10,8 @@ import type { ConfigValues } from "./template-config-model";
 export default function HomepagePreview({ values, disabled }: { values: ConfigValues; disabled: boolean }) {
     const client = useAxiosBaseInstance();
     const res = getRes().templateConfig;
-    const devices = getRes().articleEdit.publishReview;
     const [snapshot, setSnapshot] = useState<ConfigValues>();
     const [html, setHtml] = useState<string>();
-    const [width, setWidth] = useState(1280);
-    const screens = Grid.useBreakpoint();
     useEffect(() => {
         if (!snapshot) return;
         const abort = new AbortController();
@@ -27,7 +24,7 @@ export default function HomepagePreview({ values, disabled }: { values: ConfigVa
             .then(({ data }) => {
                 if (abort.signal.aborted) return;
                 const result = data?.error === 0 && typeof data.data === "string" && data.data;
-                setHtml(result ? previewDocument(result, resolveApplicationServerUrl(undefined, "")) : "");
+                setHtml(result || "");
             })
             .catch(() => {
                 if (!abort.signal.aborted) setHtml("");
@@ -36,7 +33,6 @@ export default function HomepagePreview({ values, disabled }: { values: ConfigVa
     }, [snapshot, client]);
     const open = () => {
         setHtml(undefined);
-        setWidth(screens.md === false ? 390 : 1280);
         setSnapshot({ ...values });
     };
     return (
@@ -44,40 +40,54 @@ export default function HomepagePreview({ values, disabled }: { values: ConfigVa
             <Button disabled={disabled} icon={<EyeIcon />} onClick={open}>
                 {res.preview}
             </Button>
-            <Modal
-                title={res.preview}
-                width={1328}
-                centered
-                open={!!snapshot}
-                destroyOnHidden
-                onCancel={() => setSnapshot(undefined)}
-                footer={null}
-            >
-                <Space style={{ marginBottom: 12 }}>
-                    <Segmented
-                        value={width}
-                        onChange={setWidth}
-                        options={[
-                            { value: 1280, label: devices.desktop },
-                            { value: 390, label: devices.mobile },
-                        ]}
-                    />
-                </Space>
-                <div style={{ height: "68dvh" }}>
-                    {html === undefined ? (
-                        <Spin />
-                    ) : html ? (
-                        <PreviewFrame html={html} width={width} />
-                    ) : (
-                        <Alert
-                            type="warning"
-                            showIcon
-                            title={res.previewFailed}
-                            action={<Button onClick={open}>{res.retry}</Button>}
-                        />
-                    )}
-                </div>
-            </Modal>
+            {snapshot && <HomepagePreviewDialog html={html} onClose={() => setSnapshot(undefined)} onRetry={open} />}
         </>
+    );
+}
+
+export function HomepagePreviewDialog({
+    html,
+    onClose,
+    onRetry,
+}: {
+    html?: string;
+    onClose: () => void;
+    onRetry: () => void;
+}) {
+    const res = getRes().templateConfig;
+    const devices = getRes().articleEdit.publishReview;
+    const screens = Grid.useBreakpoint();
+    const [width, setWidth] = useState<number>();
+    const viewport = width ?? (screens.md === false ? 390 : 1280);
+    return (
+        <Modal title={res.preview} width={1328} centered open destroyOnHidden onCancel={onClose} footer={null}>
+            <Space style={{ marginBottom: 12 }}>
+                <Segmented
+                    value={viewport}
+                    onChange={setWidth}
+                    options={[
+                        { value: 1280, label: devices.desktop },
+                        { value: 390, label: devices.mobile },
+                    ]}
+                />
+            </Space>
+            <div style={{ height: "68dvh" }}>
+                {html === undefined ? (
+                    <Spin />
+                ) : html ? (
+                    <PreviewFrame
+                        html={previewDocument(html, resolveApplicationServerUrl(undefined, ""))}
+                        width={viewport}
+                    />
+                ) : (
+                    <Alert
+                        type="warning"
+                        showIcon
+                        title={res.previewFailed}
+                        action={<Button onClick={onRetry}>{res.retry}</Button>}
+                    />
+                )}
+            </div>
+        </Modal>
     );
 }

@@ -15,8 +15,9 @@ public class LogVersionTest {
     @Test
     public void sqliteRevisionReservesWriterBeforeReadingTheArticle() throws Exception {
         try (var db = ZrLogTestDatabase.open(ZrLogTestDatabase.DatabaseType.SQLITE)) {
-            db.update("insert into log(logId,userId,typeId,title,version,rubbish,privacy)"
-                    + " values(7,9,1,'before',2,false,false)");
+            db.update(
+                    "insert into log(logId,userId,typeId,title,version,rubbish,privacy)"
+                            + " values(7,9,1,'before',2,false,false)");
             String url;
             try (var connection = db.dataSource().getConnection()) {
                 url = connection.getMetaData().getURL();
@@ -34,14 +35,16 @@ public class LogVersionTest {
                         write -> {
                             var article = write.articles().findById(7L).orElseThrow();
                             SQLException busy =
-                                    assertThrows(SQLException.class, () -> unrelated.executeUpdate(sql));
+                                    assertThrows(
+                                            SQLException.class, () -> unrelated.executeUpdate(sql));
                             assertEquals(5, busy.getErrorCode());
                             article.setTitle("after");
                             assertTrue(write.articles().update(article));
                             return null;
                         });
                 assertEquals(1, unrelated.executeUpdate(sql));
-                try (var row = unrelated.executeQuery("SELECT title,version FROM log WHERE logId=7")) {
+                try (var row =
+                        unrelated.executeQuery("SELECT title,version FROM log WHERE logId=7")) {
                     assertTrue(row.next());
                     assertEquals("after", row.getString(1));
                     assertEquals(3L, row.getLong(2));

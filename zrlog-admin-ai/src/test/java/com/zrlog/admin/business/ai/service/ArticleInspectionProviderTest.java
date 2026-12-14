@@ -163,7 +163,8 @@ public class ArticleInspectionProviderTest {
                 assertFalse(stored.contains("secret-body"));
                 assertFalse(stored.contains("absent-"));
                 params.addProperty("ignore", "1.imageFile, 1.coverFile");
-                var ignored = provider.execute(TYPE, provider.prepare(TYPE, params, owner), context);
+                var ignored =
+                        provider.execute(TYPE, provider.prepare(TYPE, params, owner), context);
                 assertFalse(ignored.children.get(0).text.contains("1.imageFile"));
                 assertFalse(ignored.children.get(0).text.contains("1.coverFile"));
                 db.execute(

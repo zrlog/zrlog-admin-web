@@ -220,7 +220,9 @@ public class AdminLogRepository extends LogRepository {
         return countArticles(authorId, privateOwnerId, true);
     }
 
-    /** The list only needs status totals. Omitting clicks lets the database use a covering index. */
+    /**
+     * The list only needs status totals. Omitting clicks lets the database use a covering index.
+     */
     public ArticleCounts getStatusCounts(Integer authorId, Integer privateOwnerId)
             throws SQLException {
         return countArticles(authorId, privateOwnerId, false);

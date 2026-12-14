@@ -3,6 +3,7 @@ package com.zrlog.admin.web.controller.api;
 import static org.junit.Assert.*;
 
 import com.hibegin.common.dao.DataSourceWrapper;
+import com.hibegin.common.util.EnvKit;
 import com.hibegin.http.server.api.HttpRequest;
 import com.hibegin.http.server.api.HttpResponse;
 import com.hibegin.http.server.web.Controller;
@@ -23,6 +24,7 @@ import com.zrlog.common.Constants;
 import com.zrlog.common.ZrLogConfig;
 import com.zrlog.common.exception.ArgsException;
 import com.zrlog.common.rest.response.ApiStandardResponse;
+import com.zrlog.data.ThemePreviewRenderer;
 import com.zrlog.data.repository.WebSiteRepository;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -30,8 +32,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.After;
@@ -134,12 +138,75 @@ public class TemplateControllerTest {
     public void shouldSetPreviewCookieForDefaultTemplate() throws Exception {
         ResponseRecorder response = new ResponseRecorder();
 
-        ApiStandardResponse<Void> preview =
-                controller(Map.of("shortTemplate", "default"), response, null).preview();
+        var preview = controller(Map.of("shortTemplate", "default"), response, null).preview();
 
         assertEquals(0, preview.getError());
+        assertNull(preview.getData());
         assertEquals("template", response.cookie.getName());
         assertEquals(Constants.getDefaultTemplatePath(), response.cookie.getValue());
+    }
+
+    @Test
+    public void lambdaPreviewsTheSelectedThemeWithoutSettingACookie() throws Exception {
+        File root = temporaryFolder.newFolder("lambda");
+        File log = new File(root, "preview.log");
+        var builder =
+                new ProcessBuilder(
+                        Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        "-cp",
+                        System.getProperty(
+                                "surefire.test.class.path", System.getProperty("java.class.path")),
+                        TemplateControllerTest.class.getName());
+        builder.environment().put("AWS_LAMBDA_FUNCTION_NAME", "theme-preview-test");
+        builder.environment().put("LAMBDA_TASK_ROOT", root.getAbsolutePath());
+        builder.environment().remove("DB_PROPERTIES");
+        var child = builder.redirectErrorStream(true).redirectOutput(log).start();
+        try {
+            assertTrue("Lambda preview timed out", child.waitFor(30, TimeUnit.SECONDS));
+            assertEquals(Files.readString(log.toPath()), 0, child.exitValue());
+        } finally {
+            if (child.isAlive()) child.destroyForcibly();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        assertTrue(EnvKit.isFaaSMode());
+        var test = new TemplateControllerTest();
+        var response = new ResponseRecorder();
+        ThemePreviewRenderer renderer =
+                (request, template, settings) -> {
+                    assertEquals(Constants.getDefaultTemplatePath(), template);
+                    assertTrue(settings.isEmpty());
+                    return "<h1>Test theme</h1><script>alert(1)</script>";
+                };
+        var preview =
+                test.controller(
+                                Map.of("shortTemplate", "default"),
+                                null,
+                                null,
+                                response,
+                                null,
+                                renderer)
+                        .preview();
+        assertEquals(0, preview.getError());
+        String html = String.valueOf(preview.getData());
+        assertTrue(html.contains("<h1>Test theme</h1>"));
+        assertFalse(html.contains("<script"));
+        assertEquals("private, no-store", response.headers.get("Cache-Control"));
+        assertEquals("nosniff", response.headers.get("X-Content-Type-Options"));
+        assertNull(response.cookie);
+        assertThrows(
+                ArgsException.class,
+                () ->
+                        test.controller(
+                                        Map.of("shortTemplate", "../bad"),
+                                        null,
+                                        null,
+                                        response,
+                                        null,
+                                        renderer)
+                                .preview());
+        assertNull(response.cookie);
     }
 
     @Test
@@ -347,6 +414,17 @@ public class TemplateControllerTest {
             ResponseRecorder response,
             DataSourceWrapper testDataSource)
             throws Exception {
+        return controller(params, body, file, response, testDataSource, null);
+    }
+
+    private TemplateController controller(
+            Map<String, String> params,
+            String body,
+            File file,
+            ResponseRecorder response,
+            DataSourceWrapper testDataSource,
+            ThemePreviewRenderer renderer)
+            throws Exception {
         TemplateController controller =
                 new TemplateController(
                         new TemplateService(
@@ -365,7 +443,7 @@ public class TemplateControllerTest {
                                 () -> "test",
                                 ApplicationServicesFixture.messages(testDataSource)),
                         AccountServicesFixture.component(testDataSource).requestIdentity(),
-                        () -> null);
+                        () -> renderer);
         setControllerField(controller, "request", request(params, body, file));
         setControllerField(controller, "response", response.response());
         return controller;
@@ -373,6 +451,7 @@ public class TemplateControllerTest {
 
     private static class ResponseRecorder {
         private Cookie cookie;
+        private final Map<String, String> headers = new HashMap<>();
 
         private HttpResponse response() {
             return (HttpResponse)
@@ -382,6 +461,9 @@ public class TemplateControllerTest {
                             (proxy, method, args) -> {
                                 if ("addCookie".equals(method.getName())) {
                                     cookie = (Cookie) args[0];
+                                }
+                                if ("addHeader".equals(method.getName())) {
+                                    headers.put((String) args[0], (String) args[1]);
                                 }
                                 if ("getHeader".equals(method.getName())) {
                                     return new HashMap<String, String>();

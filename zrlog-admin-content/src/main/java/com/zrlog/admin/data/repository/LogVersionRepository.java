@@ -226,7 +226,8 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
         Write committing = null;
         T result = null;
         try (var connection = database.getConnection()) {
-            boolean sqlite = "SQLite".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName());
+            boolean sqlite =
+                    "SQLite".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName());
             connection.setAutoCommit(false);
             try (var session = new EntitySession(database, connection)) {
                 if (sqlite) {

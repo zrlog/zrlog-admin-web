@@ -58,12 +58,19 @@ public class FileManagerReferenceServiceTest {
                         "");
                 db.execute(insert, 11, "", "", "", "/blog\\attached\\cover\\thumb.png#image");
                 assertTrue(backend, service.savedContentUsesPath("/attached/album", true));
-                assertTrue(backend, service.savedContentUsesPath("/attached/album/name.png", false));
-                assertTrue(backend, service.savedContentUsesPath("/attached/covers/湖畔_%25.png", false));
-                assertTrue(backend, service.savedContentUsesPath("/attached/digest/image.pdf", false));
-                assertTrue(backend, service.savedContentUsesPath("/attached/cover/thumb.png", false));
-                assertFalse(backend, service.savedContentUsesPath("/attached/other/thumb.png", false));
-                assertFalse(backend, service.savedContentUsesPath("/attached/covers/湖畔A25.png", false));
+                assertTrue(
+                        backend, service.savedContentUsesPath("/attached/album/name.png", false));
+                assertTrue(
+                        backend,
+                        service.savedContentUsesPath("/attached/covers/湖畔_%25.png", false));
+                assertTrue(
+                        backend, service.savedContentUsesPath("/attached/digest/image.pdf", false));
+                assertTrue(
+                        backend, service.savedContentUsesPath("/attached/cover/thumb.png", false));
+                assertFalse(
+                        backend, service.savedContentUsesPath("/attached/other/thumb.png", false));
+                assertFalse(
+                        backend, service.savedContentUsesPath("/attached/covers/湖畔A25.png", false));
             }
         }
     }
