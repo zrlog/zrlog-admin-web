@@ -85,6 +85,7 @@ public interface AdminComponent {
                 @BindsInstance BooleanSupplier staticHtml,
                 @BindsInstance @Named("accessAvailable") BooleanSupplier accessAvailable,
                 @BindsInstance Supplier<AdminResourceInfoResponse.Capabilities> capabilities,
-                @BindsInstance Supplier<PublicWebSiteInfo> site);
+                @BindsInstance Supplier<PublicWebSiteInfo> site,
+                @BindsInstance Supplier<com.zrlog.data.ThemePreviewRenderer> previews);
     }
 }

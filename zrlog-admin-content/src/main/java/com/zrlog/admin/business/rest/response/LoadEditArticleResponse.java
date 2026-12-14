@@ -6,11 +6,30 @@ import com.zrlog.common.vo.SocialPreviewDTO;
 public class LoadEditArticleResponse extends UpdateArticleRequest {
 
     private String previewUrl;
+    private String canonicalUrl;
     private Long lastUpdateDate;
     private SocialPreviewDTO socialPreview;
+    // Only used when reconstructing and restoring a version on the server.
+    private transient boolean historicalAutoDigest;
+
+    public boolean historicalAutoDigest() {
+        return historicalAutoDigest;
+    }
+
+    public void historicalAutoDigest(boolean automatic) {
+        historicalAutoDigest = automatic;
+    }
 
     public String getPreviewUrl() {
         return previewUrl;
+    }
+
+    public String getCanonicalUrl() {
+        return canonicalUrl;
+    }
+
+    public void setCanonicalUrl(String canonicalUrl) {
+        this.canonicalUrl = canonicalUrl;
     }
 
     public void setPreviewUrl(String previewUrl) {

@@ -56,6 +56,8 @@ class DevZrLogConfig extends ZrLogConfig {
                         provider ->
                                 provider.name().equals("data")
                                         || provider.name().equals("services")
+                                        || (Boolean.getBoolean("zrlog.dev.blog")
+                                                && provider.name().equals("blog"))
                                         || provider.name().equals("admin")
                                         || provider.name().startsWith("admin-")));
         initializeWebSetups();

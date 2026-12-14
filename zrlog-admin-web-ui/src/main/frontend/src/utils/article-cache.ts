@@ -1,4 +1,5 @@
 import {buildArticleMerge} from "../components/articleEdit/version-sync/article-merge";
+import {editingArticle, outdatedDraft, sameDraft} from "../components/articleEdit/draft-sync/published-article-draft";
 import {ArticleEditInfo, ArticleEditState, ArticleEntry} from "../components/articleEdit/index.types";
 import type {
     ArticleConnectivity,
@@ -17,14 +18,12 @@ import {
     writeTabArticleDraft,
 } from "./article-draft-storage";
 
-const getArticleCachedData = () => {
+const getArticleCachedData = (articleKey: string) => {
     const record = getCachedData();
-    for (const {articleKey} of listTabArticleDrafts()) {
-        const own = readTabArticleDraft(articleKey);
-        if (own) {
-            record[articleKey] = own.article;
-            record[`${articleKey}-meta`] = own.meta;
-        }
+    const own = readTabArticleDraft(articleKey);
+    if (own) {
+        record[articleKey] = own.article;
+        record[`${articleKey}-meta`] = own.meta;
     }
     return record;
 };
@@ -141,28 +140,17 @@ const getArticleDraftSyncStateByKey = (record: Record<string, any>, key: string)
 const removeArticleCacheByKey = (key: string) => {
     const record = getCachedData();
     const own = removeTabArticleDraft(key);
-    const otherDrafts = listTabArticleDrafts().filter((item) => item.articleKey === key);
-    if (!own || JSON.stringify(record[key]) === JSON.stringify(own.article)) {
-        const other = otherDrafts.sort(
-            (a, b) =>
-                Number((b.entry.meta as LocalArticleCacheMeta)?.updatedAt || 0) -
-                Number((a.entry.meta as LocalArticleCacheMeta)?.updatedAt || 0)
-        )[0];
-        if (other) {
-            record[key] = other.entry.article;
-            record[buildCacheMetaKey(key)] = other.entry.meta;
-        } else {
-            delete record[key];
-            delete record[buildCacheMetaKey(key)];
-        }
+    if (record[key] && (!own || JSON.stringify(record[key]) === JSON.stringify(own.article))) {
+        delete record[key];
+        delete record[buildCacheMetaKey(key)];
+        putCache(record);
     }
-    putCache(record);
 };
 
 export const articleDataToState = (data: ArticleEditInfo, preferredTypeId?: number): ArticleEditState => {
     const serverArticle = data.article.logId && data.article.logId > 0;
     const article: ArticleEntry = serverArticle
-        ? data.article
+        ? editingArticle(data)
         : {
             version: -1,
             title: "",
@@ -171,14 +159,16 @@ export const articleDataToState = (data: ArticleEditInfo, preferredTypeId?: numb
             rubbish: true,
         };
     const cacheKey = buildCacheKey(article.logId);
-    const record = getArticleCachedData();
+    const record = getArticleCachedData(cacheKey);
     if (removeLegacyEmptyLocalDraft(record)) {
         putCache(record);
     }
     const cachedArticleValue = record[cacheKey];
-    const cachedArticle = isArticleEntry(cachedArticleValue) ? cachedArticleValue : undefined;
+    const local = isArticleEntry(cachedArticleValue) ? cachedArticleValue : undefined;
+    const stale = outdatedDraft(data);
+    const cachedArticle = local || stale;
     const cachedSyncState = getArticleDraftSyncStateByKey(record, cacheKey);
-    const cachedUpdatedAt = getArticleCacheUpdatedAt(record, cacheKey);
+    const cachedUpdatedAt = local ? getArticleCacheUpdatedAt(record, cacheKey) : data.editingDraft?.updatedAt || 0;
     const baseArticle = cachedArticle ? getArticleDraftBase(cachedArticle) : undefined;
     const serverVersion = Number.isFinite(Number(article.version)) ? Number(article.version) : -1;
     let realArticle;
@@ -186,7 +176,7 @@ export const articleDataToState = (data: ArticleEditInfo, preferredTypeId?: numb
     let contentConflict: ArticleEditState["contentConflict"];
     //本地缓存版本是没有被服务器再次修改的情况下才使用缓存数据
     if (
-        cachedArticle &&
+        cachedArticle && !stale &&
         serverArticle &&
         cachedArticle.logId === article.logId &&
         Number.isSafeInteger(article.version) &&
@@ -212,7 +202,7 @@ export const articleDataToState = (data: ArticleEditInfo, preferredTypeId?: numb
     } else if (cachedArticle && !serverArticle) {
         realArticle = cachedArticle;
         contentSource = "localDraft";
-    } else if (cachedArticle && cachedArticle.version === serverVersion) {
+    } else if (cachedArticle && !stale && cachedArticle.version === serverVersion && sameDraft(cachedArticle, article)) {
         realArticle = cachedArticle;
         contentSource = "localEdit";
     } else {
@@ -281,8 +271,7 @@ export const articleSaveToCache = (
     const record = getCachedData();
     const previous = readTabArticleDraft(key);
     const currentMeta = (previous?.meta || record[buildCacheMetaKey(key)]) as LocalArticleCacheMeta | undefined;
-    record[key] = article;
-    record[buildCacheMetaKey(key)] = {
+    const meta = {
         updatedAt,
         baseArticle:
             baseArticle?.logId === article.logId && baseArticle?.version === article.version
@@ -302,12 +291,22 @@ export const articleSaveToCache = (
                 }
                 : {}),
     };
-    writeTabArticleDraft(key, {article, meta: record[buildCacheMetaKey(key)], source: previous?.source});
-    putCache(record);
+    const saved = writeTabArticleDraft(key, {
+        article, meta, source: previous?.source, merge: previous?.merge,
+    });
+    // Old builds mirrored the active draft into a page cache shared by all tabs.
+    // Retire only our own mirror, after the independent write has succeeded.
+    if (saved && record[key] && JSON.stringify(record[key]) === JSON.stringify(previous?.article ?? article)) {
+        delete record[key];
+        delete record[buildCacheMetaKey(key)];
+        putCache(record);
+    }
+    return saved;
 };
 
 export const getArticleDraftBase = (article: ArticleEntry): ArticleEntry | undefined => {
-    const meta = getArticleCachedData()[buildCacheMetaKey(buildCacheKey(article.logId))] as
+    const key = buildCacheKey(article.logId);
+    const meta = getArticleCachedData(key)[buildCacheMetaKey(key)] as
         | LocalArticleCacheMeta
         | undefined;
     const base = meta?.baseArticle;
@@ -315,11 +314,12 @@ export const getArticleDraftBase = (article: ArticleEntry): ArticleEntry | undef
 };
 
 export const getArticleDraftSyncState = (article: ArticleEntry) => {
-    return getArticleDraftSyncStateByKey(getArticleCachedData(), buildCacheKey(article.logId));
+    const key = buildCacheKey(article.logId);
+    return getArticleDraftSyncStateByKey(getArticleCachedData(key), key);
 };
 
 export const getLocalArticleCaches = (): LocalArticleCacheEntry[] => {
-    const record = getArticleCachedData();
+    const record = getCachedData();
     if (removeLegacyEmptyLocalDraft(record)) {
         putCache(record);
     }

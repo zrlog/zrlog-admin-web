@@ -1,8 +1,9 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {AxiosInstance} from "axios";
-import {articleTabStorageKey} from "../../../utils/article-draft-storage";
+import {articleTabStorageKey, readTabArticleDraft, writeTabArticleDraft} from "../../../utils/article-draft-storage";
 import {ApiResponse} from "../../../type";
 import {ArticleEditState, ArticleEntry} from "../index.types";
+import useLocalDraftWrite from "../draft-sync/use-local-draft-write";
 import {ArticleMergePlan, buildArticleMerge, MergeResolutions, MergeValue, resolveArticleMerge,} from "./article-merge";
 
 type Options = {
@@ -26,6 +27,7 @@ const useArticleVersionSync = ({conflict, serverArticle, axiosInstance, offline,
     const [prepared, setPrepared] = useState<{ signature: string; plan: ArticleMergePlan }>();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const localWrite = useLocalDraftWrite();
     const [saveError, setSaveError] = useState(false);
     const [resolutions, setResolutions] = useState<MergeResolutions>({});
     const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -38,9 +40,11 @@ const useArticleVersionSync = ({conflict, serverArticle, axiosInstance, offline,
         : "";
     const plan = prepared?.signature === signature ? prepared.plan : undefined;
     const cacheKey = articleTabStorageKey(`merge-${serverArticle.logId}`);
+    const articleKey = `local-article-cache-${serverArticle.logId}`;
 
     useEffect(() => {
         let cancelled = false;
+        localWrite.clear();
         const {conflict, serverArticle} = context.current;
         setLoading(true);
         setPrepared(undefined);
@@ -80,7 +84,7 @@ const useArticleVersionSync = ({conflict, serverArticle, axiosInstance, offline,
             }
             if (cancelled) return;
             const nextPlan = buildArticleMerge(base, conflict.localArticle, serverArticle);
-            const stored = readProgress(cacheKey);
+            const stored = (readTabArticleDraft(articleKey)?.merge as StoredMerge | undefined) ?? readProgress(cacheKey);
             const restored: MergeResolutions = {};
             if (stored?.signature === signature)
                 nextPlan.conflicts.forEach((item) => {
@@ -97,7 +101,7 @@ const useArticleVersionSync = ({conflict, serverArticle, axiosInstance, offline,
             cancelled = true;
         };
         // Signature binds the comparison and all decisions to these exact snapshots.
-    }, [signature, conflict?.loading, conflict?.loadError, offline, cacheKey]);
+    }, [signature, conflict?.loading, conflict?.loadError, offline, cacheKey, articleKey]);
 
     const merged = useMemo(() => plan && resolveArticleMerge(plan, resolutions), [plan, resolutions]);
     const remaining =
@@ -144,11 +148,12 @@ const useArticleVersionSync = ({conflict, serverArticle, axiosInstance, offline,
         setResolutions(nextResolutions);
         setDrafts(nextDrafts);
         const stored: StoredMerge = {signature, resolutions: nextResolutions, drafts: nextDrafts};
-        try {
+        localWrite.write(() => {
+            const entry = readTabArticleDraft(articleKey);
+            if (entry) return writeTabArticleDraft(articleKey, {...entry, merge: stored});
             localStorage.setItem(cacheKey, JSON.stringify(stored));
-        } catch (error) {
-            console.error(error);
-        }
+            return true;
+        });
     };
     const choose = (id: string, value: MergeValue) => {
         const item = plan?.conflicts.find((item) => item.id === id);
@@ -164,6 +169,7 @@ const useArticleVersionSync = ({conflict, serverArticle, axiosInstance, offline,
     };
     return {
         plan,
+        localWrite,
         loading,
         saving,
         saveError,

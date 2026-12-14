@@ -14,6 +14,19 @@ public interface ArticlePublicationScheduler {
             AdminAuditContext audit)
             throws Exception;
 
+    default Schedule scheduleRevision(
+            AccountAccess actor,
+            long articleId,
+            int version,
+            long draftId,
+            long draftVersion,
+            String title,
+            long publishAt,
+            AdminAuditContext audit)
+            throws Exception {
+        throw new UnsupportedOperationException("Scheduled revisions are unavailable");
+    }
+
     void cancel(AccountAccess actor, long articleId, AdminAuditContext audit) throws Exception;
 
     class Schedule {

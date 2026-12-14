@@ -504,6 +504,37 @@ public class AdminArticleControllerDatabaseTest {
     }
 
     @Test
+    public void editorLoadsOwnedChangesBesideTheUnmodifiedPublishedArticle() throws Exception {
+        try (var db = InMemoryZrLogDatabase.open()) {
+            db.loadAdminWebModules();
+            applicationConfig = db.config();
+            setAdminToken();
+            db.execute(
+                    "insert into log(logId,alias,userId,typeId,title,version,rubbish,privacy,content,markdown,editor_type,releaseTime,last_update_date) values(42,'public',1,1,'Published',3,false,false,'Text','Text','markdown',now(),now())");
+            var repository =
+                    new com.zrlog.admin.data.repository.ArticleDraftRepository(db.dataSource());
+            repository.create(42, 2, 3, "{\"title\":\"Someone else\"}").orElseThrow();
+            var editor =
+                    controller(
+                            db.cacheService(),
+                            Map.of("id", "42"),
+                            null,
+                            new ResponseRecorder(),
+                            db.dataSource());
+            assertNull(editor.articleEdit().getData().editingDraft.article);
+            var mine =
+                    repository
+                            .create(42, 1, 3, "{\"title\":\"Revision\",\"rubbish\":true}")
+                            .orElseThrow();
+            var page = editor.articleEdit().getData();
+            assertEquals("Published", page.getArticle().getTitle());
+            assertEquals("Revision", page.editingDraft.article.getTitle());
+            assertEquals(mine.getId(), page.editingDraft.article.getDraftId());
+            assertEquals("Published", editor.detail().getData().getTitle());
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void shouldCreateUpdateListAndLoadDraftArticleThroughRealDao() throws Exception {
         try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
@@ -558,6 +589,8 @@ public class AdminArticleControllerDatabaseTest {
                             .detail();
 
             assertEquals("Draft Title", created.getData().getArticle().getTitle());
+            assertNull(created.getData().getArticle().getCanonicalUrl());
+            assertTrue(created.getData().getArticle().getPreviewUrl().contains("/403?"));
             assertEquals("Updated Draft", updated.getData().getArticle().getTitle());
             assertEquals("updated-draft", updated.getData().getArticle().getAlias());
             assertEquals(1, page.getData().getRows().size());
@@ -876,6 +909,109 @@ public class AdminArticleControllerDatabaseTest {
     }
 
     @Test
+    public void tracksJsonAndSseAfterLosingTheSaveResponse() throws Exception {
+        try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
+            db.loadAdminWebModules();
+            applicationConfig = db.config();
+            setAdminToken();
+            for (boolean stream : List.of(false, true)) {
+                String alias = stream ? "receipt-sse" : "receipt-json";
+                String id = java.util.UUID.randomUUID().toString();
+                var input =
+                        JsonParser.parseString(articleBody(alias, alias, false, stream))
+                                .getAsJsonObject();
+                input.addProperty("publishId", id);
+                ResponseRecorder response = new ResponseRecorder();
+                controller(db.cacheService(), Map.of(), input.toString(), response, db.dataSource())
+                        .create();
+                var check =
+                        controller(
+                                db.cacheService(),
+                                Map.of("publishId", id),
+                                "",
+                                new ResponseRecorder(),
+                                db.dataSource());
+                var saved = check.publication().getData();
+                for (int i = 0; i < 100 && "running".equals(saved.staticStatus); i++) {
+                    Thread.sleep(10);
+                    saved = check.publication().getData();
+                }
+                assertEquals("not-required", saved.staticStatus);
+                assertTrue(saved.current);
+                assertEquals(id, saved.publishId);
+                assertEquals(
+                        alias,
+                        db.queryOne("select alias from log where logId=?", saved.articleId)
+                                .get("alias"));
+                if (stream) {
+                    assertTrue(response.writtenBody.contains(id));
+                    assertTrue(response.writtenBody.contains("event: publish-complete"));
+                } else {
+                    var detail =
+                            (ArticleGlobalResponse)
+                                    ((AdminPageDataResponse<?>) response.rendered).getData();
+                    assertEquals(id, detail.publication.publishId);
+                    assertEquals(detail.getArticle().getVersion().intValue(), saved.version);
+                    assertThrows(
+                            com.zrlog.common.exception.ArgsException.class,
+                            () ->
+                                    controller(
+                                                    db.cacheService(),
+                                                    Map.of(),
+                                                    input.toString(),
+                                                    new ResponseRecorder(),
+                                                    db.dataSource())
+                                            .create());
+                }
+                db.execute("update log set version=version+1 where logId=?", saved.articleId);
+                assertFalse(check.publication().getData().current);
+                assertFalse(check.retryPublication().getData().current);
+                assertEquals(
+                        saved.version + 1,
+                        ((Number)
+                                        db.queryOne(
+                                                        "select version from log where logId=?",
+                                                        saved.articleId)
+                                                .get("version"))
+                                .intValue());
+            }
+        }
+    }
+
+    @Test
+    public void onlyPublicArticlesHaveAnUnversionedSharingUrl() throws Exception {
+        try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
+            db.loadAdminWebModules();
+            applicationConfig = db.config();
+            setAdminToken();
+            for (boolean privacy : List.of(false, true)) {
+                String alias = privacy ? "private-post" : "shared-post";
+                var input =
+                        JsonParser.parseString(articleBody(alias, alias, false)).getAsJsonObject();
+                input.addProperty("privacy", privacy);
+                ResponseRecorder response = new ResponseRecorder();
+                controller(db.cacheService(), Map.of(), input.toString(), response, db.dataSource())
+                        .create();
+                var detail =
+                        (ArticleGlobalResponse)
+                                ((AdminPageDataResponse<?>) response.rendered).getData();
+                var article = detail.getArticle();
+                if (privacy) {
+                    assertNull(article.getCanonicalUrl());
+                    assertTrue(article.getPreviewUrl().contains("/403?"));
+                } else {
+                    assertTrue(article.getCanonicalUrl().contains(alias));
+                    assertFalse(article.getCanonicalUrl().contains("?"));
+                    assertEquals(article.getCanonicalUrl(), article.getSocialPreview().getUrl());
+                    assertEquals(
+                            article.getCanonicalUrl() + "?v=" + article.getVersion(),
+                            article.getPreviewUrl());
+                }
+            }
+        }
+    }
+
+    @Test
     public void shouldCreatePublishedArticleWithTransparentPublishStreamThroughRealDao()
             throws Exception {
         try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
@@ -909,6 +1045,7 @@ public class AdminArticleControllerDatabaseTest {
             String articleEvent =
                     response.writtenBody.substring(articleEventIndex, articleEventEnd);
             assertTrue(articleEvent.contains("\"previewUrl\":\""));
+            assertTrue(articleEvent.contains("\"canonicalUrl\":\""));
             assertTrue(articleEvent.contains("stream-published"));
             assertTrue(response.writtenBody.contains("event: static-sync-skipped"));
             assertTrue(response.writtenBody.contains("event: publish-complete"));
@@ -1454,6 +1591,11 @@ public class AdminArticleControllerDatabaseTest {
             db.loadAdminWebModules();
             applicationConfig = db.config();
             String payload = emitPublishCheck(new CompletableFuture<>(), true, 20);
+            CompletableFuture<PublishCheckResponse> duringSync = new CompletableFuture<>();
+            String expired = emitPublishCheck(duringSync, false, 0);
+            assertTrue(expired.contains("event: publish-check-error"));
+            assertTrue(expired.contains("60"));
+            assertTrue(duringSync.isCancelled());
 
             assertTrue(payload.contains("event: publish-check-error"));
             assertTrue(
@@ -1787,6 +1929,7 @@ public class AdminArticleControllerDatabaseTest {
                 new AdminArticleController(
                         bindings.get(com.zrlog.admin.web.di.content.ContentComponent.class)
                                 .queries(),
+                        bindings.get(ContentComponent.class).drafts(),
                         new ArticlePublishingService(
                                 articles,
                                 bindings.get(com.zrlog.admin.web.di.content.ContentComponent.class)

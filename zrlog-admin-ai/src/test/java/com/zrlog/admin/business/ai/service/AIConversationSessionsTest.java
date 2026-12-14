@@ -35,6 +35,51 @@ public class AIConversationSessionsTest {
     }
 
     @Test
+    public void rejectionFollowsOnlyItsSavedCandidateAcrossSessions() throws Exception {
+        try (var db = open()) {
+            var service = AIServiceDependencies.conversations(db.dataSource());
+            var id = UUID.randomUUID().toString();
+            var conversation = service.captureAccount(1).captureSession(id);
+            var suggestion = new AIContentEntry("assistant", "Suggestion");
+            suggestion.setMessageId("candidate");
+            suggestion.setTool("rewrite");
+            suggestion.setPayload(
+                    java.util.Map.of("markdown", "Original candidate", "summary", "Reason"));
+            var question = new AIContentEntry("user", "Question");
+            question.setMessageId("question");
+            question.setTool("rewrite");
+            conversation.appendAIMessageEntries(List.of(question, suggestion), 7L);
+            var decision = java.util.Map.of("discarded", true, "markdown", "Untrusted replacement");
+            assertFalse(conversation.updateAIMessagePayload(7L, "question", "rewrite", decision));
+            assertFalse(conversation.updateAIMessagePayload(7L, "unknown", "rewrite", decision));
+            assertFalse(
+                    service.captureAccount(2)
+                            .captureSession(id)
+                            .updateAIMessagePayload(7L, "candidate", "rewrite", decision));
+            assertTrue(conversation.updateAIMessagePayload(7L, "candidate", "rewrite", decision));
+            assertTrue(conversation.updateAIMessagePayload(7L, "candidate", "rewrite", decision));
+            var reopened =
+                    AIServiceDependencies.conversations(db.dataSource())
+                            .captureAccount(1)
+                            .captureSession(id);
+            var history = reopened.exportAIMessage(7L).getMessages();
+            assertEquals(2, history.size());
+            assertEquals("Question", history.get(0).getContent());
+            assertEquals(
+                    java.util.Map.of(
+                            "markdown",
+                            "Original candidate",
+                            "summary",
+                            "Reason",
+                            "discarded",
+                            true),
+                    history.get(1).getPayload());
+            assertTrue(reopened.clearAIMessage(7L));
+            assertTrue(reopened.exportAIMessage(7L).getMessages().isEmpty());
+        }
+    }
+
+    @Test
     public void conversationsAndCheckpointsAreIsolatedBySessionAndAccount() throws Exception {
         try (var db = open()) {
             var conversations =
@@ -104,6 +149,68 @@ public class AIConversationSessionsTest {
                             first.appendAIMessageEntries(
                                     List.of(new AIContentEntry("assistant", "Late reply")), null));
             assertEquals(0, first.exportAIMessage(null).getMessageCount());
+        }
+    }
+
+    @Test
+    public void pageDraftsBindIndependentlyAndPreserveLegacySlot() throws Exception {
+        try (var db = open()) {
+            var service = AIServiceDependencies.conversations(db.dataSource());
+            var owner = service.captureAccount(1);
+            var other = service.captureAccount(2);
+            String legacy = owner.openDraftConversation();
+            String page = UUID.randomUUID().toString();
+            String first = owner.openDraftConversation(page);
+            String second = owner.openDraftConversation(UUID.randomUUID().toString());
+            assertNotEquals(legacy, first);
+            assertNotEquals(first, second);
+            assertEquals(first, owner.openDraftConversation(page));
+            assertNotEquals(first, other.openDraftConversation(page));
+            assertThrows(
+                    ArgsException.class, () -> other.prepareDraftConversationBinding(first, null));
+            assertThrows(ArgsException.class, () -> owner.openDraftConversation("bad"));
+            owner.captureSession(first)
+                    .appendAIMessageEntries(List.of(new AIContentEntry("user", "A")), -1L);
+            owner.captureSession(second)
+                    .appendAIMessageEntries(List.of(new AIContentEntry("user", "B")), -1L);
+            owner.index().touch(1, 0L, null, first, "A", true);
+            owner.index().touch(1, 0L, null, second, "B", true);
+            var pageDrafts = owner.index().list(1, 0L, true, null, null, null);
+            assertEquals(2, pageDrafts.items.size());
+            assertTrue(
+                    pageDrafts.items.stream()
+                            .allMatch(item -> Boolean.TRUE.equals(item.temporaryDraft)));
+            assertFalse(other.isCurrentNamedDraft(first));
+            try (var binding = owner.prepareDraftConversationBinding(first, null)) {
+                binding.bind(7L);
+            }
+            assertThrows(ArgsException.class, () -> owner.openDraftConversation(page));
+            assertThrows(
+                    ArgsException.class, () -> owner.prepareDraftConversationBinding(first, null));
+            assertEquals(0, owner.captureSession(second).exportAIMessage(7L).getMessageCount());
+            assertTrue(owner.isCurrentNamedDraft(second));
+            assertFalse(owner.isCurrentNamedDraft(first));
+            var remaining = owner.index().list(1, 0L, true, null, null, null);
+            assertEquals(1, remaining.items.size());
+            assertEquals(second, remaining.items.get(0).sessionId);
+            try (var binding = owner.prepareDraftConversationBinding(second, null)) {
+                binding.bind(8L);
+            }
+            assertEquals(
+                    "A",
+                    owner.captureSession(first)
+                            .exportAIMessage(7L)
+                            .getMessages()
+                            .get(0)
+                            .getContent());
+            assertEquals(
+                    "B",
+                    owner.captureSession(second)
+                            .exportAIMessage(8L)
+                            .getMessages()
+                            .get(0)
+                            .getContent());
+            assertEquals(legacy, owner.openDraftConversation());
         }
     }
 

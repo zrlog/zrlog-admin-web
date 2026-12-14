@@ -8,7 +8,7 @@ import { AIProviderType } from "../../type";
 import { ArticleChangeableValue, ArticleEditState } from "../articleEdit/index.types";
 import { createDraftAiSaveGate, DraftAiSaveGate } from "../articleEdit/draft-ai-save-gate";
 import { AssistantMessage } from "./chat/assistant-chat.types";
-import { WritingSkill } from "./writing/writing-assistant.types";
+import { WritingSkill, WritingSkillPayload } from "./writing/writing-assistant.types";
 import { useAssistantConversation } from "./use-assistant-conversation";
 import * as AiFiles from "./chat/assistant-files";
 import type { AiMentionInput } from "./chat/assistant-mentions";
@@ -105,6 +105,7 @@ jest.mock("../../utils/constants", () => ({
             assistant: {
                 articleContextPreviewTitle: "Article context",
                 saveInProgress: "Save in progress",
+                rejectionFailed: "Could not save rejection",
             },
         },
         error: {
@@ -155,11 +156,7 @@ type ToolContentActions = {
     onApplyValues: (values: ArticleChangeableValue) => void;
     onApplyGeneratedCover: (cover: { dataUrl: string }) => Promise<string | undefined>;
     onCropCover: (url: string) => void;
-    onUpdateToolPayload: (
-        messageIndex: number,
-        payload: { tool: "cover"; payload: { url: string } },
-        persist?: boolean
-    ) => void;
+    onUpdateToolPayload: (messageIndex: number, payload: WritingSkillPayload, persist?: boolean) => void;
 };
 
 type CropperActions = {
@@ -877,6 +874,66 @@ describe("useAssistantConversation draft request gate", () => {
         const releaseCreate = gate.tryBeginCreate(0);
         expect(releaseCreate).toBeDefined();
         releaseCreate?.();
+    });
+
+    const candidate = {
+        role: "assistant",
+        content: "Rewrite",
+        thinking: false,
+        messageId: "candidate",
+        tool: "rewrite",
+        payload: { markdown: "Proposed text", summary: "Fix spelling" },
+    } as AssistantMessage;
+    const rejection = { tool: "rewrite" as const, payload: { discarded: true } };
+
+    it("confirms a rejection on the server without sending or applying a replacement", async () => {
+        const gate = createDraftAiSaveGate();
+        const request = deferred<any>();
+        const post = jest.fn(async (): Promise<any> => request.promise);
+        const mounted = mountHook(gate, post, undefined, 14, [candidate]);
+        act(() => mounted.getToolContent(candidate).onUpdateToolPayload(0, rejection));
+        expect(post).toHaveBeenCalledWith("/api/admin/assistant/chat/message?id=14", {
+            messageId: "candidate",
+            tool: "rewrite",
+            payload: { discarded: true },
+        });
+        expect(mounted.onAiMessagesChange).not.toHaveBeenCalled();
+        const later = { ...candidate, messageId: "later" };
+        mounted.rerender(14, [candidate, later]);
+        await act(async () => {
+            request.resolve({ data: { error: 0, data: true } });
+            await flushRequest();
+        });
+        expect(mounted.onAiMessagesChange).toHaveBeenCalledWith(
+            [{ ...candidate, payload: { markdown: "Proposed text", summary: "Fix spelling", discarded: true } }, later],
+            14
+        );
+        expect(gate.getPendingAiCount()).toBe(0);
+    });
+
+    it("keeps a failed rejection retryable, then ignores a late acknowledgement after navigation", async () => {
+        const gate = createDraftAiSaveGate();
+        const retry = deferred<any>();
+        const post = jest
+            .fn(async (): Promise<any> => retry.promise)
+            .mockResolvedValueOnce({ data: { error: 0, data: false } });
+        const mounted = mountHook(gate, post, undefined, undefined, [candidate]);
+        await act(async () => {
+            mounted.getToolContent(candidate).onUpdateToolPayload(0, rejection);
+            await flushRequest();
+        });
+        expect(mockMessageError).toHaveBeenCalledWith("Could not save rejection");
+        expect(mounted.onAiMessagesChange).not.toHaveBeenCalled();
+        act(() => mounted.getToolContent(candidate).onUpdateToolPayload(0, rejection));
+        expect(post).toHaveBeenCalledTimes(2);
+        expect(gate.tryBeginCreate(0)).toBeUndefined();
+        mounted.rerender(24, [candidate]);
+        await act(async () => {
+            retry.resolve({ data: { error: 0, data: true } });
+            await flushRequest();
+        });
+        expect(mounted.onAiMessagesChange).not.toHaveBeenCalled();
+        expect(gate.getPendingAiCount()).toBe(0);
     });
 
     it("keeps a draft payload update on id zero and releases its lease after failure", async () => {

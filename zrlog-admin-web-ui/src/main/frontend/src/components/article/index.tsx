@@ -9,6 +9,8 @@ import LockIcon from "@zrlog/ui/icons/lock";
 import PinIcon from "@zrlog/ui/icons/pin";
 import StarIcon from "@zrlog/ui/icons/star";
 import { hasAction } from "../../utils/account-access";
+import { useAxiosBaseInstance } from "../../base/AppBase";
+import PublicationNotices from "../articleEdit/publication-notices";
 
 import { Button, Grid, Segmented, Space, TableColumnsType, theme, Tooltip, Typography } from "antd";
 import Divider from "antd/es/divider";
@@ -138,6 +140,7 @@ const StyledArticleList = styled.div<{ $gap: number }>`
 `;
 
 const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataSource>) => {
+    const api = useAxiosBaseInstance();
     const screens = useBreakpoint();
     const compactArticleTable = screens.md !== true;
     const location = useLocation();
@@ -525,6 +528,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
 
     return (
         <StyledArticleList className="article-desk-list" $gap={token.margin}>
+            <PublicationNotices api={api} offline={offline} />
             <div className="article-desk-list-toolbar">
                 <div className="article-desk-list-toolbar-controls">
                     <div className="article-status-filter">

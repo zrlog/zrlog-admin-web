@@ -27,6 +27,22 @@ public class AIWritingSkillServiceTest {
 
     private static final Gson GSON = new Gson();
 
+    @Test
+    public void acceptsOptionalEditorRevisionAndRejectsMalformedValues() {
+        var input = articleContext();
+        input.doValid();
+        input.setContextRevision("a".repeat(32));
+        input.doValid();
+        assertEquals(
+                input.getContextRevision(),
+                GSON.fromJson(GSON.toJson(input), GenerateArticleFieldRequest.class)
+                        .getContextRevision());
+        for (String invalid : List.of("", "bad", "z".repeat(32), "0".repeat(33))) {
+            input.setContextRevision(invalid);
+            assertThrows(ArgsException.class, input::doValid);
+        }
+    }
+
     private static GenerateArticleFieldRequest articleContext() {
         GenerateArticleFieldRequest context = new GenerateArticleFieldRequest();
         context.setTitle("Title");

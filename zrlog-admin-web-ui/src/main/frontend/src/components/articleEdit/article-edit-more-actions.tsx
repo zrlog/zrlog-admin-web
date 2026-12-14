@@ -1,9 +1,13 @@
 import { useUiApp } from "@zrlog/ui/feedback";
 import MoreIcon from "@zrlog/ui/icons/more";
+import ListIcon from "@zrlog/ui/icons/list";
+import LockIcon from "@zrlog/ui/icons/lock";
+import ArticleOutlineModal from "./article-outline-modal";
 import EyeIcon from "@zrlog/ui/icons/eye";
 import MarkdownIcon from "@zrlog/ui/icons/markdown";
 import PdfIcon from "@zrlog/ui/icons/pdf";
 import FolderIcon from "@zrlog/ui/icons/folder";
+import ImageFileIcon from "@zrlog/ui/icons/image-file";
 import FullscreenExitIcon from "@zrlog/ui/icons/fullscreen-exit";
 import FullscreenIcon from "@zrlog/ui/icons/fullscreen";
 import HistoryIcon from "@zrlog/ui/icons/history";
@@ -50,7 +54,12 @@ type ArticleEditMoreActionsProps = {
     onRollback: (targetVersion: number) => Promise<void>;
     onVersionOpenChange: (open: boolean) => void;
     onInsertMarkdownFromAsset: (path: string) => void;
+    onInsertImages?: () => void;
     getCurrentMarkdown: () => string;
+    onJumpToHeading: (offset: number) => void;
+    onSuggestLinks?: (mode: "links" | "series") => void;
+    onOfflineCopy?: () => void;
+    onCompareStyle?: () => void;
     onImportMarkdown: (options: MarkdownImportApplyOptions) => Promise<boolean>;
     importMarkdownIntent?: boolean;
     onExitFullScreen: () => void;
@@ -75,7 +84,12 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
     onRollback,
     onVersionOpenChange,
     onInsertMarkdownFromAsset,
+    onInsertImages,
     getCurrentMarkdown,
+    onJumpToHeading,
+    onSuggestLinks,
+    onOfflineCopy,
+    onCompareStyle,
     onImportMarkdown,
     importMarkdownIntent,
     onExitFullScreen,
@@ -92,6 +106,7 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
     );
     const [markdownImportPreview, setMarkdownImportPreview] = useState<MarkdownImportPreview>();
     const [markdownImportSource, setMarkdownImportSource] = useState("");
+    const [outlineOpen, setOutlineOpen] = useState(false);
     const [moreActionsOpen, setMoreActionsOpen] = useState(importMarkdownIntent === true);
     const markdownFileInputRef = useRef<HTMLInputElement>(null);
     const markdownImportReadGenerationRef = useRef(0);
@@ -230,6 +245,52 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
 
     const items = [
         {
+            key: "outline",
+            icon: <ListIcon />,
+            label: getRes().articleEdit.actions.outline,
+            onClick: () => setOutlineOpen(true),
+        },
+        ...(onOfflineCopy
+            ? [
+                  {
+                      key: "offline-copy",
+                      icon: <LockIcon />,
+                      label: getRes().articleEdit.offlineCopy.title,
+                      disabled: offline || contentConflict,
+                      onClick: onOfflineCopy,
+                  },
+              ]
+            : []),
+        ...(onSuggestLinks
+            ? [
+                  {
+                      key: "links",
+                      icon: <ShareIcon />,
+                      label: getRes().articleEdit.links.title,
+                      disabled: offline || contentConflict,
+                      onClick: () => onSuggestLinks("links"),
+                  },
+                  {
+                      key: "series",
+                      icon: <FolderIcon />,
+                      label: getRes().articleEdit.series.title,
+                      disabled: offline || contentConflict,
+                      onClick: () => onSuggestLinks("series"),
+                  },
+              ]
+            : []),
+        ...(onCompareStyle
+            ? [
+                  {
+                      key: "author-style",
+                      icon: <MarkdownIcon />,
+                      label: getRes().articleEdit.style.title,
+                      disabled: offline || contentConflict,
+                      onClick: onCompareStyle,
+                  },
+              ]
+            : []),
+        {
             key: "preview",
             icon: <EyeIcon />,
             label: getRes().preview,
@@ -262,6 +323,17 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
             label: getRes().articleEdit.markdownImport.menu,
             onClick: selectMarkdownFile,
         },
+        ...(onInsertImages
+            ? [
+                  {
+                      key: "insert-images",
+                      disabled: offline || !hasAction("asset.upload"),
+                      icon: <ImageFileIcon />,
+                      label: getRes().articleEdit.upload.insert,
+                      onClick: onInsertImages,
+                  },
+              ]
+            : []),
         {
             key: "asset",
             disabled: !hasAction("file.manage"),
@@ -310,6 +382,14 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
                     icon={<MoreIcon />}
                 />
             </Dropdown>
+            {outlineOpen && (
+                <ArticleOutlineModal
+                    containerRef={containerRef}
+                    getCurrentMarkdown={getCurrentMarkdown}
+                    onJump={onJumpToHeading}
+                    onClose={() => setOutlineOpen(false)}
+                />
+            )}
             <ArticleVersionDrawer
                 logId={logId}
                 currentVersion={currentVersion}

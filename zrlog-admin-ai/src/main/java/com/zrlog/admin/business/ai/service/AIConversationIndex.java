@@ -11,8 +11,11 @@ import jakarta.inject.Inject;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /** Small private directory rows; listing never reads message or checkpoint payloads. */
@@ -65,6 +68,60 @@ public final class AIConversationIndex {
         AIConversationScope.validateSession(conversationId, null);
         if (conversationId == null) throw new ArgsException();
         return draftKey(userId) + "_bound_" + conversationId;
+    }
+
+    private String pageKey(int userId, String id) {
+        return draftKey(userId) + "_page_" + id;
+    }
+
+    /** Retrying a page's initial request must return the same private conversation. */
+    String openPageDraft(int userId, String pageId) throws SQLException {
+        AIConversationScope.validateSession(pageId, null);
+        String id =
+                UUID.nameUUIDFromBytes(
+                                (draftKey(userId) + ":" + pageId)
+                                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        .toString();
+        String key = pageKey(userId, id);
+        if (row(key) == null) {
+            db.withSession(
+                    c ->
+                            db.repository(c, WebSite.class)
+                                    .insert(WebSiteRepository.entry(key, id, null)));
+        }
+        return id;
+    }
+
+    boolean isWritingDraft(int userId, String id) throws SQLException {
+        return id != null && writingDrafts(userId, List.of(id)).contains(id);
+    }
+
+    // Check a page of sessions in one query, including interrupted bindings.
+    private Set<String> writingDrafts(int userId, List<String> ids) throws SQLException {
+        if (ids.isEmpty()) return Set.of();
+        String legacy = draftKey(userId);
+        List<String> names = new ArrayList<>();
+        names.add(legacy);
+        for (String id : ids) {
+            names.add(bindingKey(userId, id));
+            names.add(pageKey(userId, id));
+        }
+        String where =
+                "WHERE name IN (" + String.join(",", Collections.nCopies(names.size(), "?")) + ")";
+        List<WebSite> rows =
+                db.withSession(c -> db.entities(c, WebSite.class, where, names.toArray()));
+        Set<String> keys = new HashSet<>();
+        String current = null;
+        for (WebSite row : rows) {
+            keys.add(row.getName());
+            if (legacy.equals(row.getName())) current = row.getValue();
+        }
+        Set<String> writable = new HashSet<>();
+        for (String id : ids) {
+            if ((id.equals(current) || keys.contains(pageKey(userId, id)))
+                    && !keys.contains(bindingKey(userId, id))) writable.add(id);
+        }
+        return writable;
     }
 
     String draftConversationId(int userId) throws SQLException {
@@ -214,6 +271,22 @@ public final class AIConversationIndex {
             page.items.add(item);
             page.before = item.updatedAt;
             page.beforeKey = row.getName();
+        }
+        var drafts =
+                page.items.stream()
+                        .filter(
+                                item ->
+                                        Long.valueOf(0).equals(item.articleId)
+                                                && item.sessionId != null)
+                        .collect(java.util.stream.Collectors.toList());
+        var writable =
+                writingDrafts(
+                        userId,
+                        drafts.stream()
+                                .map(item -> item.sessionId)
+                                .collect(java.util.stream.Collectors.toList()));
+        for (var item : drafts) {
+            if (writable.contains(item.sessionId)) item.temporaryDraft = true;
         }
         return page;
     }

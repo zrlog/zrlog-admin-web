@@ -34,12 +34,22 @@ public final class ArticlePublication {
     private final ArticlePublishingService publishing;
     private final AccountPermissionService permissions;
     private final Provider<TypeRepository> types;
+    private final ArticleDraftService drafts;
+
+    public ArticlePublication(
+            ArticlePublishingService publishing,
+            AccountPermissionService permissions,
+            Provider<TypeRepository> types) {
+        this(publishing, permissions, types, null);
+    }
 
     @Inject
     public ArticlePublication(
             ArticlePublishingService publishing,
             AccountPermissionService permissions,
-            Provider<TypeRepository> types) {
+            Provider<TypeRepository> types,
+            ArticleDraftService drafts) {
+        this.drafts = drafts;
         this.publishing = publishing;
         this.permissions = permissions;
         this.types = types;
@@ -57,10 +67,17 @@ public final class ArticlePublication {
         return row;
     }
 
-    String confirmSchedule(AccountAccess actor, int id, int expectedVersion) throws SQLException {
+    String confirmSchedule(
+            AccountAccess actor, int id, int expectedVersion, Long draftId, Long draftVersion)
+            throws SQLException {
         Log article = readArticle(actor, id, SCHEDULED_SCOPES);
         if (version(article) != expectedVersion)
             throw new IllegalArgumentException("automation.articleChanged");
+        if (draftId != null) {
+            if (!AccountPermissionService.isPublic(article) || drafts == null)
+                throw new IllegalArgumentException("automation.articleChanged");
+            return drafts.confirmed(actor, id, expectedVersion, draftId, draftVersion).getTitle();
+        }
         if (!Boolean.TRUE.equals(article.getRubbish()))
             throw new IllegalArgumentException("automation.articleNotDraft");
         return Objects.toString(article.getTitle(), "");
@@ -70,25 +87,33 @@ public final class ArticlePublication {
             AccountAccess actor,
             int id,
             int expectedVersion,
+            Long draftId,
+            Long draftVersion,
             AdminAuditContext audit,
             BeforeWrite beforeWrite,
             Runnable refresh)
             throws Exception {
         Log candidate = readArticle(actor, id, SCHEDULED_SCOPES);
-        requireDraftVersion(candidate, expectedVersion);
+        requireDraftVersion(candidate, expectedVersion, draftId);
         beforeWrite.check();
         requireWriteAccess(actor, false);
         Log current = updateTarget(actor, id, expectedVersion);
-        requireDraftVersion(current, expectedVersion);
-        UpdateArticleRequest body = updateRequest(current, id, expectedVersion);
+        requireDraftVersion(current, expectedVersion, draftId);
+        UpdateArticleRequest body =
+                draftId == null
+                        ? updateRequest(current, id, expectedVersion)
+                        : drafts.confirmed(actor, id, expectedVersion, draftId, draftVersion);
         body.setRubbish(false);
         body.setPrivacy(false);
         SaveResult result = save(actor, current, body, SCHEDULED_SCOPES, audit, refresh, null);
-        return new ScheduledResult(Objects.toString(candidate.getTitle(), ""), result.refresh);
+        return new ScheduledResult(Objects.toString(body.getTitle(), ""), result.refresh);
     }
 
-    private static void requireDraftVersion(Log row, int expectedVersion) {
-        if (version(row) != expectedVersion || !Boolean.TRUE.equals(row.getRubbish()))
+    private static void requireDraftVersion(Log row, int expectedVersion, Long draftId) {
+        if (version(row) != expectedVersion
+                || !(draftId == null
+                        ? Boolean.TRUE.equals(row.getRubbish())
+                        : AccountPermissionService.isPublic(row)))
             throw new UpdateArticleExpireException();
     }
 

@@ -127,6 +127,36 @@ public class TaskScheduleTest {
         assertEquals(schedule.at, TaskSchedule.normalize(view).at);
     }
 
+    @Test
+    public void weeklySpringGapKeepsTheOriginalLocalHourInTheFollowingWeek() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        var schedule = daily("02:30");
+        schedule.kind = "weekly";
+        schedule.weekdays = List.of(7);
+        long deferred = time("2026-03-08T07:30:00Z");
+        assertEquals(
+                Long.valueOf(deferred),
+                TaskSchedule.nextAfter(schedule, time("2026-03-01T07:30:00Z")));
+        assertEquals(
+                Long.valueOf(time("2026-03-15T06:30:00Z")),
+                TaskSchedule.nextAfter(schedule, deferred));
+    }
+
+    @Test
+    public void weeklyAutumnOverlapExecutesOnceAndSkipsTheRepeatedHour() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        var schedule = daily("01:30");
+        schedule.kind = "weekly";
+        schedule.weekdays = List.of(7);
+        long first = time("2026-11-01T05:30:00Z");
+        assertEquals(Long.valueOf(first), TaskSchedule.nextAfter(schedule, first - 1));
+        for (long now : List.of(first, first + 3599999L, first + 3600000L)) {
+            assertEquals(
+                    Long.valueOf(time("2026-11-08T06:30:00Z")),
+                    TaskSchedule.nextAfter(schedule, now));
+        }
+    }
+
     private static AutomationModels.Schedule daily(String time) {
         AutomationModels.Schedule schedule = new AutomationModels.Schedule();
         schedule.kind = "daily";

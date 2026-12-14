@@ -66,6 +66,7 @@ export const parseSseResponse = (responseText: string): ParsedSseResponse => {
     let content = "";
     let reasoningContent = "";
     let toolPayload: WritingSkillPayload | undefined;
+    let skillContract: ParsedSseResponse["skillContract"];
     let messageId: string | undefined;
     let errorMessage: string | undefined;
     let errorMeta: AssistantErrorMeta | undefined;
@@ -99,6 +100,7 @@ export const parseSseResponse = (responseText: string): ParsedSseResponse => {
                 }
                 if (isWritingSkill(chunk.tool) && chunk.payload) {
                     toolPayload = { tool: chunk.tool, payload: chunk.payload } as WritingSkillPayload;
+                    skillContract = chunk.tool === "proofread" ? chunk.skillContract : undefined;
                 }
                 if (typeof chunk.messageId === "string") {
                     messageId = chunk.messageId;
@@ -117,5 +119,5 @@ export const parseSseResponse = (responseText: string): ParsedSseResponse => {
             }
         }
     }
-    return { content, reasoningContent, toolPayload, messageId, errorMessage, errorMeta };
+    return { content, reasoningContent, toolPayload, skillContract, messageId, errorMessage, errorMeta };
 };

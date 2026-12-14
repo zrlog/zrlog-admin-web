@@ -10,6 +10,8 @@ public final class ContentNativeImageUtils {
         NativeImageUtils.gsonNativeAgentByClazz(
                 Arrays.asList(
                         com.zrlog.admin.data.dto.ArticleCounts.class,
+                        com.zrlog.admin.data.repository.ArticleDraftRepository.Draft.class,
+                        com.zrlog.admin.data.repository.PublicationRepository.Receipt.class,
                         com.zrlog.admin.data.dto.CommentCounts.class,
                         com.zrlog.admin.data.dto.CommentDTO.class,
                         com.zrlog.admin.business.content.ArticlePublicationScheduler.Schedule.class,
@@ -24,6 +26,10 @@ public final class ContentNativeImageUtils {
                         com.zrlog.admin.business.rest.request.UpdateLinkRequest.class,
                         com.zrlog.admin.business.rest.request.ReadCommentRequest.class,
                         com.zrlog.admin.business.rest.request.UpdateArticleRequest.class,
+                        com.zrlog.admin.business.rest.request.DiscardArticleDraftRequest.class,
+                        com.zrlog.admin.business.rest.request.ScheduleArticleDraftRequest.class,
+                        com.zrlog.admin.business.rest.response.ArticleDraftResponse.class,
+                        com.zrlog.admin.business.rest.response.ArticlePublicationStatus.class,
                         com.zrlog.admin.business.rest.request.ArticleVersionRollbackRequest.class,
                         com.zrlog.admin.business.rest.request.ArticlePinningRequest.class,
                         com.zrlog.admin.business.rest.request.MoveArticlePinningRequest.class,

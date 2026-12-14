@@ -14,6 +14,14 @@ module.exports = {
     },
     webpack: {
         configure: (webpackConfig) => {
+            if (webpackConfig.mode === "production") {
+                webpackConfig.entry = {
+                    main: webpackConfig.entry,
+                    "offline-writer": require.resolve("./src/offline/writer.ts"),
+                };
+                const html = webpackConfig.plugins.find(plugin => plugin.constructor.name === "HtmlWebpackPlugin");
+                html.options.excludeChunks = ["offline-writer"];
+            }
             webpackConfig.module.rules.find((rule) => rule.oneOf).oneOf.unshift({
                 test: /\.md$/i,
                 type: 'asset/source',

@@ -34,11 +34,15 @@ public final class KnowledgeModels {
 
     public static class SearchHit extends Source {
         public String excerpt;
+        public String keywords;
+        public String category;
+        public String publishedAt;
     }
 
     public static class SearchResult {
         public List<SearchHit> articles = new ArrayList<>();
         public Integer nextOffset;
+        public Long nextBeforeId;
     }
 
     public static class ArticleResult {

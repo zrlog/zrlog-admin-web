@@ -34,6 +34,7 @@ export type RefreshCacheSseOptions<T> = {
     waitForComplete?: boolean;
     resolveWhenStarted?: boolean;
     backgroundTaskTitle?: string;
+    abortWarning?: string;
     removeBackgroundTaskOnSuccess?: boolean;
     showErrorMessage?: boolean;
     onBackgroundError?: (error: Error) => void;
@@ -140,6 +141,12 @@ const requestRefreshCacheSse = async <T>(uri: string, method: "GET" | "POST", op
     const backgroundTaskId = options.backgroundTaskTitle
         ? createBackgroundTask(options.backgroundTaskTitle, getRes().backgroundTask.started)
         : undefined;
+    const warning = options.abortWarning;
+    if (backgroundTaskId && warning && options.signal) {
+        const markUnconfirmed = () => finishBackgroundTask(backgroundTaskId, "warning", warning);
+        if (options.signal.aborted) markUnconfirmed();
+        else options.signal.addEventListener("abort", markUnconfirmed, {once:true});
+    }
     let response: Response;
     try {
         response = await fetch(toApiUrl(uri), {
@@ -153,7 +160,7 @@ const requestRefreshCacheSse = async <T>(uri: string, method: "GET" | "POST", op
             body: method === "GET" || options.body === undefined ? undefined : JSON.stringify(options.body),
         });
     } catch (error) {
-        if (backgroundTaskId) {
+        if (backgroundTaskId && !(warning && options.signal?.aborted)) {
             finishBackgroundTask(backgroundTaskId, "error", getRequestErrorDescription(error));
         }
         throw error;

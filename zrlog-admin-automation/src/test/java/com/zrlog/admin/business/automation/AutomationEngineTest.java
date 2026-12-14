@@ -368,6 +368,39 @@ public class AutomationEngineTest {
     }
 
     @Test
+    public void weeklyReportSurvivesDuplicateTicksAndKeepsReadStateAcrossWeeks() throws Exception {
+        var request = plan("weekly");
+        request.schedule.time = "09:00";
+        request.schedule.weekdays = List.of(1);
+        var task = service.save(actor, request);
+        var first = task.nextRunAt;
+        var second = TaskSchedule.nextAfter(task.schedule, first);
+        executionResult.notifyOwner = true;
+        action = () -> assertEquals(0, engine().tick("external", 60000).executed);
+        now.set(first - 1);
+        assertEquals(0, engine().tick("internal", 60000).executed);
+        now.set(first);
+        var firstRun = engine().tick("internal", 60000);
+        assertEquals(1, firstRun.executed);
+        assertEquals(0, engine().tick("external", 60000).executed);
+        assertEquals(second, store.task(task.id).value.nextRunAt);
+        var notifications = new AutomationNotificationService(store, authority);
+        var key = AutomationNotificationService.PREFIX + firstRun.runIds.get(0);
+        assertEquals(1, notifications.list(actor).size());
+        assertTrue(notifications.markRead(actor, key));
+        assertTrue(notifications.list(actor).isEmpty());
+        now.set(second);
+        var secondRun = engine().tick("external", 60000);
+        assertEquals(1, secondRun.executed);
+        assertEquals(0, engine().tick("internal", 60000).executed);
+        assertEquals(2, calls.get());
+        assertEquals(2, service.runs(actor, task.id, 20, 0).size());
+        var notices = new AutomationNotificationService(store, authority).list(actor);
+        assertEquals(1, notices.size());
+        assertEquals(secondRun.runIds.get(0), notices.get(0).getReferenceId());
+    }
+
+    @Test
     public void repeatedTickDuringExecutionCannotClaimTheTaskAgain() throws Exception {
         StoredTask task = service.save(actor, plan("interval"));
         now.addAndGet(1000);

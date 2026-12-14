@@ -26,7 +26,7 @@ type PublishStatusBarProps = {
     getContainer?: () => HTMLElement;
 };
 
-type DisplayStatus = "running" | "success" | "error" | "not-required";
+type DisplayStatus = "running" | "success" | "error" | "not-required" | "unknown";
 
 const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
     saving,
@@ -77,6 +77,8 @@ const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
     const getStatusIcon = () => {
         if (
             publishStatus.publishState === "failed" ||
+            publishStatus.publishState === "unknown" ||
+            publishStatus.staticStatus === "unknown" ||
             publishStatus.staticStatus === "failed" ||
             publishStatus.checkStatus === "error"
         ) {
@@ -97,6 +99,8 @@ const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
     };
 
     const getTriggerText = () => {
+        if (publishStatus.publishState === "unknown") return getRes().articleEdit.publishStatus.unknown;
+        if (publishStatus.staticStatus === "unknown") return getRes().articleEdit.publishStatus.staticUnknown;
         if (publishStatus.publishState === "failed") {
             return getRes().articleEdit.publishStatus.failed;
         }
@@ -122,6 +126,7 @@ const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
     };
 
     const buildStatusTag = (status: DisplayStatus) => {
+        if (status === "unknown") return <Tag color="warning">{getRes().articleEdit.publishStatus.unknown}</Tag>;
         if (status === "success") {
             return <Tag color="success">{getRes().backgroundTask.status.success}</Tag>;
         }
@@ -135,6 +140,8 @@ const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
     };
 
     const renderStaticStatus = () => {
+        if (publishStatus.staticStatus === "unknown")
+            return renderStatusRow("unknown", getRes().articleEdit.publishStatus.staticUnknown);
         if (publishStatus.staticStatus === "running") {
             return renderStatusRow("running", publishStatus.staticText || getRes().staticSite.syncing);
         }
@@ -181,12 +188,14 @@ const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
             <Space direction="vertical" size={6} style={{ width: "100%" }}>
                 {publishStatus.publishState !== "idle" &&
                     renderStatusRow(
-                        publishStatus.publishState === "failed"
+                        publishStatus.publishState === "unknown"
+                            ? "unknown"
+                            : publishStatus.publishState === "failed"
                             ? "error"
                             : publishStatus.publishState === "running"
                             ? "running"
                             : "success",
-                        publishStatus.publishState === "failed"
+                        publishStatus.publishState === "failed" || publishStatus.publishState === "unknown"
                             ? publishStatus.publishError || getRes().articleEdit.saveFailed
                             : publishStatus.publishText ||
                                   (publishStatus.publishState === "running"
@@ -218,7 +227,7 @@ const PublishStatusBar: FunctionComponent<PublishStatusBarProps> = ({
                         style={{ overflowWrap: "anywhere" }}
                     >
                         <ExternalLinkIcon style={{ marginInlineEnd: theme.marginXXS }} />
-                        {publishStatus.publicUrl}
+                        {publishStatus.canonicalUrl || publishStatus.publicUrl}
                     </Typography.Link>
                 </Space>
             )}

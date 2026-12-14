@@ -41,12 +41,24 @@ beforeEach(() => {
     remove.mockClear();
     resume.mockClear();
     container = document.createElement("div");
+    // jsdom doesn't resolve the CSS variables used for rc-input's textarea metrics.
+    const computedStyle = window.getComputedStyle.bind(window);
+    jest.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        const style = computedStyle(element, pseudo);
+        if (element instanceof HTMLTextAreaElement) {
+            for (const property of ["padding-top", "padding-bottom", "border-top-width", "border-bottom-width"]) {
+                if (!Number.isFinite(parseFloat(style.getPropertyValue(property)))) style.setProperty(property, "0px");
+            }
+        }
+        return style;
+    });
     document.body.appendChild(container);
     root = createRoot(container);
 });
 afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    jest.restoreAllMocks();
     delete (globalThis as any).IS_REACT_ACT_ENVIRONMENT;
 });
 

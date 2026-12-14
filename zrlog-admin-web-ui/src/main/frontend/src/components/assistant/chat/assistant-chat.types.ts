@@ -5,6 +5,7 @@ export type ParsedSseResponse = {
     content: string;
     reasoningContent?: string;
     toolPayload?: WritingSkillPayload;
+    skillContract?: AssistantMessage["skillContract"];
     messageId?: string;
     errorMessage?: string;
     errorMeta?: AssistantErrorMeta;

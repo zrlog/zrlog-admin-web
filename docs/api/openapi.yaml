@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ZrLog Admin Web API
-  version: 4.0.0
+  version: 4.1.0
   description: |-
     ZrLog 后台管理受支持接口文档。这里只记录稳定、明确支持的关键接口，不是后台全部路由清单；
     未记录路由属于 admin UI 内部实现，不承诺第三方调用兼容性。
@@ -36,7 +36,74 @@ tags:
     description: 外部消息中心通知
   - name: Upgrade
     description: ZrLog 站点版本检查与升级
+  - name: Assistant
+    description: 已配置的个人助手任务触发
 paths:
+  /api/admin/assistant/trigger:
+    post:
+      tags: [Assistant]
+      summary: 触发已到期的助手任务
+      operationId: triggerAssistantTasks
+      x-zrlog-controller: com.zrlog.admin.web.interceptor.AutomationTickInterceptor#doInterceptor
+      x-zrlog-response-kind: action
+      description: |-
+        使用“助手 → 执行设置”生成的专用 Bearer 令牌。生成或轮换令牌需要 system.manage，
+        原始令牌只显示一次；轮换后旧令牌失效，撤销令牌或关闭外部触发后本接口返回 401。
+        此令牌只能触发已配置且到期的任务，不能创建、编辑、启用任务或指定任意业务参数。
+        管理员登录 Cookie、普通访问令牌和 OAuth 令牌不能代替它。
+
+        请求无需正文，也不接受任务 ID、授权动作或执行预算参数。任务覆盖本站已启用且到期的助手计划，
+        每次执行检查当前账号权限与任务声明；系统维护配置全站共用，自动升级默认关闭，由有权限的用户手动开启。
+        单次最多检查 32 条到期记录。重复或并发触发通过持久抢占避免同时执行同一次任务，
+        但这不是任意业务副作用的 exactly-once 保证；结果不明的任务暂停，必须先检查历史再重新启用。
+
+        常驻部署内部扫描与此接口共用任务列表；FaaS 不启动内部扫描，需要外部定时调用。
+        外部执行预算在执行设置中配置，范围 10–660 秒，默认 60 秒。应小于平台的请求时限，
+        并为网络传输和结果保存留出余量；调用方的 HTTP 超时也应长于设置的预算。
+        预算不足时任务保持到期，并在 insufficientBudgetTaskIds 中报告无法装入整次预算的任务。
+        requiredBudgetSeconds 表示这类任务中最大的预算要求，不是全部任务耗时之和。
+
+        executed 统计本次获得执行记录的任务，包含失败和待处理结果，不能直接当作成功数。
+        failed 与 needsAttention 可重叠（结果不明同时计入两者）。详细结果在后台助手执行记录中查看；
+        插件调度作为一条父任务记录，本次插件结果在其子任务中展示，插件排期仍在插件管理。
+        HTTP 200 只表示已返回统计；仍需检查 error 和各项统计。断流或超时不证明任务没有发生效果，
+        不应据此重新创建计划、重新授权升级或发布，先查看已有执行记录。
+      security:
+        - AssistantTaskTriggerBearer: []
+      responses:
+        '200':
+          description: 本次触发统计；空闲触发返回零计数，不新增业务执行记录
+          headers:
+            Cache-Control:
+              schema: {type: string, const: no-store}
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantTaskTriggerResponse'
+              example:
+                error: 0
+                message: ''
+                data:
+                  executed: 0
+                  failed: 0
+                  skipped: 0
+                  needsAttention: 0
+                  budgetExhausted: false
+                  insufficientBudgetTaskIds: []
+                  requiredBudgetSeconds: 0
+                  runIds: []
+        '401':
+          description: 专用令牌缺失、格式错误、无效或已撤销，或外部触发已关闭；不开始任务扫描
+          headers:
+            WWW-Authenticate:
+              schema: {type: string, const: Bearer}
+        '405':
+          description: 仅支持 POST，其他方法不会触发任务
+          headers:
+            Allow:
+              schema: {type: string, const: POST}
+        '500':
+          description: 调度存储或执行服务异常；请先查询后台执行历史，不根据 HTTP 失败推断没有业务效果
   /api/admin/article:
     get:
       tags: [Article]
@@ -399,6 +466,311 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/NavigationDeleteResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/ApiError"
+  /api/admin/article-draft:
+    get:
+      tags: [Article]
+      summary: 读取当前账号的已发布文章修改稿
+      description: 需要文章读取、更新、发布权限。无修改稿时只返回线上版本。
+      operationId: getArticleDraft
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticleDraftController#index
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: {type: integer, format: int32, minimum: 1}
+      responses:
+        "200":
+          description: 检查 error 后使用 data
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data:
+                        $ref: "#/components/schemas/ArticleDraftData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/ApiError"
+  /api/admin/template/previewConfig:
+    post:
+      tags: [Template]
+      summary: 临时预览主题配置的首页效果
+      description: 需要站点配置权限。只读取已安装主题和公开文章，按表单定义处理本次提交的设置。不写入配置、不设置试用 Cookie、不执行插件、不生成静态文件。前台模块未启用时 data 为空字符串。请在禁用脚本和导航的隔离框架中显示 HTML。
+      operationId: previewTemplateConfig
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.TemplateController#previewConfig
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [template]
+              properties:
+                template: {type: string, example: /include/templates/template-grove}
+              additionalProperties: {type: [string, number, boolean, "null"]}
+      responses:
+        "200":
+          description: 检查 error 后读取 data，响应不得缓存
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data: {type: string}
+  /api/admin/article/preview:
+    post:
+      tags: [Article]
+      summary: 使用当前站点主题预览编辑中的文章
+      description: 需要文章读取及新建或编辑权限。填写 logId 时核对文章归属，公开文章另需发布权限。仅渲染本次请求的快照，不保存、不调用插件、不生成静态文件。前台模块未启用时 data 为空字符串。请在禁用脚本和导航的隔离框架中显示 HTML。
+      operationId: previewArticleTheme
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticlePreviewController#index
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [typeId]
+              properties:
+                logId: {type: integer, format: int32, minimum: 0}
+                typeId: {type: integer, format: int64, minimum: 1}
+                title: {type: [string, "null"]}
+                content: {$ref: "#/components/schemas/ArticleWriteFields/properties/content"}
+                markdown: {$ref: "#/components/schemas/ArticleWriteFields/properties/markdown"}
+                thumbnail: {$ref: "#/components/schemas/ArticleWriteFields/properties/thumbnail"}
+                alias: {$ref: "#/components/schemas/ArticleWriteFields/properties/alias"}
+                keywords: {$ref: "#/components/schemas/ArticleWriteFields/properties/keywords"}
+                digest: {$ref: "#/components/schemas/ArticleWriteFields/properties/digest"}
+                editorType: {$ref: "#/components/schemas/ArticleWriteFields/properties/editorType"}
+                recommended: {type: boolean}
+                privacy: {type: boolean}
+      responses:
+        "200":
+          description: 检查 error 后读取 data，响应不得缓存
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data: {type: string}
+  /api/admin/article-draft/save:
+    post:
+      tags: [Article]
+      summary: 保存当前账号的修改稿
+      description: 首次提交省略 draftId 和 draftVersion，覆盖时同时提供两者。version 为线上基线。不会改变公开文章。
+      operationId: saveArticleDraft
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticleDraftController#save
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleDraftSnapshot"
+      responses:
+        "200":
+          description: 检查 error 后使用 data
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data:
+                        $ref: "#/components/schemas/ArticleDraftData"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/ApiError"
+  /api/admin/article-draft/discard:
+    post:
+      tags: [Article]
+      summary: 放弃指定版本的个人修改稿
+      description: 按账号和草稿版本核对，仅删除确认过的修改稿。
+      operationId: discardArticleDraft
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticleDraftController#discard
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleDraftIdentity"
+      responses:
+        "200":
+          description: 检查 error 后使用 data
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data:
+                        type: boolean
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/ApiError"
+  /api/admin/article-draft/schedule:
+    post:
+      tags: [Article]
+      summary: 预约发布修订
+      description: 预约绑定当前账号、线上版本与修改稿版本。到期后重新检查权限与版本。
+      operationId: scheduleArticleDraft
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticleDraftController#schedule
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ArticleRevisionScheduleRequest"
+      responses:
+        "200":
+          description: 检查 error 后使用 data
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data:
+                        $ref: "#/components/schemas/ArticlePublicationSchedule"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/ApiError"
+  /api/admin/article/publication:
+    get:
+      tags: [Article]
+      summary: 查询当前账号的发布结果
+      description: 回执按账号存入共享数据库。该账号下次带标识发布时清理超过七天的记录。记录不存在时请核对原文，避免重发。
+      operationId: getArticlePublication
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticleController#publication
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      parameters:
+        - name: publishId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: 检查 error 后使用 data
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data:
+                        $ref: "#/components/schemas/ArticlePublicationStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/ApiError"
+  /api/admin/article/retryPublication:
+    post:
+      tags: [Article]
+      summary: 重试失败的静态同步
+      description: 仅当前公开版本且同步失败或运行超过两小时时可重试。要求文章读取、更新、发布权限。不会再次保存正文。
+      operationId: retryArticlePublication
+      x-zrlog-controller: com.zrlog.admin.web.controller.api.AdminArticleController#retryPublication
+      x-zrlog-response-kind: action
+      security:
+        - AccessTokenBearer: []
+        - AdminTokenHeader: []
+        - AdminTokenCookie: []
+      parameters:
+        - name: publishId
+          in: query
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: 检查 error 后使用 data
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    required: [error, data]
+                    properties:
+                      error: {type: integer, const: 0}
+                      data:
+                        $ref: "#/components/schemas/ArticlePublicationStatus"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -898,6 +1270,8 @@ paths:
         返回升级目标、部署模式、在线升级能力和备份验证状态。
         只承诺 data 中声明的字段，不承诺附带的后台页面元数据。
         onlineUpgradable=false 时应按 disableUpgradeReason 手动升级。
+        execution 为手动与助手自动升级共用的最近执行记录；confirmed 需由目标构建号确认。
+        存在未确认执行时不应提交新的升级；canRetry=true 时仍需用户核实部署状态并明确授权重试。
       operationId: checkZrLogUpgrade
       x-zrlog-controller: com.zrlog.admin.web.controller.api.UpgradeController#index
       x-zrlog-response-kind: page-hydration
@@ -954,14 +1328,15 @@ paths:
       summary: 执行 ZrLog 站点升级
       description: |-
         需要 `system.manage`。请求必须明确提交 upgradeRiskAccepted=true，与后台升级确认一致。
-        未传 task 时升级到站点配置通道的最新版本，并保留 finish/message 响应。
-        传入 task 时使用统一升级任务契约，目标版本和 buildId 必须与服务端发布清单匹配；不接受下载地址或镜像参数。
-        requestId 在提交前生成并保存，同一 ID 只能对应同一目标；恢复时查询 status，不自动创建新任务。
+        升级到站点配置通道的最新版本，目标由服务端重新检查，不接受任意下载地址、镜像或版本。
         接收 SSE 时发送 upgrade-progress，最终 response 为 UpgradeExecuteResponse；
         sse-error 或缺少 response 的断流表示执行结果未确认，不得自动重试。
-        任务响应中的 queued/running 表示已受理或执行中；succeeded 表示目标版本已确认，failed/interrupted 表示执行失败。
-        awaitingRestart 表示应继续验证新版本启动。连接断开或查询失败不证明升级失败。
-        旧请求的 finish=true 表示升级请求已处理，不证明重启后的站点可用；调用方需另行验证运行版本。
+        error=0 仍须检查 data.finish；false 表示未完成，message 提供手动操作说明。
+        finish=true 表示升级处理已完成，不证明重启后的站点可用；调用方需另行验证运行版本。
+        手动与助手升级共用持久执行记录。存在未确认执行时，返回 HTTP 200、JSON error=409
+        和 data 中的当前 UpgradeExecution，不开始 SSE 或升级操作；此结果不应触发重启轮询或自动重试。
+        人工核实已有执行已结束及部署状态后，仅在 canRetry=true 时提交 reviewedExecutionId，
+        其值必须匹配当前执行。旧页面的确认不能覆盖后来的执行。
       operationId: executeZrLogUpgrade
       x-zrlog-controller: com.zrlog.admin.web.controller.api.UpgradeController#doUpgrade
       x-zrlog-response-kind: action
@@ -983,17 +1358,20 @@ paths:
               required: [upgradeRiskAccepted]
               properties:
                 upgradeRiskAccepted: {type: boolean, const: true}
-                reviewedExecutionId: {type: string, description: 明确审核过的上次执行记录 ID}
-                task:
-                  $ref: "#/components/schemas/UpgradeTaskRequest"
+                reviewedExecutionId:
+                  type: string
+                  pattern: '^[0-9]{10}\.[0-9]{20}\.[a-f0-9-]{36}$'
+                  description: 可选；明确授权对已核实结果的那一次执行重试，不能仅因断流而提交。
             example: {upgradeRiskAccepted: true}
       responses:
         "200":
-          description: 执行结果；任务请求检查 data.state，旧请求检查 data.finish
+          description: 执行结果；检查 error 和 data.finish。error=409 为共享记录冲突，data 是当前执行记录或 null。
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UpgradeExecuteResponse"
+                oneOf:
+                  - $ref: "#/components/schemas/UpgradeExecuteResponse"
+                  - $ref: "#/components/schemas/UpgradeConflictResponse"
             text/event-stream:
               x-zrlog-stream:
                 completionEvent: response
@@ -1010,45 +1388,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/ApiError"
-  /api/admin/upgrade/status:
-    get:
-      tags: [Upgrade]
-      summary: 查询或订阅升级任务
-      description: |-
-        需要 system.manage。各部署方式共用任务状态和进度契约，不提交或取消升级。
-        data=null 表示无法找到任务，不能将其当作成功或自动重复提交。
-        JSON 返回当前快照；Accept 为 text/event-stream 时订阅标准 upgrade-progress 和最终 response。
-      operationId: getZrLogUpgradeStatus
-      x-zrlog-controller: com.zrlog.admin.web.controller.api.UpgradeController#status
-      x-zrlog-response-kind: action
-      security:
-        - AccessTokenBearer: []
-        - AdminTokenHeader: []
-        - AdminTokenCookie: []
-      parameters:
-        - in: query
-          name: requestId
-          required: true
-          schema: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{15,79}$'}
-      responses:
-        "200":
-          description: 当前任务或最终观察结果
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UpgradeTaskResponse"
-            text/event-stream:
-              x-zrlog-stream:
-                completionEvent: response
-                errorEvents: [sse-error]
-              schema: {type: string, description: upgrade-progress 与 response 使用统一升级任务契约}
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/ApiError"
-
 components:
   responses:
     Unauthorized:
@@ -1113,6 +1452,10 @@ components:
           schema:
             $ref: "#/components/schemas/NavigationRefreshStream"
   securitySchemes:
+    AssistantTaskTriggerBearer:
+      type: http
+      scheme: bearer
+      description: 助手执行设置签发的专用触发令牌，仅用于 POST /api/admin/assistant/trigger；与管理员登录令牌分开管理。
     AccessTokenBearer:
       type: http
       scheme: bearer
@@ -1128,6 +1471,49 @@ components:
       name: admin-token
       description: 后台登录建立的管理员会话 Cookie
   schemas:
+    AssistantTaskTriggerResponse:
+      type: object
+      required: [error, message, data]
+      properties:
+        error: {type: integer, description: 0 表示本次触发返回统计，不表示所有任务成功}
+        message: {type: string}
+        data:
+          $ref: '#/components/schemas/AssistantTaskTriggerResult'
+    AssistantTaskTriggerResult:
+      type: object
+      required: [executed, failed, skipped, needsAttention, budgetExhausted, insufficientBudgetTaskIds, requiredBudgetSeconds, runIds]
+      properties:
+        executed:
+          type: integer
+          minimum: 0
+          description: 本次创建并完成处理的执行记录数，含失败和待处理结果
+        failed:
+          type: integer
+          minimum: 0
+          description: failed 或 uncertain 状态的记录数
+        skipped:
+          type: integer
+          minimum: 0
+          description: 本次跳过的候选数，包括预算不足、抢占冲突和未完成记录恢复
+        needsAttention:
+          type: integer
+          minimum: 0
+          description: needs_attention 或 uncertain 状态的记录数；可能与 failed 重叠
+        budgetExhausted:
+          type: boolean
+          description: 有候选因剩余预算不足而未执行
+        insufficientBudgetTaskIds:
+          type: array
+          items: {type: string}
+          description: 单个任务的预算要求已超过整次配置预算的任务标识
+        requiredBudgetSeconds:
+          type: integer
+          minimum: 0
+          description: insufficientBudgetTaskIds 中最大的预算要求；没有此类任务时为 0
+        runIds:
+          type: array
+          items: {type: string}
+          description: 本次产生的助手执行记录标识；子任务记录由对应父任务持有
     UpgradeVersion:
       type: object
       properties:
@@ -1183,8 +1569,32 @@ components:
             nativeImageMode: {type: boolean}
             backupProtection:
               $ref: "#/components/schemas/UpgradeBackupProtection"
-            backupProtectionMessage: {type: string, description: 后端按当前账号语言和备份策略生成的状态说明}
-            backupProtectionRecommendation: {type: string, description: 后端生成的处理建议；客户端原样展示}
+            execution:
+              anyOf:
+                - $ref: "#/components/schemas/UpgradeExecution"
+                - type: 'null'
+    UpgradeExecution:
+      type: object
+      required: [id, source, state, startedAt, confirmed, canRetry]
+      properties:
+        id: {type: string, description: 执行记录标识；明确授权重试时原样提交}
+        source: {type: string, enum: [manual, assistant]}
+        version: {type: string}
+        buildId: {type: string}
+        state: {type: string, enum: [pending, needs_review, confirmed]}
+        startedAt: {type: integer, format: int64, description: Unix 毫秒时间戳}
+        confirmed: {type: boolean}
+        canRetry: {type: boolean, description: 当前账号可在人工核实后授权重试；不是自动重试许可}
+    UpgradeConflictResponse:
+      type: object
+      required: [error, message, data]
+      properties:
+        error: {type: integer, const: 409}
+        message: {type: string}
+        data:
+          anyOf:
+            - $ref: "#/components/schemas/UpgradeExecution"
+            - type: 'null'
     UpgradeNoticeResponse:
       type: object
       required: [error, data]
@@ -1201,39 +1611,6 @@ components:
         message: {type: string}
         data:
           $ref: "#/components/schemas/UpgradeCheck"
-    UpgradeTaskRequest:
-      type: object
-      additionalProperties: false
-      required: [requestId, version, buildId, channel]
-      properties:
-        requestId: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{15,79}$'}
-        version: {type: string, minLength: 1, maxLength: 200, description: 清单中的完整制品版本，包含 SNAPSHOT 等后缀}
-        buildId: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'}
-        channel: {type: string, enum: [release, preview]}
-    UpgradeTask:
-      type: object
-      required: [id, version, buildId, channel, state, stage, recoveryRequired, awaitingRestart]
-      properties:
-        id: {type: string}
-        version: {type: string}
-        buildId: {type: string}
-        channel: {type: string, enum: [release, preview]}
-        state: {type: string, enum: [queued, running, succeeded, failed, interrupted]}
-        stage: {type: string}
-        message: {type: string, description: updater 提供的当前语言文案}
-        detail: {type: [string, 'null']}
-        recoveryRequired: {type: boolean}
-        awaitingRestart: {type: boolean}
-    UpgradeTaskResponse:
-      type: object
-      required: [error, data]
-      properties:
-        error: {type: integer}
-        message: {type: string}
-        data:
-          oneOf:
-            - $ref: "#/components/schemas/UpgradeTask"
-            - type: 'null'
     UpgradeExecuteResponse:
       type: object
       required: [error, data]
@@ -1241,13 +1618,11 @@ components:
         error: {type: integer}
         message: {type: string}
         data:
-          oneOf:
-            - $ref: "#/components/schemas/UpgradeTask"
-            - type: object
-              required: [finish, message]
-              properties:
-                finish: {type: boolean}
-                message: {type: string}
+          type: object
+          required: [finish, message]
+          properties:
+            finish: {type: boolean}
+            message: {type: string}
     UpgradeProgress:
       type: object
       required: [stage, status, message]
@@ -1478,6 +1853,65 @@ components:
           type: string
           description: 本地化错误消息
       additionalProperties: true
+    ArticleDraftIdentity:
+      type: object
+      required: [logId, draftId, draftVersion]
+      properties:
+        logId: {type: integer, format: int32, minimum: 1}
+        draftId: {type: integer, format: int64, minimum: 1}
+        draftVersion: {type: integer, format: int64, minimum: 0}
+    ArticleRevisionScheduleRequest:
+      allOf:
+        - $ref: "#/components/schemas/ArticleDraftIdentity"
+        - type: object
+          required: [version, publishAt]
+          properties:
+            version: {type: integer, format: int32, minimum: 0}
+            publishAt: {type: integer, format: int64, description: 未来的 Unix 毫秒时间戳}
+    ArticleDraftSnapshot:
+      type: object
+      description: 已发布文章的个人修改快照，标题可以暂时留空。首次保存省略草稿标识，后续覆盖需带上两个草稿字段。
+      required: [logId, version, typeId]
+      dependentRequired:
+        draftId: [draftVersion]
+        draftVersion: [draftId]
+      properties:
+        logId: {type: integer, format: int32, minimum: 1}
+        version: {type: integer, format: int32, minimum: 0}
+        typeId: {type: integer, format: int64, minimum: 1}
+        draftId: {type: integer, format: int64, minimum: 1}
+        draftVersion: {type: integer, format: int64, minimum: 0}
+        title: {type: [string, "null"]}
+        content: {$ref: "#/components/schemas/ArticleWriteFields/properties/content"}
+        markdown: {$ref: "#/components/schemas/ArticleWriteFields/properties/markdown"}
+        thumbnail: {$ref: "#/components/schemas/ArticleWriteFields/properties/thumbnail"}
+        alias: {$ref: "#/components/schemas/ArticleWriteFields/properties/alias"}
+        keywords: {$ref: "#/components/schemas/ArticleWriteFields/properties/keywords"}
+        arrange_plugin: {$ref: "#/components/schemas/ArticleWriteFields/properties/arrange_plugin"}
+        digest: {$ref: "#/components/schemas/ArticleWriteFields/properties/digest"}
+        editorType: {$ref: "#/components/schemas/ArticleWriteFields/properties/editorType"}
+        canComment: {$ref: "#/components/schemas/ArticleWriteFields/properties/canComment"}
+        privacy: {$ref: "#/components/schemas/ArticleWriteFields/properties/privacy"}
+        recommended: {$ref: "#/components/schemas/ArticleWriteFields/properties/recommended"}
+        rubbish: {$ref: "#/components/schemas/ArticleWriteFields/properties/rubbish"}
+    ArticleDraftData:
+      type: object
+      required: [publishedVersion]
+      properties:
+        article:
+          $ref: "#/components/schemas/ArticleDraftSnapshot"
+        publishedVersion: {type: integer, format: int32}
+        updatedAt: {type: integer, format: int64, description: 修改稿同步时间（Unix 毫秒）}
+    ArticlePublicationStatus:
+      type: object
+      required: [publishId, articleId, version, staticStatus, current]
+      properties:
+        publishId: {type: string, format: uuid}
+        articleId: {type: integer, format: int64}
+        version: {type: integer, format: int32}
+        staticStatus: {type: string, enum: [saving, rejected, running, success, not-required, failed]}
+        current: {type: boolean, description: 这次发布仍是当前可读的公开版本}
+        retryable: {type: boolean, description: 当前公开版本的刷新已失败或运行超时，重试时仍须校验权限}
     ArticleWriteFields:
       type: object
       description: 文章创建和全量更新共享的可写字段
@@ -1550,10 +1984,26 @@ components:
         rubbish:
           type: boolean
           description: true 表示草稿且不公开；false 时由 privacy 决定公开或私密
+        publishAt:
+          type: [integer, "null"]
+          format: int64
+          writeOnly: true
+          minimum: 0
+          maximum: 253402300799000
+          description: 可选发布时间（Unix 毫秒）。未来时间要求公开发布请求且当前文章为草稿；保存为草稿并建立或更新助手发布计划，绑定本次保存版本。未提供或时间已到时沿用即时发布。未来排期返回 JSON，检查 data.publicationSchedule.state。
+        publishId:
+          type: string
+          format: uuid
+          writeOnly: true
+          description: 即时公开发布的回查标识，每次使用新的小写 UUID。断线后先查询，避免重复保存。
+        conversationId:
+          type: string
+          writeOnly: true
+          description: 首次保存关联的当前账号写作会话
         transparentPublish:
           type: boolean
           default: false
-          description: true 且 rubbish=false、privacy=false 时返回发布 SSE；其他情况返回普通 JSON
+          description: true 且 rubbish=false、privacy=false、未指定未来 publishAt 时返回发布 SSE；其他情况返回普通 JSON
     ArticlePublishStream:
       type: string
       description: |-
@@ -1591,6 +2041,8 @@ components:
               format: int32
               minimum: 0
               description: 最近一次文章读取或保存响应中的版本号
+            draftId: {type: integer, format: int64, minimum: 1, description: 同 draftVersion 一起提供}
+            draftVersion: {type: integer, format: int64, minimum: 0, description: 修改稿独立版本号}
       unevaluatedProperties: false
     ArticleSaveResponse:
       oneOf:
@@ -1613,6 +2065,16 @@ components:
           $ref: "#/components/schemas/ArticleSaveData"
       description: 实际响应还包含 admin 页面 hydration 元数据，调用方不应依赖这些 UI 字段
       additionalProperties: true
+    ArticlePublicationSchedule:
+      type: object
+      required: [state, publishAt, articleVersion]
+      properties:
+        state: {type: string, enum: [scheduled, failed]}
+        taskId: {type: string, description: 助手发布计划 ID；排期成功时返回}
+        taskRevision: {type: integer, format: int64}
+        publishAt: {type: integer, format: int64, description: Unix 毫秒}
+        articleVersion: {type: integer, format: int32, description: 本次实际保存并确认的文章版本}
+      description: failed 仍表示草稿已保存；使用 data.article 的 ID 和版本检查并重试，不能重新创建文章。scheduled 仅确认排期成功，不表示文章已公开。
     ArticleSaveData:
       type: object
       required:
@@ -1620,6 +2082,12 @@ components:
       properties:
         article:
           $ref: "#/components/schemas/ArticleSnapshot"
+        publicationSchedule:
+          $ref: "#/components/schemas/ArticlePublicationSchedule"
+        editingDraft:
+          $ref: "#/components/schemas/ArticleDraftData"
+        publication:
+          $ref: "#/components/schemas/ArticlePublicationStatus"
       description: 实际响应还包含分类、标签和编辑器配置等 UI 数据
       additionalProperties: true
     ArticleSnapshot:
@@ -1638,6 +2106,8 @@ components:
               type: integer
               format: int32
               minimum: 0
+            previewUrl: {type: string, readOnly: true, description: 可包含版本参数的访问链接}
+            canonicalUrl: {type: string, readOnly: true, description: 不含版本参数的公开文章分享地址}
       description: 读取或保存后的完整文章快照；更新时提取全部可写字段与 logId、version，排除只读字段和 UI 元数据
       additionalProperties: true
     UploadAttachmentRequest:

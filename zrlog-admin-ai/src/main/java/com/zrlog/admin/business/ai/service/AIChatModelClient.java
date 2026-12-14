@@ -24,8 +24,13 @@ public class AIChatModelClient extends AIService {
     private final AIFileService files;
 
     @Inject
-    public AIChatModelClient(AIFileService files) {
+    public AIChatModelClient(AIFileService files, AIConfigService configuration) {
+        super(configuration);
         this.files = files;
+    }
+
+    public AIChatModelClient(AIFileService files) {
+        this(files, null);
     }
 
     AIChatModelClient(HttpClient client, AIFileService files) {

@@ -1,5 +1,5 @@
 import { getErrorMessage } from "../../../utils/error-message";
-import { Alert, Button, InputNumber, Space, Typography } from "antd";
+import { Button, InputNumber, Space, Typography } from "antd";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -8,12 +8,14 @@ import { getSsDate } from "../../../base/SsData";
 import { getRealRouteUrl, getRes } from "../../../utils/constants";
 import type { ApiResponse } from "../../../type";
 import type { ArticleEditInfo } from "../../articleEdit/index.types";
+import { publicationDraft } from "./publication-draft";
 
 export default function ArticleChoice({
     value,
     onChange,
     title,
     version,
+    draftVersion,
     readOnly = false,
     onConfirm,
 }: {
@@ -21,8 +23,9 @@ export default function ArticleChoice({
     onChange?: (id: number | null) => void;
     title?: string;
     version?: number;
+    draftVersion?: number;
     readOnly?: boolean;
-    onConfirm: (title?: string, version?: number) => void;
+    onConfirm: (title?: string, version?: number, draftId?: number, draftVersion?: number) => void;
 }) {
     const active = useRef(true);
     useEffect(() => {
@@ -44,10 +47,9 @@ export default function ArticleChoice({
             const response = await api.get<ApiResponse<ArticleEditInfo>>(`/api/admin/article-edit?id=${value}`);
             if (!active.current || session !== getSsDate().key) return;
             if (response.data.error) throw new Error(response.data.message);
-            const article = response.data.data.article;
-            if (article.logId !== value || !article.rubbish || !Number.isInteger(article.version))
-                throw new Error(res.chooseDraft);
-            onConfirm(article.title, article.version);
+            const article = publicationDraft(response.data.data, value);
+            if (!article) throw new Error(res.chooseDraft);
+            onConfirm(article.title, article.version, article.draftId, article.draftVersion);
             setExcerpt(
                 (
                     article.markdown ||
@@ -82,29 +84,22 @@ export default function ArticleChoice({
                 </Button>
             </Space>
             {title && version !== undefined && (
-                <Alert
-                    type="info"
-                    title={title}
-                    description={
-                        <Space orientation="vertical">
-                            <Typography.Text>
-                                {res.confirmedVersion}: {version}
-                            </Typography.Text>
-                            {excerpt && (
-                                <Typography.Paragraph ellipsis={{ rows: 4, expandable: true }}>
-                                    {excerpt}
-                                </Typography.Paragraph>
-                            )}
-                            <Link
-                                to={getRealRouteUrl(`/article-edit?id=${value}`)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                {res.viewArticle}
-                            </Link>
-                        </Space>
-                    }
-                />
+                <Space orientation="vertical" style={{ width: "100%", overflowWrap: "anywhere" }}>
+                    <Typography.Text strong>{title}</Typography.Text>
+                    <Typography.Text>
+                        {draftVersion == null
+                            ? `${res.confirmedVersion}: ${version}`
+                            : res.confirmedRevision
+                                  .replace("{version}", String(version))
+                                  .replace("{draft}", String(draftVersion))}
+                    </Typography.Text>
+                    {excerpt && (
+                        <Typography.Paragraph ellipsis={{ rows: 4, expandable: true }}>{excerpt}</Typography.Paragraph>
+                    )}
+                    <Link to={getRealRouteUrl(`/article-edit?id=${value}`)} target="_blank" rel="noopener noreferrer">
+                        {res.viewArticle}
+                    </Link>
+                </Space>
             )}
         </Space>
     );

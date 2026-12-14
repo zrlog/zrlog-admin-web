@@ -46,7 +46,10 @@ jest.mock("@marijn/find-cluster-break", () => require("@marijn/find-cluster-brea
 
 jest.mock("../../utils/account-access", () => ({ hasAction: require("@jest/globals").jest.fn(() => true) }));
 
-jest.mock("./version-sync/use-article-version-sync", () => ({ __esModule: true, default: () => ({}) }));
+jest.mock("./version-sync/use-article-version-sync", () => ({
+    __esModule: true,
+    default: () => ({ localWrite: { failed: false, retry: () => undefined } }),
+}));
 
 jest.mock("antd", () => ({
     Space: ({ children }: { children?: unknown }) => children,
@@ -68,6 +71,7 @@ jest.mock("../../utils/constants", () => ({
                 waitForCurrentSave: "Wait for the current save",
             },
             publishReview: { offline: "Reconnect before publishing" },
+            publication: { revisionScheduled: "Revision scheduled" },
             requireTitle: "Title required",
             requireType: "Category required",
             saveFailed: "Save failed",
@@ -333,6 +337,24 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
         jest.useRealTimers();
     });
 
+    it("keeps the newest failed local write and retires the unload warning only after a successful retry", () => {
+        mockUseRealDraftSync = true;
+        remountWith(data, "?id=7");
+        const store = jest.mocked(articleSaveToCache);
+        store.mockReturnValue(false);
+        act(() => coordinator.handleValuesChange({ title: "First" }));
+        act(() => coordinator.handleValuesChange({ title: "Second" }));
+        const canLeave = () => window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+        expect(canLeave()).toBe(false);
+        act(() => coordinator.retryLocalSave!());
+        expect(canLeave()).toBe(false);
+        store.mockReturnValue(true);
+        act(() => coordinator.retryLocalSave!());
+        expect(store.mock.calls[store.mock.calls.length - 1][0].title).toBe("Second");
+        expect(coordinator.retryLocalSave).toBeUndefined();
+        expect(canLeave()).toBe(true);
+    });
+
     const enableRealCacheFeedback = () => {
         const realCache = jest.requireActual("../../utils/article-cache") as typeof import("../../utils/article-cache");
         jest.mocked(articleDataToState).mockImplementation(realCache.articleDataToState);
@@ -347,6 +369,13 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
         return realCache;
     };
 
+    const saveRevision = async (uri?: string, payload?: unknown) => {
+        expect(uri).toBe("/api/admin/article-draft/save");
+        const body = payload as ArticleEntry;
+        const article = { ...body, draftId: 20, draftVersion: (body.draftVersion ?? -1) + 1 };
+        return { data: { error: 0, data: { article, publishedVersion: 3, updatedAt: 990 } } };
+    };
+
     it.each([false, true])(
         "autosaves ordinary body edits as drafts without AI (reload before save: %s)",
         async (reloadBeforeSave) => {
@@ -355,10 +384,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
             const realCache = enableRealCacheFeedback();
             const publishedData = { ...data, article: { ...initialArticle, rubbish: false } };
             remountWith(publishedData, "?id=7");
-            mockArticlePost.mockImplementation(async (_uri, body) => {
-                const article = body as ArticleEntry;
-                return { data: { error: 0, data: { ...data, article: { ...article, version: article.version + 1 } } } };
-            });
+            mockArticlePost.mockImplementation(saveRevision);
             expect(coordinator.state.aiConfigured).toBe(false);
             expect(coordinator.state.rubbish).toBe(false);
             act(() => coordinator.handleValuesChange({ title: publishedData.article.title }));
@@ -387,16 +413,174 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
             expect(mockArticlePost.mock.calls[1][1]).toMatchObject({
                 markdown: "Second edit",
                 rubbish: true,
-                version: 4,
+                version: 3,
+                draftId: 20,
+                draftVersion: 0,
             });
             expect(coordinator.state.contentSource).toBe("server");
             remountWith(harnessData, "?id=7");
             await act(async () => jest.advanceTimersByTime(5000));
             expect(mockArticlePost).toHaveBeenCalledTimes(2);
             expect(mockPostPublish).not.toHaveBeenCalled();
-            expect(coordinator.state.article).toMatchObject({ markdown: "Second edit", rubbish: true, version: 5 });
+            expect(harnessData.article).toEqual(publishedData.article);
+            expect(coordinator.state.article).toMatchObject({
+                markdown: "Second edit",
+                rubbish: true,
+                version: 3,
+                draftVersion: 1,
+            });
         }
     );
+
+    it("publishes the confirmed draft and starts a fresh draft on the next edit", async () => {
+        jest.useFakeTimers();
+        mockUseRealDraftSync = true;
+        enableRealCacheFeedback();
+        const live = { ...initialArticle, rubbish: false };
+        const draft = { ...initialArticle, title: "Revision", draftId: 17, draftVersion: 2 };
+        remountWith({ ...data, article: live, editingDraft: { article: draft, publishedVersion: 3 } }, "?id=7");
+        expect(coordinator.state.article.title).toBe("Revision");
+        mockPostPublish.mockResolvedValueOnce({
+            error: 0,
+            data: { ...data, article: { ...live, title: "Revision", version: 4 } },
+        });
+        await act(async () => {
+            await coordinator.onSubmit(coordinator.state.article, true, false, false);
+        });
+        expect(mockPostPublish).toHaveBeenCalledWith(
+            "/api/admin/article/update",
+            expect.objectContaining({ version: 3, draftId: 17, draftVersion: 2, rubbish: false })
+        );
+        expect(coordinator.state.article.draftId).toBeUndefined();
+        mockArticlePost.mockImplementation(saveRevision);
+        act(() => coordinator.handleValuesChange({ title: "Next change" }));
+        await act(async () => jest.advanceTimersByTime(5000));
+        expect(mockArticlePost.mock.calls[0][0]).toBe("/api/admin/article-draft/save");
+        expect(mockArticlePost.mock.calls[0][1]).toMatchObject({
+            version: 4,
+            draftId: undefined,
+            draftVersion: undefined,
+            rubbish: true,
+        });
+    });
+
+    const openRevision = () => {
+        jest.useFakeTimers();
+        mockUseRealDraftSync = true;
+        const cache = enableRealCacheFeedback();
+        const live = { ...initialArticle, rubbish: false };
+        const draft = { ...initialArticle, title: "Saved revision", draftId: 17, draftVersion: 0 };
+        remountWith({ ...data, article: live, editingDraft: { article: draft, publishedVersion: 3 } }, "?id=7");
+        return { cache, live, draft };
+    };
+
+    it("schedules only a confirmed revision without republishing or dropping subsequent edits", async () => {
+        const { draft, live } = openRevision();
+        const publishAt = Date.now() + 60000;
+        mockArticlePost.mockResolvedValueOnce({
+            data: { error: 0, data: { state: "scheduled", articleVersion: 3, publishAt } },
+        });
+        await act(async () => expect(await coordinator.scheduleRevision(publishAt)).toBe(true));
+        expect(mockArticlePost).toHaveBeenCalledWith("/api/admin/article-draft/schedule", {
+            logId: 7,
+            version: 3,
+            draftId: 17,
+            draftVersion: 0,
+            publishAt,
+        });
+        expect(coordinator.state.article).toMatchObject(draft);
+        expect(coordinator.published).toEqual(live);
+        act(() => coordinator.handleValuesChange({ title: "Newer draft" }));
+        await act(async () => expect(await coordinator.scheduleRevision(publishAt)).toBe(false));
+        expect(mockArticlePost).toHaveBeenCalledTimes(1);
+        expect(mockPostPublish).not.toHaveBeenCalled();
+    });
+
+    it("discards only a confirmed revision and resets the editor and page cache to the live article", async () => {
+        const { cache, live } = openRevision();
+        mockArticlePost.mockResolvedValueOnce({ data: { error: 0, data: true } });
+        await act(async () => expect(await coordinator.discardRevision()).toBe(true));
+        expect(mockArticlePost).toHaveBeenCalledWith("/api/admin/article-draft/discard", {
+            logId: 7,
+            draftId: 17,
+            draftVersion: 0,
+        });
+        expect(coordinator.state.article).toEqual(live);
+        expect(coordinator.getCurrentArticle()).toEqual(live);
+        expect(harnessData.editingDraft).toBeUndefined();
+        expect(cache.getLocalArticleCaches()).toEqual([]);
+        remountWith(harnessData, "?id=7");
+        await act(async () => jest.advanceTimersByTime(5000));
+        expect(mockArticlePost).toHaveBeenCalledTimes(1);
+        expect(coordinator.state.article).toEqual(live);
+    });
+
+    it("retains a stale revision on discard failure and rejects a later discard with unsaved input", async () => {
+        const { draft, cache } = openRevision();
+        mockArticlePost.mockResolvedValueOnce({ data: { error: 1, data: false } });
+        await act(async () => expect(await coordinator.discardRevision()).toBe(false));
+        expect(coordinator.state.article).toMatchObject(draft);
+        expect(harnessData.editingDraft?.article).toEqual(draft);
+        act(() => coordinator.handleValuesChange({ title: "Keep this" }));
+        await act(async () => expect(await coordinator.discardRevision()).toBe(false));
+        expect(cache.getLocalArticleCaches()[0].article.title).toBe("Keep this");
+        expect(mockArticlePost).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps input typed during discard and saves it as a new revision", async () => {
+        const { cache } = openRevision();
+        const response = deferred<any>();
+        mockArticlePost.mockReturnValueOnce(response.promise).mockImplementation(saveRevision);
+        let discard!: Promise<boolean>;
+        await act(async () => {
+            discard = coordinator.discardRevision();
+        });
+        expect(mockArticlePost).toHaveBeenCalledTimes(1);
+        act(() => coordinator.handleValuesChange({ title: "New edit" }));
+        await act(async () => {
+            response.resolve({ data: { error: 0, data: true } });
+            expect(await discard).toBe(false);
+        });
+        expect(cache.getLocalArticleCaches()[0].article.title).toBe("New edit");
+        await act(async () => jest.advanceTimersByTime(5000));
+        expect(mockArticlePost.mock.calls[1][1]).toMatchObject({
+            title: "New edit",
+            version: 3,
+            draftId: undefined,
+            draftVersion: undefined,
+        });
+        expect(coordinator.state.article).toMatchObject({ title: "New edit", draftId: 20 });
+    });
+
+    it("detects two devices changing the same draft without the live version changing", () => {
+        const cache = enableRealCacheFeedback();
+        const live = { ...initialArticle, rubbish: false };
+        const base = { ...initialArticle, draftId: 21, draftVersion: 1 };
+        const local = { ...base, title: "Offline" };
+        const remote = { ...base, title: "Other device", draftVersion: 2 };
+        cache.articleSaveToCache(local, 1000, undefined, base);
+        const state = cache.articleDataToState({
+            ...data,
+            article: live,
+            editingDraft: { article: remote, publishedVersion: 3 },
+        });
+        expect(state.contentConflict).toMatchObject({ baseArticle: base, localArticle: local, serverVersion: 3 });
+        expect(state.article).toMatchObject(remote);
+        expect(cache.getLocalArticleCaches()[0].article).toMatchObject(local);
+    });
+
+    it("keeps a saved draft for comparison after another user publishes", () => {
+        const cache = enableRealCacheFeedback();
+        const live = { ...initialArticle, version: 4, rubbish: false, title: "Updated online" };
+        const stale = { ...initialArticle, draftId: 21, draftVersion: 1 };
+        const state = cache.articleDataToState({
+            ...data,
+            article: live,
+            editingDraft: { article: stale, publishedVersion: 4, updatedAt: 1000 },
+        });
+        expect(state.contentConflict).toMatchObject({ localArticle: stale, localVersion: 3, serverVersion: 4 });
+        expect(state.article).toEqual(live);
+    });
 
     it.each(["scheduled", "failed"])(
         "keeps the saved article a draft after a %s publication schedule",
@@ -437,10 +621,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
         const published = { ...initialArticle, rubbish: false };
         realCache.articleSaveToCache({ ...published, markdown: "Previously unsynced body" });
         remountWith({ ...data, article: published }, "?id=7");
-        mockArticlePost.mockImplementation(async (_uri, body) => {
-            const article = body as ArticleEntry;
-            return { data: { error: 0, data: { ...data, article: { ...article, version: article.version + 1 } } } };
-        });
+        mockArticlePost.mockImplementation(saveRevision);
         expect(coordinator.state.rubbish).toBe(true);
         await act(async () => jest.advanceTimersByTime(5000));
         expect(mockArticlePost).toHaveBeenCalledTimes(1);
@@ -464,10 +645,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
             const publishedData = { ...data, article: { ...initialArticle, rubbish: false } };
             mockPageCache.set("/article-edit?id=7", publishedData);
             remountWith(publishedData, "?id=7");
-            mockArticlePost.mockImplementation(async (_uri, body) => {
-                const article = body as ArticleEntry;
-                return { data: { error: 0, data: { ...data, article: { ...article, version: article.version + 1 } } } };
-            });
+            mockArticlePost.mockImplementation(saveRevision);
             const source: AssistantMessage = {
                 role: "assistant",
                 content: "",
@@ -507,7 +685,8 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
                 markdown: "Manual body",
                 rubbish: true,
                 transparentPublish: false,
-                version: 4,
+                version: 3,
+                draftVersion: 0,
             });
             remountWith(harnessData, "?id=7");
             await act(async () => jest.advanceTimersByTime(5000));
@@ -516,7 +695,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
             expect(coordinator.state).toMatchObject({
                 contentSource: "server",
                 rubbish: true,
-                article: { title: "AI title", markdown: "Manual body", rubbish: true, version: 5 },
+                article: { title: "AI title", markdown: "Manual body", rubbish: true, version: 3, draftVersion: 1 },
             });
         }
     );
@@ -549,10 +728,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
         remountWith(publishedData, "?id=7");
         const earlierSave = deferred<any>();
         mockArticlePost.mockImplementationOnce(async () => earlierSave.promise);
-        mockArticlePost.mockImplementation(async (_uri, body) => {
-            const article = body as ArticleEntry;
-            return { data: { error: 0, data: { ...data, article: { ...article, version: article.version + 1 } } } };
-        });
+        mockArticlePost.mockImplementation(saveRevision);
         act(() => coordinator.handleValuesChange({ title: "Earlier edit" }));
         await act(async () => jest.advanceTimersByTime(5000));
         expect(mockArticlePost).toHaveBeenCalledTimes(1);
@@ -562,8 +738,14 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
                 data: {
                     error: 0,
                     data: {
-                        ...publishedData,
-                        article: { ...publishedData.article, title: "Earlier edit", rubbish: true, version: 4 },
+                        publishedVersion: 3,
+                        article: {
+                            ...publishedData.article,
+                            title: "Earlier edit",
+                            rubbish: true,
+                            draftId: 20,
+                            draftVersion: 0,
+                        },
                     },
                 },
             })
@@ -571,7 +753,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
         expect(coordinator.state).toMatchObject({
             contentSource: "localEdit",
             rubbish: true,
-            article: { title: "AI title", rubbish: true, version: 4 },
+            article: { title: "AI title", rubbish: true, version: 3, draftVersion: 0 },
         });
         expect(coordinator.isSaving).toBe(false);
         expect(coordinator.state.contentConflict).toBeUndefined();
@@ -582,7 +764,8 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
             title: "AI title",
             rubbish: true,
             transparentPublish: false,
-            version: 4,
+            version: 3,
+            draftVersion: 0,
         });
         expect(coordinator.state.contentSource).toBe("server");
         expect(realCache.getLocalArticleCaches()).toEqual([]);
@@ -2080,9 +2263,7 @@ describe("useArticleSaveCoordinator publish outcomes", () => {
         try {
             const published = { ...initialArticle, rubbish: false };
             remountWith({ ...data, article: published }, "?id=7");
-            mockArticlePost.mockResolvedValue({
-                data: { error: 0, data: { ...data, article: { ...published, rubbish: true, version: 4 } } },
-            });
+            mockArticlePost.mockImplementation(saveRevision);
             act(() => mockDraftSyncOptions.onRequestSync({ article: published, revision: 1 }));
             await act(async () => jest.advanceTimersByTime(5000));
             expect(mockArticlePost.mock.calls[0][1]).toMatchObject({ rubbish: true, transparentPublish: false });

@@ -15,9 +15,12 @@ export type ArticleEntry = ChangedContent &
     TypeChanged & {
     rubbish: boolean;
     logId?: number;
+    draftId?: number;
+    draftVersion?: number;
     lastUpdateDate?: number;
     version: number;
     previewUrl?: string;
+    canonicalUrl?: string;
     socialPreview?: SocialPreview;
     transparentPublish?: boolean;
     publishAt?: number;
@@ -97,6 +100,11 @@ export type ArticleChangeableValue =
     | DigestChanged;
 
 export type ArticleEditInfo = {
+    editingDraft?: {
+        article?: ArticleEntry;
+        updatedAt?: number;
+        publishedVersion: number;
+    };
     tags: any[];
     types: any[];
     article: ArticleEntry;
@@ -158,14 +166,16 @@ export type ArticleSavingState = {
 };
 
 export type PublishStatusPopoverState = {
+    publishId?: string;
     open: boolean;
     visible: boolean;
     updatedAt?: number;
-    publishState: "idle" | "running" | "success" | "failed";
+    publishState: "idle" | "running" | "success" | "failed" | "unknown";
     publishText?: string;
     publishError?: string;
     publicUrl?: string;
-    staticStatus: "idle" | "running" | "success" | "failed" | "not-required";
+    canonicalUrl?: string;
+    staticStatus: "idle" | "running" | "success" | "failed" | "not-required" | "unknown";
     staticText?: string;
     staticError?: string;
     checkStatus: "idle" | "running" | "success" | "error";

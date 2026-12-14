@@ -1,4 +1,8 @@
-import {SetStateAction, useCallback} from "react";
+import {SetStateAction, useCallback, useRef} from "react";
+import type { AxiosInstance } from "axios";
+import { newAssistantSessionId } from "../../utils/assistant-session";
+import { followStaticSync, Publication, recoverPublication } from "./publication-recovery";
+import { forgetPublication, rememberPublication } from "./pending-publications";
 import {MessageInstance} from "antd/es/message/interface";
 import {AIContent} from "@zrlog/editor/core/ai/AIContentItem";
 import {getRes} from "../../utils/constants";
@@ -6,7 +10,11 @@ import {getStaticProgressText, postRefreshCacheSse} from "../../utils/sse-utils"
 import {ArticleEntry, PublishStatusPopoverState} from "./index.types";
 import {AssistantMessage} from "../assistant/chat/assistant-chat.types";
 
+const CONFIRMATION_TIMEOUT_MS = 30_000;
+
 type UseTransparentPublishOptions = {
+    owner?: number;
+    api?: AxiosInstance;
     messageApi: MessageInstance;
     onAiMessagesChange: (action: SetStateAction<AIContent[]>, articleId?: number) => void;
     updatePublishStatus: (
@@ -34,10 +42,34 @@ const appendUniqueAiMessages = (current: AIContent[], incoming: AIContent[]) => 
     return additions.length === 0 ? current : [...current, ...additions];
 };
 
-const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishStatus}: UseTransparentPublishOptions) =>
-    useCallback(
+const useTransparentPublish = ({api, owner, messageApi, onAiMessagesChange, updatePublishStatus}: UseTransparentPublishOptions) => {
+    const latest = useRef<string>();
+    return useCallback(
         async (uri: string, article: ArticleEntry) => {
+            const publishId = api ? newAssistantSessionId() : undefined;
+            if (owner && publishId) rememberPublication(owner, publishId, article.logId || 0);
+            const forget = () => {
+                if (owner && publishId) forgetPublication(owner, publishId);
+            };
+            latest.current = publishId;
+            const active = () => latest.current === publishId;
+            const follow = (receipt?: Publication) => {
+                if (!api || !receipt || receipt.publishId !== publishId || !active()) return;
+                updatePublishStatus(previous => ({
+                    ...previous, staticStatus: "running", staticError: undefined,
+                    checkStatus: previous.checkStatus === "running" ? "idle" : previous.checkStatus,
+                }));
+                void followStaticSync(api, receipt, active).then(status => {
+                    if (status === "not-required" || status === "success") forget();
+                    if (!active()) return;
+                    updatePublishStatus(previous => ({
+                        ...previous, updatedAt: Date.now(), staticStatus: status || "unknown", staticText: undefined,
+                        staticError: status === "failed" ? getRes().staticSite.syncFailed : undefined,
+                    }));
+                });
+            };
             updatePublishStatus({
+                publishId,
                 open: true,
                 visible: true,
                 updatedAt: Date.now(),
@@ -45,6 +77,7 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                 publishText: getRes().staticSite.publishStart,
                 publishError: undefined,
                 publicUrl: undefined,
+                canonicalUrl: undefined,
                 staticStatus: "idle",
                 staticText: undefined,
                 staticError: undefined,
@@ -53,6 +86,9 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
             let refreshResponse: any;
             let articleResponse: any;
             let businessFailure: { error: number; message: string } | undefined;
+            // Bound the wait for the article, leaving post-save sync and checks alone.
+            const confirmation = publishId ? new AbortController() : undefined;
+            const deadline = confirmation && setTimeout(() => confirmation.abort(), CONFIRMATION_TIMEOUT_MS);
             const updatePostPublishFailure = (message: string) => {
                 updatePublishStatus((previousState) => {
                     const staticStatusKnown =
@@ -70,7 +106,10 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
             };
             try {
                 const response = await postRefreshCacheSse(uri, {
-                    body: getRes().supportSse === false ? {...article, transparentPublish: false} : article,
+                    signal: confirmation?.signal,
+                    abortWarning: confirmation ? getRes().articleEdit.publishStatus.unconfirmed : undefined,
+                    body: { ...article, ...(publishId ? { publishId } : {}),
+                        ...(getRes().supportSse === false ? { transparentPublish: false } : {}) },
                     messageApi,
                     messageKey: "transparentPublish",
                     responseEvents: ["article"],
@@ -78,15 +117,25 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                     backgroundTaskTitle: getRes().backgroundTask.title + " · " + getRes().articleEdit.actions.release,
                     showErrorMessage: false,
                     onResponse: (data) => {
+                        if (confirmation?.signal.aborted) return;
+                        clearTimeout(deadline);
                         refreshResponse = data;
                     },
                     onBackgroundError: (error) => {
+                        if (!active()) return;
+                        if (articleResponse?.data?.publication) {
+                            follow(articleResponse.data.publication);
+                            return;
+                        }
                         updatePostPublishFailure(error.message || getRes().staticSite.syncFailed);
                     },
                     onEvent: (event) => {
+                        if (!active() || confirmation?.signal.aborted) return;
                         if (event.event === "article") {
+                            clearTimeout(deadline);
                             articleResponse = event.data;
                             const previewUrl = event.data?.data?.article?.previewUrl;
+                            const canonicalUrl = event.data?.data?.article?.canonicalUrl;
                             updatePublishStatus((previousState) => ({
                                 ...previousState,
                                 visible: true,
@@ -94,6 +143,7 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                                 publishState: "success",
                                 publishText: event.data?.message || getRes().staticSite.publishComplete,
                                 publicUrl: typeof previewUrl === "string" ? previewUrl : undefined,
+                                canonicalUrl: typeof canonicalUrl === "string" ? canonicalUrl : undefined,
                             }));
                         }
                         if (event.event === "publish-start") {
@@ -115,6 +165,7 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                             }));
                         }
                         if (event.event === "static-sync-complete") {
+                            forget();
                             updatePublishStatus((previousState) => ({
                                 ...previousState,
                                 visible: true,
@@ -125,6 +176,7 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                             }));
                         }
                         if (event.event === "static-sync-skipped") {
+                            forget();
                             updatePublishStatus((previousState) => ({
                                 ...previousState,
                                 visible: true,
@@ -205,9 +257,12 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                         }
                     },
                 });
+                if (confirmation?.signal.aborted) throw new Error(getRes().articleEdit.publishStatus.unconfirmed);
                 const result = articleResponse || refreshResponse || response;
                 if (!articleResponse && result?.error === 0) {
+                    if (!result.data?.publication) forget();
                     const previewUrl = result.data?.article?.previewUrl;
+                    const canonicalUrl = result.data?.article?.canonicalUrl;
                     updatePublishStatus((previousState) => ({
                         ...previousState,
                         visible: true,
@@ -215,8 +270,11 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                         publishState: "success",
                         publishText: result.message || getRes().staticSite.publishComplete,
                         publicUrl: typeof previewUrl === "string" ? previewUrl : undefined,
+                        canonicalUrl: typeof canonicalUrl === "string" ? canonicalUrl : undefined,
                     }));
+                    follow(result.data?.publication);
                 } else if (!articleResponse && result?.error) {
+                    forget();
                     updatePublishStatus((previousState) => ({
                         ...previousState,
                         open: true,
@@ -228,6 +286,29 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                 }
                 return result;
             } catch (error) {
+                if (api && publishId && !businessFailure && !articleResponse) {
+                    const recovered = await recoverPublication(api, publishId, article.logId, confirmation?.signal)
+                        .catch(() => undefined);
+                    if (recovered && active() && !confirmation?.signal.aborted) {
+                        const saved = recovered.data.article;
+                        updatePublishStatus(previous => ({
+                            ...previous, publishState: "success", publishError: undefined, updatedAt: Date.now(),
+                            publishText: getRes().staticSite.publishComplete, publicUrl: saved.previewUrl,
+                            canonicalUrl: saved.canonicalUrl,
+                        }));
+                        follow(recovered.data.publication);
+                        return recovered;
+                    }
+                    const message = getRes().articleEdit.publishStatus.unconfirmed;
+                    if (active()) updatePublishStatus(previous => ({
+                        ...previous, publishState: "unknown", publishError: message, updatedAt: Date.now(),
+                    }));
+                    throw new Error(message);
+                }
+                if (articleResponse?.data?.publication) {
+                    follow(articleResponse.data.publication);
+                    return articleResponse;
+                }
                 if (!articleResponse) {
                     updatePublishStatus((previousState) => ({
                         ...previousState,
@@ -238,11 +319,17 @@ const useTransparentPublish = ({messageApi, onAiMessagesChange, updatePublishSta
                         publishError: error instanceof Error ? error.message : getRes().articleEdit.saveFailed,
                     }));
                 }
-                if (!articleResponse && businessFailure) return businessFailure;
+                if (!articleResponse && businessFailure) {
+                    forget();
+                    return businessFailure;
+                }
                 throw error;
+            } finally {
+                clearTimeout(deadline);
             }
         },
-        [messageApi, onAiMessagesChange, updatePublishStatus]
+        [api, owner, messageApi, onAiMessagesChange, updatePublishStatus]
     );
+};
 
 export default useTransparentPublish;

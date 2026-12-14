@@ -18,14 +18,6 @@ final class AssistantRecordMapper {
         return value == null ? null : value.getTime();
     }
 
-    static String dateParameter(long value) {
-        String timestamp = new Timestamp(value).toString();
-        // Match EntityRepository's text dates: SQLite/WebAPI omit a zero fractional second.
-        return timestamp.endsWith(".0")
-                ? timestamp.substring(0, timestamp.length() - 2)
-                : timestamp;
-    }
-
     static AssistantTask taskEntity(StoredTask value) {
         AssistantTask row = new AssistantTask();
         row.setId(value.id);

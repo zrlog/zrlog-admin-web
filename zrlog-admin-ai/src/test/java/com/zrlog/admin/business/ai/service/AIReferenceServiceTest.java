@@ -91,6 +91,49 @@ public class AIReferenceServiceTest {
     }
 
     @Test
+    public void linkPagesRecheckVisibilityAndKeepTheirPositionAcrossEdits() throws Exception {
+        for (String backend : List.of("h2", "sqlite", "web-api")) {
+            try (var db =
+                    backend.equals("sqlite")
+                            ? InMemoryZrLogDatabase.openSqlite()
+                            : backend.equals("web-api")
+                                    ? InMemoryZrLogDatabase.openWebApi()
+                                    : InMemoryZrLogDatabase.open()) {
+                var services = AccountServicesFixture.component(db.dataSource());
+                var service =
+                        new AIReferenceService(
+                                ContentToolsFixture.from(db.config()),
+                                services.identities(),
+                                services.preferences());
+                scope("own_all", db.dataSource());
+                var actor = services.requestIdentity().current();
+                for (int id = 1; id <= 516; id++) {
+                    article(db, id, id == 4 ? 2 : 1, id == 2, id == 3);
+                }
+                var first = service.references(actor, "", 0, false, 0);
+                assertEquals(512, first.articles.size());
+                assertEquals(Long.valueOf(5), first.nextBeforeId);
+                assertEquals(516L, first.articles.get(0).id);
+                assertNull(first.articles.get(0).excerpt);
+                assertNull(service.references(actor, "", 0).nextBeforeId);
+                db.execute("update log set last_update_date='2030-12-01 10:00:00' where logId=1");
+                article(db, 517, 1, false, false);
+                var next = service.references(actor, "", 0, false, 5);
+                assertEquals(1, next.articles.size());
+                assertEquals(1L, next.articles.get(0).id);
+                assertNull(next.nextBeforeId);
+                db.execute("update log set privacy=? where logId=1", true);
+                assertTrue(service.references(actor, "", 0, false, 5).articles.isEmpty());
+                assertTrue(service.references(actor, "", 1).articles.isEmpty());
+                assertThrows(ArgsException.class, () -> service.references(actor, "", 0, false, -1));
+                assertThrows(ArgsException.class, () -> service.references(actor, "", 1, false, 1));
+                scope("off", db.dataSource());
+                assertTrue(service.references(actor, "", 0, false, 0).articles.isEmpty());
+            }
+        }
+    }
+
+    @Test
     public void searchAndResolutionRespectTheSamePreferenceScopeAndLiveAccess() throws Exception {
         try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
             article(db, 1, 1, false, false);
@@ -136,6 +179,29 @@ public class AIReferenceServiceTest {
                                         settings));
             }
             scope("own_all", db.dataSource());
+            var author =
+                    AccountServicesFixture.component(db.dataSource()).requestIdentity().current();
+            db.execute("update type set typeName='Writing' where typeId=1");
+            db.execute(
+                    "update log set keywords='testing', releaseTime='2020-10-01 11:30:00' where logId=1");
+            var links = service.references(author, "", 0).articles;
+            assertEquals(1, links.size());
+            assertEquals(1L, links.get(0).id);
+            assertEquals("testing", links.get(0).keywords);
+            assertEquals("Writing", links.get(0).category);
+            assertTrue(links.get(0).publishedAt.startsWith("2020-10-01"));
+            assertNull(links.get(0).excerpt);
+            assertTrue(service.references(author, "", 2).articles.isEmpty());
+            assertTrue(service.references(author, "", 3).articles.isEmpty());
+            assertTrue(service.references(author, "", 4).articles.isEmpty());
+            var samples = service.references(author, "", 0, true).articles;
+            assertEquals(1, samples.size());
+            assertNull(samples.get(0).excerpt);
+            assertEquals(
+                    "Content of article 1",
+                    service.references(author, "", 1, true).articles.get(0).excerpt);
+            for (int id : List.of(2, 3, 4))
+                assertTrue(service.references(author, "", id, true).articles.isEmpty());
             assertEquals(
                     Set.of(1L, 2L, 3L),
                     new HashSet<>(
@@ -150,6 +216,8 @@ public class AIReferenceServiceTest {
                                     .map(hit -> hit.id)
                                     .collect(Collectors.toList())));
             scope("off", db.dataSource());
+            assertTrue(service.references(author, "", 0).articles.isEmpty());
+            assertTrue(service.references(author, "", 1, true).articles.isEmpty());
             assertTrue(
                     service.search(
                                     AccountServicesFixture.component(db.dataSource())

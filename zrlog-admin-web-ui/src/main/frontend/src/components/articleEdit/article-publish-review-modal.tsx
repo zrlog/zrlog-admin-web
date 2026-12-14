@@ -1,4 +1,6 @@
-import { Alert, Button, Grid, Modal, Segmented, Space, Tooltip, Typography } from "antd";
+import { Alert, Button, Grid, Modal, Popconfirm, Segmented, Space, Switch, Tooltip, Typography } from "antd";
+import type { AxiosInstance } from "axios";
+import ThemePreview from "./theme-preview";
 import Input from "@zrlog/ui/antd/Input";
 import SuccessIcon from "@zrlog/ui/icons/success";
 import ErrorIcon from "@zrlog/ui/icons/error";
@@ -14,6 +16,7 @@ import { getAppState } from "../../base/ConfigProviderApp";
 import { getRes } from "../../utils/constants";
 import ArticlePreviewSnapshot from "../article/article-preview-snapshot";
 import { ArticleEntry } from "./index.types";
+import MarkdownDiffView from "./markdown-diff-view";
 import {
     ArticlePublishReviewCheck,
     ArticlePublishReviewField,
@@ -23,9 +26,13 @@ import {
 } from "./article-publish-review";
 
 type ArticlePublishReviewModalProps = {
+    client?: AxiosInstance;
     open: boolean;
     previewOnly?: boolean;
     article: ArticleEntry;
+    published?: ArticleEntry;
+    onSchedule?: (publishAt: number) => Promise<boolean>;
+    onDiscard?: () => Promise<boolean>;
     typeOptions: ArticlePublishTypeOption[];
     offline: boolean;
     draftAiPending: boolean;
@@ -37,12 +44,16 @@ type ArticlePublishReviewModalProps = {
     onConfirm: (publishAt?: number) => Promise<boolean>;
 };
 
-type PreviewMode = "desktop" | "mobile";
+type PreviewMode = "desktop" | "mobile" | "changes";
 
 const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProps> = ({
+    client,
     open,
     previewOnly = false,
     article,
+    published,
+    onSchedule,
+    onDiscard,
     typeOptions,
     offline,
     draftAiPending,
@@ -56,19 +67,54 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
     const theme = useTheme();
     const screens = Grid.useBreakpoint();
     const res = getRes().articleEdit.publishReview;
+    const [discardFailed, setDiscardFailed] = useState(false);
+    const [scheduleFailed, setScheduleFailed] = useState(false);
+    const revision = published && article.rubbish && published.logId === article.logId ? published : undefined;
+    const comparison = (entry: ArticleEntry) =>
+        [
+            entry.title,
+            res.fields.category +
+                " · " +
+                (typeOptions.find((type) => type.value === entry.typeId)?.label || entry.typeId || ""),
+            res.fields.alias + " · " + (entry.alias || ""),
+            res.fields.digest + " · " + (entry.digest || ""),
+            res.fields.tags + " · " + (entry.keywords || ""),
+            res.fields.cover + " · " + (entry.thumbnail || ""),
+            ...(["canComment", "recommended", "privacy", "arrange_plugin"] as const)
+                .filter((field) =>
+                    field === "arrange_plugin"
+                        ? (published?.[field] || "") !== (article[field] || "")
+                        : Boolean(published?.[field]) !== Boolean(article[field])
+                )
+                .map((field) => {
+                    const value =
+                        field === "arrange_plugin" ? entry[field] || "" : entry[field] ? getRes().yes : getRes().no;
+                    return getRes().articleEdit.version.fields[field] + " · " + value;
+                }),
+            "",
+            entry.markdown ?? entry.content ?? "",
+        ].join("\n");
     const timing = getRes().articleEdit.publication;
     const [publishLater, setPublishLater] = useState(false);
     const [publicationTime, setPublicationTime] = useState("");
     const publishAt = publicationTime ? new Date(publicationTime).getTime() : undefined;
+    const canSchedule =
+        !previewOnly && !article.privacy && (revision ? !!onSchedule : article.rubbish || !article.logId);
     const invalidPublicationTime =
-        publishLater && (!publishAt || !Number.isFinite(publishAt) || publishAt <= Date.now());
+        publishLater && (!canSchedule || !publishAt || !Number.isFinite(publishAt) || publishAt <= Date.now());
     useEffect(() => {
         if (open) {
+            setDiscardFailed(false);
+            setScheduleFailed(false);
             setPublishLater(false);
             setPublicationTime("");
         }
     }, [open]);
     const [previewMode, setPreviewMode] = useState<PreviewMode>("desktop");
+    const [useSiteTheme, setUseSiteTheme] = useState(false);
+    useEffect(() => {
+        if (!open || offline) setUseSiteTheme(false);
+    }, [open, offline, article.logId]);
     const [previewHtml, setPreviewHtml] = useState(article.content || "");
     const [confirming, setConfirming] = useState(false);
     const confirmingRef = useRef(false);
@@ -79,7 +125,7 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
         if (!open) {
             return;
         }
-        setPreviewMode("desktop");
+        setPreviewMode(screens.md === false ? "mobile" : "desktop");
         const nextHtml = markdownToHtmlSyncWithCallback(
             article.markdown || "",
             (renderedHtml) => setPreviewHtml(renderedHtml || article.content || ""),
@@ -166,7 +212,14 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
         confirmingRef.current = true;
         setConfirming(true);
         try {
-            if (await onConfirm(publishLater ? publishAt : undefined)) {
+            if (publishLater && published) {
+                try {
+                    if (onSchedule && publishAt && (await onSchedule(publishAt))) onOpenChange(false);
+                    else setScheduleFailed(true);
+                } catch {
+                    setScheduleFailed(true);
+                }
+            } else if (await onConfirm(publishLater ? publishAt : undefined)) {
                 onOpenChange(false);
             }
         } finally {
@@ -234,7 +287,7 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
             }}
         >
             <Space direction="vertical" size={theme.margin} style={{ display: "flex" }}>
-                {!previewOnly && (article.rubbish || !article.logId) && !article.privacy && (
+                {canSchedule && (
                     <Space direction="vertical" style={{ width: "100%" }}>
                         <Typography.Text strong>{timing.publicationTime}</Typography.Text>
                         <Segmented
@@ -243,7 +296,10 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
                                 { value: "now", label: timing.publishNow },
                                 { value: "later", label: timing.publishLater },
                             ]}
-                            onChange={(value) => setPublishLater(value === "later")}
+                            onChange={(value) => {
+                                setScheduleFailed(false);
+                                setPublishLater(value === "later");
+                            }}
                             disabled={saving || confirming}
                         />
                         {publishLater && (
@@ -255,7 +311,9 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
                                     onChange={(event) => setPublicationTime(event.target.value)}
                                     disabled={saving || confirming}
                                 />
-                                <Typography.Text type="secondary">{timing.publicationTimeHelp}</Typography.Text>
+                                <Typography.Text type="secondary">
+                                    {revision ? timing.revisionTimeHelp : timing.publicationTimeHelp}
+                                </Typography.Text>
                                 {publicationTime && invalidPublicationTime && (
                                     <Typography.Text type="danger">{timing.futureTimeRequired}</Typography.Text>
                                 )}
@@ -264,6 +322,8 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
                     </Space>
                 )}
                 {blockingText && <Alert showIcon type="error" message={blockingText} />}
+                {discardFailed && <Alert showIcon type="error" message={res.discardFailed} />}
+                {scheduleFailed && <Alert showIcon type="error" message={timing.revisionScheduleFailed} />}
                 <div
                     style={{
                         display: "grid",
@@ -329,58 +389,130 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
                                 flexWrap: "wrap",
                             }}
                         >
-                            <Typography.Title id="article-publish-review-preview-title" level={5} style={{ margin: 0 }}>
-                                {res.contentPreview}
-                            </Typography.Title>
+                            <Space wrap>
+                                <Typography.Title
+                                    id="article-publish-review-preview-title"
+                                    level={5}
+                                    style={{ margin: 0 }}
+                                >
+                                    {previewMode === "changes" ? res.compare : res.contentPreview}
+                                </Typography.Title>
+                                {client && previewMode !== "changes" && (
+                                    <label
+                                        style={{ display: "inline-flex", alignItems: "center", gap: theme.marginXS }}
+                                    >
+                                        <Switch
+                                            size="small"
+                                            aria-label={res.siteTheme}
+                                            checked={useSiteTheme}
+                                            disabled={offline || !article.typeId}
+                                            onChange={setUseSiteTheme}
+                                        />
+                                        {res.siteTheme}
+                                    </label>
+                                )}
+                            </Space>
                             <Segmented<PreviewMode>
                                 value={previewMode}
                                 onChange={setPreviewMode}
                                 options={[
                                     { value: "desktop", label: res.desktop, icon: <DesktopIcon /> },
                                     { value: "mobile", label: res.mobile, icon: <MobileIcon /> },
+                                    ...(revision ? [{ value: "changes" as const, label: res.compare }] : []),
                                 ]}
                             />
                         </div>
-                        <div
-                            data-testid="article-publish-preview-frame"
-                            data-preview-mode={previewMode}
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                width: "100%",
-                                maxWidth: previewFrameWidth,
-                                height: screens.md ? 520 : 440,
-                                marginInline: "auto",
-                                overflow: "hidden",
-                                border: borderSecondary,
-                                borderRadius: theme.borderRadiusLG,
-                                background: theme.colorBgContainer,
-                            }}
-                        >
+                        {revision && previewMode === "changes" ? (
+                            <MarkdownDiffView
+                                beforeText={comparison(revision)}
+                                afterText={comparison(article)}
+                                beforeLabel={res.published}
+                                afterLabel={res.revision}
+                                maxHeight={440}
+                            />
+                        ) : (
                             <div
+                                data-testid="article-publish-preview-frame"
+                                data-preview-mode={previewMode}
                                 style={{
-                                    flex: "none",
-                                    padding: theme.padding,
-                                    borderBottom: borderSecondary,
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    width: "100%",
+                                    maxWidth: previewFrameWidth,
+                                    height: screens.md ? 520 : 440,
+                                    marginInline: "auto",
+                                    overflow: "hidden",
+                                    border: borderSecondary,
+                                    borderRadius: theme.borderRadiusLG,
+                                    background: theme.colorBgContainer,
                                 }}
                             >
-                                <Typography.Title level={3} style={{ margin: 0, overflowWrap: "anywhere" }}>
-                                    {article.title.trim() || res.untitled}
-                                </Typography.Title>
+                                <ThemePreview
+                                    client={open && useSiteTheme && !offline && article.typeId ? client : undefined}
+                                    article={article}
+                                    content={previewHtml}
+                                    mobile={previewMode === "mobile"}
+                                >
+                                    <div
+                                        style={{
+                                            flex: "none",
+                                            padding: theme.padding,
+                                            borderBottom: borderSecondary,
+                                        }}
+                                    >
+                                        <Typography.Title level={3} style={{ margin: 0, overflowWrap: "anywhere" }}>
+                                            {article.title.trim() || res.untitled}
+                                        </Typography.Title>
+                                    </div>
+                                    <div style={{ flex: 1, minHeight: 0, paddingInline: theme.padding }}>
+                                        <ArticlePreviewSnapshot
+                                            htmlContent={previewHtml}
+                                            dark={getAppState().dark}
+                                            tagText={review.categoryLabel}
+                                            digest={article.digest}
+                                            digestLabel={getRes().article.previewSnapshot.digest}
+                                            keywords={article.keywords}
+                                            keywordsLabel={getRes().article.previewSnapshot.keywords}
+                                            emptyDescription={getRes().article.previewSnapshot.empty}
+                                        />
+                                    </div>
+                                </ThemePreview>
                             </div>
-                            <div style={{ flex: 1, minHeight: 0, paddingInline: theme.padding }}>
-                                <ArticlePreviewSnapshot
-                                    htmlContent={previewHtml}
-                                    dark={getAppState().dark}
-                                    tagText={review.categoryLabel}
-                                    digest={article.digest}
-                                    digestLabel={getRes().article.previewSnapshot.digest}
-                                    keywords={article.keywords}
-                                    keywordsLabel={getRes().article.previewSnapshot.keywords}
-                                    emptyDescription={getRes().article.previewSnapshot.empty}
-                                />
-                            </div>
-                        </div>
+                        )}
+                        {revision && onDiscard && (
+                            <Popconfirm
+                                title={res.discard}
+                                description={res.discardConfirm}
+                                okText={res.discard}
+                                cancelText={getRes().common.cancel}
+                                okButtonProps={{ danger: true }}
+                                placement="topLeft"
+                                styles={{ root: { maxWidth: "min(340px, calc(100vw - 32px))" } }}
+                                onConfirm={async () => {
+                                    if (confirmingRef.current) return;
+                                    confirmingRef.current = true;
+                                    setConfirming(true);
+                                    try {
+                                        if (await onDiscard()) onOpenChange(false);
+                                        else setDiscardFailed(true);
+                                    } catch {
+                                        setDiscardFailed(true);
+                                    } finally {
+                                        confirmingRef.current = false;
+                                        setConfirming(false);
+                                    }
+                                }}
+                            >
+                                <Button
+                                    danger
+                                    type="text"
+                                    style={{ marginTop: theme.marginSM }}
+                                    disabled={offline || draftAiPending || contentConflict || saving || confirming}
+                                >
+                                    {res.discard}
+                                </Button>
+                            </Popconfirm>
+                        )}
                     </section>
                 </div>
             </Space>

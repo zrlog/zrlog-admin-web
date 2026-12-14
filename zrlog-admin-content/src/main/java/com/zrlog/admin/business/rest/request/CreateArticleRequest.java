@@ -26,6 +26,15 @@ public class CreateArticleRequest implements Validator {
     private boolean transparentPublish;
     private Long publishAt;
     private String conversationId;
+    private String publishId;
+
+    public String getPublishId() {
+        return publishId;
+    }
+
+    public void setPublishId(String publishId) {
+        this.publishId = publishId;
+    }
 
     /** Optional publication time, Unix epoch milliseconds. */
     public Long getPublishAt() {

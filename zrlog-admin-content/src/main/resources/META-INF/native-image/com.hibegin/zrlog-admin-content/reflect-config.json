@@ -3,6 +3,14 @@
     "name": "com.zrlog.admin.web.controller.api.AdminArticleController",
     "methods": [
       {
+        "name": "publication",
+        "parameterTypes": []
+      },
+      {
+        "name": "retryPublication",
+        "parameterTypes": []
+      },
+      {
         "name": "articleEdit",
         "parameterTypes": []
       },
@@ -24,6 +32,36 @@
       },
       {
         "name": "update",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "com.zrlog.admin.web.controller.api.AdminArticlePreviewController",
+    "methods": [
+      {
+        "name": "index",
+        "parameterTypes": []
+      }
+    ]
+  },
+  {
+    "name": "com.zrlog.admin.web.controller.api.AdminArticleDraftController",
+    "methods": [
+      {
+        "name": "schedule",
+        "parameterTypes": []
+      },
+      {
+        "name": "discard",
+        "parameterTypes": []
+      },
+      {
+        "name": "index",
+        "parameterTypes": []
+      },
+      {
+        "name": "save",
         "parameterTypes": []
       }
     ]

@@ -41,6 +41,7 @@ export interface FileEntry {
 
 export interface FileReference {
     logId: number;
+    draftKind?: "draft" | "revision";
     title: string;
     alias?: string;
     thumbnail?: boolean;
@@ -64,27 +65,27 @@ export const formatSize = (bytes?: number | null) => {
 
 export const getShortcutIcon = (entry: FileEntry, active: boolean) => {
     if (entry.iconType === "directory_locked") {
-        return <LockIcon/>;
+        return <LockIcon />;
     }
-    return active ? <FolderIcon selected/> : <FolderIcon/>;
+    return active ? <FolderIcon selected /> : <FolderIcon />;
 };
 
 export const getFileIcon = (entry: FileEntry, token: any, size?: number) => {
-    const iconStyle = size ? {fontSize: size} : {};
+    const iconStyle = size ? { fontSize: size } : {};
     if (entry.iconType === "directory_locked") {
-        return <LockIcon style={{color: token.colorWarning, ...iconStyle}}/>;
+        return <LockIcon style={{ color: token.colorWarning, ...iconStyle }} />;
     }
     if (entry.iconType === "library" || entry.iconType === "directory") {
-        return <FolderIcon style={{color: token.colorPrimary, ...iconStyle}}/>;
+        return <FolderIcon style={{ color: token.colorPrimary, ...iconStyle }} />;
     }
     if (entry.iconType === "image") {
-        return <ImageFileIcon style={{color: token.colorInfo, ...iconStyle}}/>;
+        return <ImageFileIcon style={{ color: token.colorInfo, ...iconStyle }} />;
     }
     if (entry.iconType === "code") {
-        return <FileIcon style={{color: token.colorSuccess, ...iconStyle}}/>;
+        return <FileIcon style={{ color: token.colorSuccess, ...iconStyle }} />;
     }
     if (entry.iconType === "archive") {
-        return <FileIcon style={{color: token.colorWarning, ...iconStyle}}/>;
+        return <FileIcon style={{ color: token.colorWarning, ...iconStyle }} />;
     }
-    return <FileIcon style={{color: token.colorTextSecondary, ...iconStyle}}/>;
+    return <FileIcon style={{ color: token.colorTextSecondary, ...iconStyle }} />;
 };

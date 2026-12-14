@@ -12,6 +12,7 @@ import { syncMessageCenterStatus } from "../utils/message-center-status";
 import { ADMIN_ERROR_CODE } from "../common/admin-error-code";
 import { getErrorMessage, getResponseMessage } from "../utils/error-message";
 import { enableAxiosTextStreaming } from "../utils/axios-text-stream";
+import { isOffline, reportTransportFailure } from "../utils/backend-connectivity";
 
 const AsyncLogin = lazy(() => import("components/login"));
 
@@ -42,6 +43,7 @@ export const useAxiosBaseInstance = (getContainer?: () => HTMLElement): AxiosIns
         }
 
         const commonAxiosErrorHandle = (error: any): Promise<any> => {
+            if (error?.code === "ERR_NETWORK" && !error.response) reportTransportFailure();
             const backendMessage = getResponseMessage(error?.response?.data);
             if (error && typeof error === "object") {
                 error.message = backendMessage || getRes().error.requestFailed;
@@ -58,7 +60,7 @@ export const useAxiosBaseInstance = (getContainer?: () => HTMLElement): AxiosIns
                     return Promise.reject(error);
                 }
             }
-            if (!navigator.onLine && !backendMessage) {
+            if (isOffline() && !backendMessage) {
                 message.error(getRes().error.networkOffline);
             } else {
                 const status = error?.response?.status;

@@ -13,6 +13,7 @@ public class GenerateArticleFieldRequest implements Validator {
     private String selectedText;
     private String alias;
     private String thumbnail;
+    private String contextRevision;
     private Boolean transparentPublish;
     private Boolean staticSiteEnabled;
     private Boolean staticSitePluginEnabled;
@@ -73,6 +74,14 @@ public class GenerateArticleFieldRequest implements Validator {
         this.thumbnail = thumbnail;
     }
 
+    public String getContextRevision() {
+        return contextRevision;
+    }
+
+    public void setContextRevision(String contextRevision) {
+        this.contextRevision = contextRevision;
+    }
+
     public Boolean getTransparentPublish() {
         return transparentPublish;
     }
@@ -99,6 +108,9 @@ public class GenerateArticleFieldRequest implements Validator {
 
     @Override
     public void doValid() {
+        if (contextRevision != null && !contextRevision.matches("[a-f0-9]{32}")) {
+            throw new ArgsException("contextRevision");
+        }
         if (StringUtils.isEmpty(title)
                 && StringUtils.isEmpty(markdown)
                 && StringUtils.isEmpty(digest)

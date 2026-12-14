@@ -52,7 +52,7 @@ public class FileManagerController extends BaseController {
         String resourceType = request.getParaToStr("resourceType", "");
         var actor = requestIdentity.current();
         return new AdminPageDataResponse<>(
-                fileManagerService.page(path, key, resourceType),
+                fileManagerService.page(actor, path, key, resourceType),
                 "",
                 pages.metadata(actor, request.getUri()));
     }
@@ -61,7 +61,7 @@ public class FileManagerController extends BaseController {
     @RequiresAction(value = AccountAction.FILE_MANAGE, descriptionKey = "file.search")
     public ApiStandardResponse<List<FileEntryVO>> search() throws SQLException {
         String key = request.getParaToStr("key", "");
-        return new ApiStandardResponse<>(fileManagerService.search(key));
+        return new ApiStandardResponse<>(fileManagerService.search(requestIdentity.current(), key));
     }
 
     @RequestMethod(method = HttpMethod.POST)
@@ -143,6 +143,7 @@ public class FileManagerController extends BaseController {
         if (path.isEmpty()) {
             throw new ArgsException("path");
         }
+        if (needsReferenceConfirmation(path)) return inUse();
         return operationResult(
                 fileManagerService.deleteAndRecord(
                         path, AdminAuditContexts.from(request, AdminTokenThreadLocal.getUserId())),
@@ -160,14 +161,19 @@ public class FileManagerController extends BaseController {
         }
         boolean syncArticleReferences = request.getParaToBool("syncArticleReferences", false);
         var actor = requestIdentity.current();
-        return operationResult(
-                fileManagerService.renameAndRecord(
+        if (!syncArticleReferences && needsReferenceConfirmation(path)) return inUse();
+        var outcome =
+                fileManagerService.renameAndRecordResult(
                         path,
                         newName,
                         syncArticleReferences,
                         actor,
-                        AdminAuditContexts.from(request, actor.getUserId())),
-                "admin.fileManager.rename.success");
+                        AdminAuditContexts.from(request, actor.getUserId()));
+        return operationResult(
+                outcome != FileManagerService.RenameResult.FAILED,
+                outcome == FileManagerService.RenameResult.ORIGINAL_RETAINED
+                        ? "admin.fileManager.rename.retained"
+                        : "admin.fileManager.rename.success");
     }
 
     @RequestMethod(method = HttpMethod.POST)
@@ -212,6 +218,21 @@ public class FileManagerController extends BaseController {
                     "Content-Disposition", "attachment;filename=" + new File(path).getName());
             response.write(target);
         }
+    }
+
+    private boolean needsReferenceConfirmation(String path) throws SQLException {
+        return !request.getParaToBool("confirmReferences", false)
+                && fileManagerService.hasSavedReferences(path);
+    }
+
+    private ApiStandardResponse<Boolean> inUse() {
+        var response =
+                new ApiStandardResponse<>(
+                        false,
+                        I18nUtil.getAdminBackendStringFromRes(
+                                "admin.fileManager.references.inUse"));
+        response.setError(9431);
+        return response;
     }
 
     private ApiStandardResponse<Boolean> operationResult(boolean completed, String key) {

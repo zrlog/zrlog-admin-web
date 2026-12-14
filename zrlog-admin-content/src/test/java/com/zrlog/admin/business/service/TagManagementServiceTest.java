@@ -209,6 +209,32 @@ public class TagManagementServiceTest {
     }
 
     @Test
+    public void tagChangeCannotCommitWithoutHistory() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openSqlite()) {
+            insertArticle(db, 1, "First", "java,zrlog");
+            var request = new TagManageRequest();
+            request.setSourceTag("java");
+            request.setTargetTag("server");
+            var actor =
+                    com.zrlog.data.security.AccountAccess.from(
+                            new com.zrlog.data.repository.UserRepository(db.dataSource())
+                                    .loadById(1L));
+            db.execute("alter table log_version rename to unavailable_history");
+            assertThrows(
+                    java.sql.SQLException.class,
+                    () -> service(db).execute(actor, request, "rename"));
+            assertEquals(
+                    "java,zrlog",
+                    db.scalar("select keywords from log where logId=1 and version=0"));
+            db.execute("alter table unavailable_history rename to log_version");
+            assertEquals(1, service(db).execute(actor, request, "rename").getUpdatedArticleCount());
+            assertEquals(
+                    "server,zrlog",
+                    db.scalar("select keywords from log where logId=1 and version=1"));
+        }
+    }
+
+    @Test
     public void concurrentArticleChangesAndMissingAuthorityCannotCreateTagHistory()
             throws Exception {
         try (var db = InMemoryZrLogDatabase.openWebApi()) {

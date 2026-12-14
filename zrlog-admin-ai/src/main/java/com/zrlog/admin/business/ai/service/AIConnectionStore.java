@@ -149,6 +149,8 @@ public final class AIConnectionStore {
                                 BeanUtil.convert(request, AIWebSiteInfo.class), Map.class));
         values.keySet().retainAll(AIConfigService.AI_WEBSITE_INFO_KEYS);
         for (String key : AIConfigService.AI_WEBSITE_INFO_KEYS) values.putIfAbsent(key, null);
+        // Only the explicit global toggle may change the switch, including for legacy clients.
+        values.remove(AIConfigService.AI_ENABLED_KEY);
         saveConfiguration(values, nextText, nextImage);
     }
 
@@ -215,6 +217,8 @@ public final class AIConnectionStore {
     void saveGlobal(AIGlobalSettingsRequest request) throws SQLException {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("ai_prompt", request.ai_prompt);
+        if (request.ai_enabled != null)
+            values.put(AIConfigService.AI_ENABLED_KEY, request.ai_enabled);
         values.put("ai_max_completion_tokens", request.ai_max_completion_tokens);
         if (request.ai_reasoning_enabled != null) {
             values.put(AIConfigService.AI_REASONING_ENABLED_KEY, request.ai_reasoning_enabled);

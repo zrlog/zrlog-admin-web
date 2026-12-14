@@ -38,7 +38,6 @@ const getDefaultPublishStatus = (): PublishStatusPopoverState => ({
 });
 
 const getArticleEditUiStateCacheKey = (scope: string) => `articleEdit/ui/${scope}`;
-const draftCacheKey = getArticleEditUiStateCacheKey("draft");
 
 const getCachedArticleEditUiState = (cacheKey: string): ArticleEditUiState =>
     getCacheByKey<ArticleEditUiState>(cacheKey) || {};
@@ -49,10 +48,10 @@ const writeCachedArticleEditUiState = (cacheKey: string, state: ArticleEditUiSta
 };
 
 const normalizePublishState = (value: unknown): PublishStatusPopoverState["publishState"] =>
-    value === "running" || value === "success" || value === "failed" ? value : "idle";
+    value === "running" || value === "success" || value === "failed" || value === "unknown" ? value : "idle";
 
 const normalizeStaticStatus = (value: unknown): PublishStatusPopoverState["staticStatus"] =>
-    value === "running" || value === "success" || value === "failed" || value === "not-required" ? value : "idle";
+    value === "running" || value === "success" || value === "failed" || value === "not-required" || value === "unknown" ? value : "idle";
 
 const normalizeCachedPublishStatus = (value: unknown): PublishStatusPopoverState => {
     if (!value || typeof value !== "object") {
@@ -68,6 +67,7 @@ const normalizeCachedPublishStatus = (value: unknown): PublishStatusPopoverState
         return getDefaultPublishStatus();
     }
     return {
+        publishId: typeof status.publishId === "string" ? status.publishId : undefined,
         open: status.open === true,
         visible: status.visible === true,
         updatedAt: typeof status.updatedAt === "number" ? status.updatedAt : undefined,
@@ -75,6 +75,7 @@ const normalizeCachedPublishStatus = (value: unknown): PublishStatusPopoverState
         publishText: typeof status.publishText === "string" ? status.publishText : undefined,
         publishError: typeof status.publishError === "string" ? status.publishError : undefined,
         publicUrl: typeof status.publicUrl === "string" ? status.publicUrl : undefined,
+        canonicalUrl: typeof status.canonicalUrl === "string" ? status.canonicalUrl : undefined,
         staticStatus: normalizeStaticStatus(status.staticStatus),
         staticText: typeof status.staticText === "string" ? status.staticText : undefined,
         staticError: typeof status.staticError === "string" ? status.staticError : undefined,
@@ -84,14 +85,16 @@ const normalizeCachedPublishStatus = (value: unknown): PublishStatusPopoverState
     };
 };
 
-const useArticleEditUiState = (logId: number | undefined, search: string) => {
+const useArticleEditUiState = (logId: number | undefined, search: string, draftKey?: string) => {
+    const draftScope = draftKey ? `draft/${draftKey}` : "draft";
+    const draftCacheKey = getArticleEditUiStateCacheKey(draftScope);
     const scope = useMemo(() => {
         const rawLogId = new URLSearchParams(search).get("id");
         const urlLogId = rawLogId ? Number(rawLogId) : undefined;
         const articleLogId =
             logId && logId > 0 ? logId : urlLogId && Number.isFinite(urlLogId) && urlLogId > 0 ? urlLogId : undefined;
-        return articleLogId ? `article/${articleLogId}` : "draft";
-    }, [logId, search]);
+        return articleLogId ? `article/${articleLogId}` : draftScope;
+    }, [logId, search, draftScope]);
     const cacheKey = useMemo(() => getArticleEditUiStateCacheKey(scope), [scope]);
     const activeCacheKeyRef = useRef(cacheKey);
     const persistState = useCallback((patch: ArticleEditUiState) => {
@@ -150,7 +153,7 @@ const useArticleEditUiState = (logId: number | undefined, search: string) => {
             removeCacheDataByKey(currentCacheKey);
             notifyArticleEditUiState(currentCacheKey, {});
         }
-    }, []);
+    }, [draftCacheKey]);
 
     const updateSettingsOpen = useCallback(
         (open: boolean) => {

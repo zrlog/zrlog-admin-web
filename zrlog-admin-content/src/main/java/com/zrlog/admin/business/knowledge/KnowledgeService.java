@@ -66,7 +66,7 @@ public final class KnowledgeService implements ToolProvider {
                         messages,
                         "search_articles",
                         "admin.knowledge.tools.searchArticles",
-                        "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"maxLength\":200},\"offset\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":1000},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10}},\"additionalProperties\":false}"),
+                        "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"maxLength\":200},\"updatedFrom\":{\"type\":\"string\",\"format\":\"date\"},\"updatedBefore\":{\"type\":\"string\",\"format\":\"date\"},\"offset\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":1000},\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":10}},\"additionalProperties\":false}"),
                 tool(
                         messages,
                         "read_article",
@@ -103,7 +103,7 @@ public final class KnowledgeService implements ToolProvider {
     public Object call(String name, JsonObject arguments) throws SQLException {
         JsonObject args = arguments == null ? new JsonObject() : arguments;
         if ("search_articles".equals(name)) {
-            keys(args, Set.of("query", "offset", "limit"));
+            keys(args, Set.of("query", "offset", "limit", "updatedFrom", "updatedBefore"));
             String query = "";
             if (args.has("query")) {
                 if (!args.get("query").isJsonPrimitive()
@@ -111,8 +111,15 @@ public final class KnowledgeService implements ToolProvider {
                 query = args.get("query").getAsString().trim();
             }
             if (query.length() > 200) throw invalid();
+            var start = date(args, "updatedFrom");
+            var end = date(args, "updatedBefore");
+            if (start != null && end != null && !start.isBefore(end)) throw invalid();
             return search(
-                    query, integer(args, "offset", 0, 0, 1000), integer(args, "limit", 5, 1, 10));
+                    query,
+                    integer(args, "offset", 0, 0, 1000),
+                    integer(args, "limit", 5, 1, 10),
+                    start,
+                    end);
         }
         if ("read_article".equals(name)) {
             keys(args, Set.of("id", "offset", "length"));
@@ -176,10 +183,153 @@ public final class KnowledgeService implements ToolProvider {
         return sql.toString();
     }
 
-    private SearchResult search(String query, int offset, int limit) throws SQLException {
+    /** Bounded read for personal reports. Never pass this content to a model or the task log. */
+    public List<ArticleBasicDTO> recentPublicArticles(java.time.LocalDate start, int limit)
+            throws SQLException {
+        if (limit < 1 || limit > 51) throw invalid();
+        var owner = account();
+        return logProvider
+                .get()
+                .queryList(
+                        "select logId,version,title,thumbnail,substring(digest,1,500) as digest,substring(content,1,32001) as content"
+                                + " from log where userId=? and rubbish=? and privacy=? and last_update_date>=? and last_update_date<?"
+                                + " order by last_update_date desc,logId desc limit ?",
+                        ArticleBasicDTO.class,
+                        owner.getUserId(),
+                        false,
+                        false,
+                        start + " 00:00:00",
+                        start.plusDays(7) + " 00:00:00",
+                        limit);
+    }
+
+    /** Expand only the current long article. Recheck ownership, visibility and the selected
+     * version before reading beyond the initial window. A changed article is skipped. */
+    public ArticleBasicDTO inspectionArticle(ArticleBasicDTO row, java.time.LocalDate start)
+            throws SQLException {
+        if (row.getContent() == null || row.getContent().length() <= 32000) return row;
+        // Some SQL engines count UTF-16 units. Allow two units per code point plus a sentinel.
+        return logProvider
+                .get()
+                .queryOne(
+                        "select logId,version,title,thumbnail,substring(digest,1,500) as digest,substring(content,1,512001) as content"
+                                + " from log where logId=? and userId=? and rubbish=? and privacy=?"
+                                + " and coalesce(version,0)=? and last_update_date>=? and last_update_date<?",
+                        ArticleBasicDTO.class,
+                        row.getLogId(),
+                        account().getUserId(),
+                        false,
+                        false,
+                        Objects.requireNonNullElse(row.getVersion(), 0L),
+                        start + " 00:00:00",
+                        start.plusDays(7) + " 00:00:00");
+    }
+
+    /** Small public projection for matching a paragraph locally in the editor. */
+    public SearchResult linkCandidates(int targetId) throws SQLException {
+        return publicCandidates(targetId, false, null);
+    }
+
+    /** Page by immutable id so editing an article between requests cannot shift a boundary. */
+    public SearchResult linkPage(int beforeId) throws SQLException {
+        if (beforeId < 0) throw invalid();
+        return publicCandidates(0, false, beforeId);
+    }
+
+    public SearchResult styleSamples(int targetId) throws SQLException {
+        return publicCandidates(targetId, true, null);
+    }
+
+    private SearchResult publicCandidates(int targetId, boolean ownSamples, Integer beforeId)
+            throws SQLException {
+        if (targetId < 0) throw invalid();
+        List<Object> params = new ArrayList<>();
+        var reader = account();
+        String where =
+                filter(reader, params)
+                        + " and rubbish=? and privacy=? and userId in (select userId from user)"
+                        + " and typeId in (select typeId from type)";
+        params.add(false);
+        params.add(false);
+        if (ownSamples) {
+            where += " and userId=? and markdown is not null and markdown<>''";
+            params.add(reader.getUserId());
+        }
+        boolean excerpt = ownSamples && targetId > 0;
+        if (targetId != 0) {
+            where += " and logId=?";
+            params.add(targetId);
+        }
+        if (beforeId != null && beforeId > 0) {
+            where += " and logId<?";
+            params.add(beforeId);
+        }
+        List<ArticleBasicDTO> rows =
+                logProvider
+                        .get()
+                        .queryList(
+                                "select logId,title,alias,keywords,rubbish,privacy,last_update_date"
+                                        + (ownSamples || beforeId != null
+                                                ? ""
+                                                : ",releaseTime,(select typeName from type where typeId=log.typeId) as typeName")
+                                        + (excerpt
+                                                ? ",substring(markdown,1,12000) as markdown"
+                                                : "")
+                                        + " from log"
+                                        + where
+                                        + (beforeId == null
+                                                ? " order by last_update_date desc,logId desc limit 512"
+                                                : " order by logId desc limit 513"),
+                                ArticleBasicDTO.class,
+                                params.toArray());
+        SearchResult result = new SearchResult();
+        for (var row : rows) {
+            if (beforeId != null && result.articles.size() == 512) {
+                result.nextBeforeId = result.articles.get(511).id;
+                break;
+            }
+            SearchHit hit = new SearchHit();
+            fillSource(hit, row);
+            if (excerpt) hit.excerpt = row.getMarkdown();
+            if (!ownSamples) hit.keywords = row.getKeywords();
+            if (!ownSamples && beforeId == null) {
+                hit.category = row.getTypeName();
+                hit.publishedAt = row.getReleaseTime();
+            }
+            result.articles.add(hit);
+        }
+        return result;
+    }
+
+    private java.time.LocalDate date(JsonObject args, String key) {
+        if (!args.has(key)) return null;
+        var value = args.get(key);
+        if (!value.isJsonPrimitive()
+                || !value.getAsJsonPrimitive().isString()
+                || value.getAsString().length() != 10) throw invalid();
+        try {
+            var parsed = java.time.LocalDate.parse(value.getAsString());
+            if (parsed.getYear() < 1000) throw invalid();
+            return parsed;
+        } catch (java.time.format.DateTimeParseException e) {
+            throw invalid();
+        }
+    }
+
+    private SearchResult search(
+            String query, int offset, int limit, java.time.LocalDate start, java.time.LocalDate end)
+            throws SQLException {
         AccountAccess account = account();
         List<Object> params = new ArrayList<>();
         String where = filter(account, params);
+        if (start != null) {
+            where += " and last_update_date>=?";
+            params.add(start + " 00:00:00");
+        }
+        if (end != null) {
+            where += " and last_update_date<?";
+            params.add(end + " 00:00:00");
+        }
         if (!query.isEmpty()) {
             // Each whitespace-delimited term must match. Escape LIKE metacharacters literally on
             // all supported DBs.

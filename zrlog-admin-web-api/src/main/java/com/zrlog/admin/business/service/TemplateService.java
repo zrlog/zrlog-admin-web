@@ -127,6 +127,16 @@ public class TemplateService {
         return settingsService.loadTemplateConfig(templateName);
     }
 
+    public Map<String, Object> previewSettings(String template, Map<String, Object> values) {
+        if (template == null
+                || !template.startsWith(Constants.TEMPLATE_BASE_PATH)
+                || !template.substring(Constants.TEMPLATE_BASE_PATH.length())
+                        .matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) {
+            throw new com.zrlog.common.exception.ArgsException("template");
+        }
+        return settingsService.preview(template, values);
+    }
+
     public String previewValue(String value, HttpRequest request) {
         return new HtmlTemplateProcessor(request, null, "/", pluginCore.get()).transform(value);
     }

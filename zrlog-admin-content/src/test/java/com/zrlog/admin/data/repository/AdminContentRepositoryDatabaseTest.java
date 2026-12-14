@@ -215,6 +215,43 @@ public class AdminContentRepositoryDatabaseTest {
             assertEquals(new BigDecimal(12), log.sumClick());
             assertEquals(3L, log.countByTypeId(1));
             assertEquals(3L, log.getCount());
+            var count = log.find(new PageRequestImpl(1L, 0L), null, null, "published");
+            assertEquals(2L, count.getTotalElements());
+            assertTrue(count.getRows().isEmpty());
+            var byComments = new PageRequestImpl(1L, 1L);
+            byComments.setOrders(List.of(new OrderBy("commentSize", Direction.DESC)));
+            var first = log.find(byComments, null, null);
+            assertEquals(3L, first.getTotalElements());
+            assertEquals(1, first.getRows().size());
+            assertTrue(first.getRows().get(0).getCommentSize() > 0);
+            var second = log.find(new PageRequestImpl(2L, 1L), null, null);
+            assertEquals(3L, second.getTotalElements());
+            assertEquals(2, second.getRows().get(0).getLogId().intValue());
+        }
+    }
+
+    @Test
+    public void shouldPageAfterFilteringAndPreserveJoinedFields() throws Exception {
+        try (ZrLogTestDatabase db = ZrLogTestDatabase.open(databaseType)) {
+            seedContent(db);
+            db.update("update log set click=5 where logId=2");
+            db.update("update log set privacy=? where logId=3", true);
+            AdminLogRepository log = new AdminLogRepository(db.dataSource());
+            var page = new PageRequestImpl(2L, 1L);
+            page.setOrders(
+                    List.of(
+                            new OrderBy("click", Direction.DESC),
+                            new OrderBy("logId", Direction.DESC)));
+            var filtered = log.find(page, null, "tech", "", null, 2);
+            assertEquals(2L, filtered.getTotalElements());
+            assertEquals(1, filtered.getRows().size());
+            var article = filtered.getRows().get(0);
+            assertEquals(1, article.getLogId().intValue());
+            assertEquals("admin", article.getUserName());
+            assertEquals("First content", article.getContent());
+            assertEquals("Tech", article.getTypeName());
+            assertTrue(article.getCommentSize() > 0);
+            assertTrue(log.find(page, null, null, "", 2, null).getRows().isEmpty());
         }
     }
 
@@ -242,6 +279,29 @@ public class AdminContentRepositoryDatabaseTest {
                     "Draft", log.find(page(), null, null, "draft").getRows().get(0).getTitle());
             assertEquals(4L, log.find(page(), null, null, "unknown").getTotalElements());
             assertEquals("Private", log.findByIdOrAlias("private").getTitle());
+        }
+    }
+
+    @Test
+    public void shouldMatchDashboardCountsWithoutReadingClicksForArticleLists() throws Exception {
+        try (ZrLogTestDatabase db = ZrLogTestDatabase.open(databaseType)) {
+            AdminLogRepository logs = new AdminLogRepository(db.dataSource());
+            assertEquals(0L, logs.getStatusCounts(null, null).totalCount);
+            seedContent(db);
+            db.update("insert into user(userId, userName) values(?, ?)", 2, "editor");
+            db.update("update log set userId=?, privacy=? where logId=?", 2, true, 3);
+            for (Integer author : new Integer[] {null, 1, 2}) {
+                for (Integer viewer : new Integer[] {null, 1, 2}) {
+                    ArticleCounts dashboard = logs.getCounts(author, viewer);
+                    ArticleCounts list = logs.getStatusCounts(author, viewer);
+                    assertEquals(dashboard.totalCount, list.totalCount);
+                    assertEquals(dashboard.publishedCount, list.publishedCount);
+                    assertEquals(dashboard.privateCount, list.privateCount);
+                    assertEquals(dashboard.draftCount, list.draftCount);
+                    assertEquals(0L, list.clickCount);
+                }
+            }
+            assertEquals(12L, logs.getCounts().clickCount);
         }
     }
 

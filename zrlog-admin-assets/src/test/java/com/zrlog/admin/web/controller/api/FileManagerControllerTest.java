@@ -87,16 +87,23 @@ public class FileManagerControllerTest {
     @Test
     @SuppressWarnings("unchecked")
     public void shouldSearchThroughFileManagerService() throws Exception {
-        FakeFileManagerService service = new FakeFileManagerService(null);
-        FileManagerController controller =
-                controller(Map.of("key", "logo"), service, new ResponseRecorder(), null);
+        try (var db = InMemoryZrLogDatabase.open()) {
+            applicationConfig = db.config();
+            FakeFileManagerService service = new FakeFileManagerService(db.dataSource());
+            FileManagerController controller =
+                    controller(
+                            Map.of("key", "logo"),
+                            service,
+                            new ResponseRecorder(),
+                            db.dataSource());
 
-        ApiStandardResponse<List<FileEntryVO>> response =
-                (ApiStandardResponse<List<FileEntryVO>>) controller.search();
+            ApiStandardResponse<List<FileEntryVO>> response =
+                    (ApiStandardResponse<List<FileEntryVO>>) controller.search();
 
-        assertEquals("logo", service.searchKey);
-        assertEquals(1, response.getData().size());
-        assertEquals("logo.png", response.getData().get(0).getName());
+            assertEquals("logo", service.searchKey);
+            assertEquals(1, response.getData().size());
+            assertEquals("logo.png", response.getData().get(0).getName());
+        }
     }
 
     @Test
@@ -190,6 +197,39 @@ public class FileManagerControllerTest {
             assertEquals("/attached/a.txt", service.renamedPath);
             assertEquals("b.txt", service.newName);
             assertTrue(service.syncArticleReferences);
+        }
+    }
+
+    @Test
+    public void retainedOriginalReportsSuccessAndAuditsTheRename() throws Exception {
+        try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
+            applicationConfig = db.config();
+            var service = new FakeFileManagerService(db.dataSource());
+            service.actionResult = true;
+            service.retainOriginal = true;
+            var result =
+                    controller(
+                                    Map.of(
+                                            "path",
+                                            "/attached/a.txt",
+                                            "newName",
+                                            "b.txt",
+                                            "syncArticleReferences",
+                                            "true"),
+                                    service,
+                                    new ResponseRecorder(),
+                                    db.dataSource())
+                            .rename();
+            assertEquals(Boolean.TRUE, result.getData());
+            assertEquals(
+                    com.zrlog.util.I18nUtil.getAdminBackendStringFromRes(
+                            "admin.fileManager.rename.retained"),
+                    result.getMessage());
+            assertTrue(
+                    db.queryOne("select value from website where name=?", "admin_audit_log")
+                            .get("value")
+                            .toString()
+                            .contains("RENAME_FILE"));
         }
     }
 
@@ -450,6 +490,7 @@ public class FileManagerControllerTest {
         private String content = "";
         private byte[] bytes = new byte[0];
         private boolean actionResult;
+        private boolean retainOriginal;
         private String reuploadPath;
         private UploadFileResponse uploadResponse = new UploadFileResponse("/attached/upload.png");
         private ReplaceArticleResourceUrlRequest replaceRequest;
@@ -475,7 +516,8 @@ public class FileManagerControllerTest {
         }
 
         @Override
-        public List<FileEntryVO> search(String key) {
+        public List<FileEntryVO> search(AccountAccess actor, String key) {
+            assertTrue(actor.isAdministrator());
             searchKey = key;
             return List.of(
                     new FileEntryVO("logo.png", "/attached/logo.png", "file", 10, "image/png", 0));
@@ -494,12 +536,13 @@ public class FileManagerControllerTest {
         }
 
         @Override
-        public boolean rename(
+        protected RenameResult renameResult(
                 String path, String newName, boolean syncArticleReferences, AccountAccess actor) {
             renamedPath = path;
             this.newName = newName;
             this.syncArticleReferences = syncArticleReferences;
-            return actionResult;
+            if (!actionResult) return RenameResult.FAILED;
+            return retainOriginal ? RenameResult.ORIGINAL_RETAINED : RenameResult.RENAMED;
         }
 
         @Override

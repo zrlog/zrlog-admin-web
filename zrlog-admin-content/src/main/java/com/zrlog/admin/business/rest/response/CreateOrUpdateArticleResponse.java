@@ -1,6 +1,15 @@
 package com.zrlog.admin.business.rest.response;
 
 public class CreateOrUpdateArticleResponse {
+    private transient java.util.concurrent.CompletableFuture<Boolean> publicationTask;
+
+    public void setPublicationTask(java.util.concurrent.CompletableFuture<Boolean> task) {
+        this.publicationTask = task;
+    }
+
+    public java.util.concurrent.CompletableFuture<Boolean> publicationTask() {
+        return publicationTask;
+    }
 
     private Long logId;
     private int version;

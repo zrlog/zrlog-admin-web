@@ -53,7 +53,12 @@ type ArticleEditHeaderProps = {
     onPreview?: () => Promise<void>;
     onAiDrawerSizeChange: (newSize: number) => void;
     onInsertMarkdownFromAsset: (path: string) => void;
+    onInsertImages: () => void;
     getCurrentMarkdown: () => string;
+    onJumpToHeading: (offset: number) => void;
+    onSuggestLinks?: (mode: "links" | "series") => void;
+    onOfflineCopy?: () => void;
+    onCompareStyle?: () => void;
     onImportMarkdown: (options: MarkdownImportApplyOptions) => Promise<boolean>;
     importMarkdownIntent?: boolean;
     onExitFullScreen: () => void;
@@ -98,7 +103,12 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
     onPreview,
     onAiDrawerSizeChange,
     onInsertMarkdownFromAsset,
+    onInsertImages,
     getCurrentMarkdown,
+    onJumpToHeading,
+    onSuggestLinks,
+    onOfflineCopy,
+    onCompareStyle,
     onImportMarkdown,
     importMarkdownIntent,
     onExitFullScreen,
@@ -284,7 +294,12 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
                         onRollback={onRollback}
                         onVersionOpenChange={onVersionOpenChange}
                         onInsertMarkdownFromAsset={onInsertMarkdownFromAsset}
+                        onInsertImages={onInsertImages}
                         getCurrentMarkdown={getCurrentMarkdown}
+                        onJumpToHeading={onJumpToHeading}
+                        onSuggestLinks={onSuggestLinks}
+                        onOfflineCopy={onOfflineCopy}
+                        onCompareStyle={onCompareStyle}
                         onImportMarkdown={onImportMarkdown}
                         importMarkdownIntent={importMarkdownIntent}
                         onExitFullScreen={onExitFullScreen}

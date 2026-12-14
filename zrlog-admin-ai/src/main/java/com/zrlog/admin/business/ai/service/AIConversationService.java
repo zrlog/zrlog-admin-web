@@ -134,7 +134,21 @@ public class AIConversationService {
     }
 
     public String openDraftConversation() throws SQLException {
+        return openDraftConversation(null);
+    }
+
+    public String openDraftConversation(String pageId) throws SQLException {
         try (DistributedLock ignored = lockDraft()) {
+            if (pageId != null) {
+                int userId = conversationUserId();
+                String id = index.openPageDraft(userId, pageId);
+                Long bound = index.draftBinding(userId, id);
+                if (bound != null) {
+                    finishDraftBinding(id, bound);
+                    throw new ArgsException();
+                }
+                return id;
+            }
             if (AIApprovalStore.active(approvals.read(conversationUserId(), DRAFT_ARTICLE_ID))) {
                 throw new ArgsException();
             }
@@ -159,14 +173,8 @@ public class AIConversationService {
         throw new SQLException("Writing draft is being updated");
     }
 
-    private boolean isCurrentDraft(String id) throws SQLException {
-        return Objects.equals(index.draftConversationId(conversationUserId()), id);
-    }
-
-    boolean isCurrentNamedDraft(String id) throws SQLException {
-        return id != null
-                && isCurrentDraft(id)
-                && index.draftBinding(conversationUserId(), id) == null;
+    public boolean isCurrentNamedDraft(String id) throws SQLException {
+        return index.isWritingDraft(conversationUserId(), id);
     }
 
     void requireOpenDraft(String id) throws SQLException {
@@ -447,7 +455,7 @@ public class AIConversationService {
     }
 
     private AIWebSiteInfoWithAIMessages conversationInfo(Map<String, Object> settings) {
-        return AIConfigService.normalizeAIWebSiteInfo(
+        return AIConfigService.runtimeSettings(
                 ResultBeanUtils.convert(settings, AIWebSiteInfoWithAIMessages.class));
     }
 
@@ -665,6 +673,23 @@ public class AIConversationService {
                 messages -> {
                     for (AIResponseEntry.AIContentEntry entry : messages)
                         if (Objects.equals(messageId, entry.getMessageId())) {
+                            if ("rewrite".equals(tool)
+                                    && payload instanceof java.util.Map
+                                    && Boolean.TRUE.equals(
+                                            ((java.util.Map<?, ?>) payload).get("discarded"))) {
+                                if (!"assistant".equals(entry.getRole())
+                                        || !"rewrite".equals(entry.getTool())
+                                        || !(entry.getPayload() instanceof java.util.Map))
+                                    return null;
+                                // Only the decision comes from the client. Keep the server's
+                                // candidate.
+                                var saved =
+                                        new java.util.LinkedHashMap<Object, Object>(
+                                                (java.util.Map<?, ?>) entry.getPayload());
+                                saved.put("discarded", true);
+                                entry.setPayload(saved);
+                                return messages;
+                            }
                             entry.setTool(tool);
                             entry.setPayload(payload);
                             return messages;

@@ -44,6 +44,10 @@
         "parameterTypes": []
       },
       {
+        "name": "releaseArticleLock",
+        "parameterTypes": []
+      },
+      {
         "name": "releaseLocks",
         "parameterTypes": []
       },
@@ -147,6 +151,10 @@
       },
       {
         "name": "preview",
+        "parameterTypes": []
+      },
+      {
+        "name": "previewConfig",
         "parameterTypes": []
       },
       {

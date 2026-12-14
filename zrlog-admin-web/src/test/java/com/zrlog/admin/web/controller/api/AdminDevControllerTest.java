@@ -51,7 +51,13 @@ public class AdminDevControllerTest {
                                             params.getOrDefault(
                                                     args[0].toString(), args[1].toString()));
                                 case "getHeader":
-                                    return "Host".equals(args[0]) ? "localhost:18080" : null;
+                                    return "Host".equals(args[0])
+                                            ? "localhost:18080"
+                                            : params.get(args[0]);
+                                case "getParaToInt":
+                                    return Integer.parseInt(
+                                            params.getOrDefault(
+                                                    args[0].toString(), args[1].toString()));
                                 case "getHeaderMap":
                                     return Map.of("X-Real-IP", "127.0.0.1");
                                 case "getRemoteHost":
@@ -179,6 +185,41 @@ public class AdminDevControllerTest {
             assertTrue(resources.adminResourceInfo(request(Map.of(), config)).isDevMode());
             controller(Map.of("enabled", "false"), config, ignored.dataSource()).mode();
             assertFalse(resources.adminResourceInfo(request(Map.of(), config)).isDevMode());
+        }
+    }
+
+    @Test
+    public void singleArticleRecoveryNeedsConfirmationAndMatchingOwner() throws Exception {
+        var method = AdminDevController.class.getMethod("releaseArticleLock");
+        assertEquals(HttpMethod.POST, method.getAnnotation(RequestMethod.class).method());
+        assertEquals(
+                AccountAction.SYSTEM_MANAGE, method.getAnnotation(RequiresAction.class).value());
+        try (var db = InMemoryZrLogDatabase.open()) {
+            applicationConfig = db.config();
+            var site = new WebSiteRepository(db.dataSource());
+            site.insertLock("lock_write_article_42", "owner", "time");
+            site.insertLock("lock_upgrade", "unrelated", "time");
+            var locks = controller(Map.of(), db.dataSource()).index().getData().getLocks();
+            String etag =
+                    "\""
+                            + locks.stream()
+                                    .filter(l -> l.getName().equals("write_article_42"))
+                                    .findFirst()
+                                    .orElseThrow()
+                                    .getRecoveryId()
+                            + "\"";
+            var params = new java.util.HashMap<>(Map.of("articleId", "42", "If-Match", etag));
+            assertFalse(controller(params, db.dataSource()).releaseArticleLock().getData());
+            params.put("confirmedStopped", "true");
+            params.put("If-Match", "*");
+            assertFalse(controller(params, db.dataSource()).releaseArticleLock().getData());
+            params.put("If-Match", etag);
+            assertTrue(controller(params, db.dataSource()).releaseArticleLock().getData());
+            assertFalse(controller(params, db.dataSource()).releaseArticleLock().getData());
+            assertEquals("unrelated", site.findValueByName("lock_upgrade"));
+            String audit = site.findValueByName("admin_audit_log");
+            assertTrue(audit.contains("RELEASE_ARTICLE_LOCK"));
+            assertFalse(audit.contains(etag.substring(1, etag.length() - 1)));
         }
     }
 

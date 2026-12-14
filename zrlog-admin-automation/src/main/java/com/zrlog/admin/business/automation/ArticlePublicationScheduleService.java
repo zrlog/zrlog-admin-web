@@ -42,11 +42,42 @@ public final class ArticlePublicationScheduleService implements ArticlePublicati
             long publishAt,
             AdminAuditContext context)
             throws Exception {
+        return save(actor, articleId, version, null, null, title, publishAt, context);
+    }
+
+    @Override
+    public Schedule scheduleRevision(
+            AccountAccess actor,
+            long articleId,
+            int version,
+            long draftId,
+            long draftVersion,
+            String title,
+            long publishAt,
+            AdminAuditContext context)
+            throws Exception {
+        return save(actor, articleId, version, draftId, draftVersion, title, publishAt, context);
+    }
+
+    private Schedule save(
+            AccountAccess actor,
+            long articleId,
+            int version,
+            Long draftId,
+            Long draftVersion,
+            String title,
+            long publishAt,
+            AdminAuditContext context)
+            throws Exception {
         var plan = new AutomationModels.Plan();
         plan.type = "article.publish";
         plan.name = title.length() > 160 ? title.substring(0, 160) : title;
         plan.parameters.addProperty("articleId", articleId);
         plan.parameters.addProperty("version", version);
+        if (draftId != null) {
+            plan.parameters.addProperty("draftId", draftId);
+            plan.parameters.addProperty("draftVersion", draftVersion);
+        }
         plan.schedule = new AutomationModels.Schedule();
         plan.schedule.at = publishAt;
         var previous = store.task(tasks.instanceId(actor, plan.type, plan.parameters));

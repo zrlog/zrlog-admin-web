@@ -13,6 +13,38 @@ const canCache = (response) => response && response.status === 200 && !response.
     && /^(?:text\/css|(?:text|application)\/javascript|application\/x-javascript|image\/|font\/|application\/(?:font-|x-font-|vnd\.ms-fontobject))/i
         .test(response.headers.get("Content-Type") || "");
 
+const admin = new URL("./", self.location.href);
+const writer = [...staticUrls].find(url => {
+    const file = new URL(url);
+    return file.origin === admin.origin && file.pathname.startsWith(admin.pathname + "static/js/") &&
+        /^offline-writer\.[a-f0-9]+\.js$/.test(file.pathname.split("/").pop());
+});
+const writerAvailable = async () => Boolean(writer && canCache(await (await caches.open(CACHE_NAME)).match(writer)));
+
+self.addEventListener("message", event => {
+    if (event.data !== "zrlog-offline-writer" || !event.ports[0]) return;
+    event.waitUntil(writerAvailable().then(ready => event.ports[0].postMessage(ready)));
+});
+
+// Synthesize an account-free document only on transport failure. Never store the server's HTML.
+async function writingPage(request) {
+    try {
+        return await fetch(request);
+    } catch (error) {
+        if (!await writerAvailable()) throw error;
+        const script = new URL(writer).pathname;
+        return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+            '<title>ZrLog</title><body><script src="' + script + '"></script></body>', {
+            headers: {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'",
+            },
+        });
+    }
+}
+
 self.addEventListener("install", (event) => {
     self.skipWaiting();
     event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all([...staticUrls].map(async (url) => {
@@ -35,6 +67,14 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
     const request = event.request;
+    if (writer && request.method === "GET" && request.mode === "navigate" && request.destination === "document") {
+        const url = new URL(request.url);
+        if (url.origin === admin.origin && url.pathname.startsWith(admin.pathname) &&
+            /^(?:(?:index|article-edit)(?:\.html)?)?$/.test(url.pathname.slice(admin.pathname.length))) {
+            event.respondWith(writingPage(request));
+            return;
+        }
+    }
     if (request.method !== "GET" || request.mode === "navigate" || request.destination === "document"
         || !staticUrls.has(request.url)) {
         return;

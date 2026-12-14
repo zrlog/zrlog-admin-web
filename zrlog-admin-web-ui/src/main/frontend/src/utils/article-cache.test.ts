@@ -1,6 +1,7 @@
 import {beforeEach, describe, expect, it} from "@jest/globals";
 import {ArticleDraftSyncState} from "../components/articleEdit/draft-sync/article-draft-sync-state-machine";
 import {AIProviderType} from "../type";
+import {readTabArticleDraft, writeTabArticleDraft} from "./article-draft-storage";
 import {
     articleDataToState,
     articleSaveToCache,
@@ -16,6 +17,7 @@ const cacheStorageKey = () => `${window.location.host}_cache_page_data_session_a
 describe("article cache", () => {
     beforeEach(() => {
         localStorage.clear();
+        sessionStorage.clear();
     });
 
     it("removes the exact empty draft created by the legacy mount effect", () => {
@@ -246,6 +248,13 @@ describe("article cache", () => {
         expect(state.article).toEqual(server);
         expect(state.contentConflict?.localArticle).toEqual(local);
     });
+    it("keeps long draft contents out of the shared page cache", () => {
+        const article = {logId: 7, version: 1, title: "A", markdown: "长文".repeat(50000), rubbish: true};
+        expect(articleSaveToCache(article)).toBe(true);
+        expect(localStorage.getItem(cacheStorageKey())).toBeNull();
+        expect(getLocalArticleCaches().map(row => row.article)).toEqual([article]);
+    });
+
     it("isolates two tabs' offline drafts and does not erase the other draft after a save", () => {
         const base = {logId: 7, version: 1, title: "Base", rubbish: true};
         const data = {article: base, types: [], tags: [], aiProvider: AIProviderType.OPEN_AI, aiMessages: []};
@@ -266,6 +275,70 @@ describe("article cache", () => {
         sessionStorage.setItem(ownerKey, ownerA);
         expect(articleDataToState(data).article).toEqual(mine);
         expect(getLocalArticleCaches()).toHaveLength(1);
+    });
+
+    it("retains the latest input when the same recovery link reloads and clears unchanged ancestors", () => {
+        const original = {logId: 7, version: 1, title: "A", markdown: "first", rubbish: true};
+        articleSaveToCache(original);
+        const link = getLocalArticleCaches()[0].key;
+        sessionStorage.clear();
+        restoreLocalArticleCache(link);
+        articleSaveToCache({...original, markdown: "second"});
+        restoreLocalArticleCache(link);
+        expect(getLocalArticleCaches().map(d => d.article.markdown)).toEqual(["second"]);
+        const next = getLocalArticleCaches()[0].key;
+        sessionStorage.clear();
+        restoreLocalArticleCache(next);
+        expect(getLocalArticleCaches().map(d => d.article.markdown)).toEqual(["second"]);
+        removeArticleCache(original);
+        expect(getLocalArticleCaches()).toHaveLength(0);
+        expect(Object.keys(localStorage).filter(k => k.endsWith(":local-article-cache-7"))).toHaveLength(0);
+    });
+
+    it("bounds repeated recovery of a long document without removing another writer's edits", () => {
+        const original = {logId: 9, version: 1, title: "A", markdown: "文".repeat(100000), rubbish: true};
+        articleSaveToCache(original);
+        for (let i = 0; i < 12; i++) {
+            const entries = getLocalArticleCaches();
+            expect(entries).toHaveLength(1);
+            expect(entries[0].article.markdown).toBe(original.markdown);
+            sessionStorage.clear();
+            restoreLocalArticleCache(entries[0].key);
+            expect(Object.keys(localStorage).filter(k => k.endsWith(":local-article-cache-9"))).toHaveLength(2);
+        }
+        removeArticleCache(original);
+        expect(getLocalArticleCaches()).toHaveLength(0);
+    });
+
+    it("preserves another tab's newer merge decisions even when its article text is unchanged", () => {
+        const article = {logId: 7, version: 1, title: "A", markdown: "first", rubbish: true};
+        const slot = "local-article-cache-7";
+        articleSaveToCache(article);
+        const savedKey = getLocalArticleCaches()[0].key;
+        const owner = Object.keys(sessionStorage).find(key => key.endsWith(":owner"))!;
+        const first = sessionStorage.getItem(owner)!;
+        sessionStorage.clear();
+        restoreLocalArticleCache(savedKey);
+        const second = sessionStorage.getItem(owner)!;
+        sessionStorage.setItem(owner, first);
+        writeTabArticleDraft(slot, {...readTabArticleDraft(slot)!, merge: {drafts: {title: "another choice"}}});
+        sessionStorage.setItem(owner, second);
+        removeArticleCache(article);
+        sessionStorage.setItem(owner, first);
+        expect(readTabArticleDraft(slot)?.merge).toEqual({drafts: {title: "another choice"}});
+        expect(getLocalArticleCaches().map(d => d.key)).toEqual([savedKey]);
+    });
+
+    it("retains the active tab's changes when selecting a different recovery of the same article", () => {
+        const original = {logId: 7, version: 1, title: "A", markdown: "first", rubbish: true};
+        articleSaveToCache(original, 1);
+        const link = getLocalArticleCaches()[0].key;
+        sessionStorage.clear();
+        articleSaveToCache({...original, markdown: "second"}, 2);
+        restoreLocalArticleCache(link);
+        expect(getLocalArticleCaches().map(d => d.article.markdown)).toEqual(["second", "first"]);
+        removeArticleCache(original);
+        expect(getLocalArticleCaches().map(d => d.article.markdown)).toEqual(["second"]);
     });
 
     it("recovers a closed tab's chosen draft with its base and removes that recovery only after synchronization", () => {

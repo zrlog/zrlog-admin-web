@@ -25,9 +25,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class AIConfigService {
+    static final String AI_ENABLED_KEY = "ai_enabled";
     public static final String AI_REASONING_ENABLED_KEY = "ai_reasoning_enabled";
     static final List<String> AI_WEBSITE_INFO_KEYS =
             Arrays.asList(
+                    AI_ENABLED_KEY,
                     "ai_provider",
                     "ai_model",
                     "ai_base_url",
@@ -47,14 +49,39 @@ public class AIConfigService {
     }
 
     static <T extends AIWebSiteInfo> T normalizeAIWebSiteInfo(T info) {
+        if (info.getAi_enabled() == null) info.setAi_enabled(Boolean.TRUE);
         if (info.getAi_reasoning_enabled() == null) {
             info.setAi_reasoning_enabled(Boolean.TRUE);
         }
         return info;
     }
 
+    // Settings retain the active connections. Runtime consumers receive no usable endpoint when
+    // off.
+    static <T extends AIWebSiteInfo> T runtimeSettings(T info) {
+        normalizeAIWebSiteInfo(info);
+        if (Boolean.FALSE.equals(info.getAi_enabled())) {
+            info.setAi_provider(null);
+            info.setAi_model(null);
+            info.setAi_api_key(null);
+            info.setAi_base_url(null);
+            info.setAi_image_provider(null);
+            info.setAi_image_model(null);
+            info.setAi_image_api_key(null);
+            info.setAi_image_base_url(null);
+        }
+        return info;
+    }
+
     public AIWebSiteInfo ai() {
-        return normalizeAIWebSiteInfo(queryToMap(AI_WEBSITE_INFO_KEYS, AIWebSiteInfo.class));
+        return runtimeSettings(queryToMap(AI_WEBSITE_INFO_KEYS, AIWebSiteInfo.class));
+    }
+
+    void requireEnabled() {
+        AIWebSiteInfo current = queryToMap(List.of(AI_ENABLED_KEY), AIWebSiteInfo.class);
+        if (Boolean.FALSE.equals(current.getAi_enabled())) {
+            throw new ArgsException(AI_ENABLED_KEY);
+        }
     }
 
     <T> T queryToMap(List<String> names, Class<T> clazz) {

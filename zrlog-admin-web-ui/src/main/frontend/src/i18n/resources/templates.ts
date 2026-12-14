@@ -55,6 +55,8 @@ export const zhCN = {
     },
     templateConfig: {
         title: "主题配置",
+        preview: "预览首页",
+        previewFailed: "无法加载首页预览，请检查前台服务和主题文件。",
         saved: "主题配置已保存",
         saveFailed: "主题配置保存失败，请重试",
         loadFailed: "无法加载主题配置",
@@ -125,6 +127,8 @@ export const enUS: I18nShape<typeof zhCN> = {
     },
     templateConfig: {
         title: "Theme Configuration",
+        preview: "Preview homepage",
+        previewFailed: "Could not preview the homepage. Check the blog service and theme files.",
         saved: "Theme configuration saved",
         saveFailed: "Could not save the theme configuration. Please try again.",
         loadFailed: "Could not load the theme configuration",

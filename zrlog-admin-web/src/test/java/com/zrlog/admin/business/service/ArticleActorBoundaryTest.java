@@ -66,6 +66,65 @@ public class ArticleActorBoundaryTest {
     }
 
     @Test
+    public void rollbackRestoresAutomaticAndManualDigestModes() throws Exception {
+        try (var db = open()) {
+            verifyDigestHistory(db, sqlite ? 31 : 7);
+        }
+        if (!sqlite) return;
+        try (var db = InMemoryZrLogDatabase.openWebApi()) {
+            verifyDigestHistory(db, 31);
+        }
+    }
+
+    private void verifyDigestHistory(InMemoryZrLogDatabase db, int initial) throws Exception {
+        db.loadAdminWebModules();
+        db.execute(
+                "insert into log(logId,userId,typeId,title,content,markdown,digest,extensions,version,rubbish,privacy,sticky) values(42,1,1,'First','First','First','First',?,?,false,false,0)",
+                "{\"_zrlogAutoDigest\":true,\"topic\":\"notes\"}",
+                initial);
+        var admin = db.component(AccountComponent.class).identities().account(token(1));
+        var content = db.component(ContentComponent.class);
+        var edit = new UpdateArticleRequest();
+        edit.setLogId(42);
+        edit.setTypeId(1L);
+        edit.setVersion(initial);
+        edit.setTitle("Second");
+        edit.setContent("Second");
+        edit.setMarkdown("Second");
+        edit.setDigest("Manual");
+        edit.setRubbish(false);
+        content.articles().update(admin, edit);
+        var restore = new ArticleVersionRollbackRequest();
+        restore.setLogId(42);
+        restore.setVersion(initial + 1);
+        restore.setTargetVersion(initial);
+        content.revisions().rollback(admin, restore, request());
+        assertEquals("First", db.scalar("select digest from log where logId=42"));
+        edit.setVersion(initial + 2);
+        edit.setDigest("First");
+        edit.setTitle("New");
+        edit.setContent("New");
+        edit.setMarkdown("New");
+        content.articles().update(admin, edit);
+        assertEquals("New", db.scalar("select digest from log where logId=42"));
+        restore.setVersion(initial + 3);
+        restore.setTargetVersion(initial + 1);
+        content.revisions().rollback(admin, restore, request());
+        assertEquals("Manual", db.scalar("select digest from log where logId=42"));
+        edit.setVersion(initial + 4);
+        edit.setDigest("Manual");
+        content.articles().update(admin, edit);
+        assertEquals("Manual", db.scalar("select digest from log where logId=42"));
+        assertEquals(
+                "notes",
+                com.google.gson.JsonParser.parseString(
+                                db.scalar("select extensions from log where logId=42").toString())
+                        .getAsJsonObject()
+                        .get("topic")
+                        .getAsString());
+    }
+
+    @Test
     public void explicitAuthorOwnsArticleHistoryAndAssistantDataWithoutARequestIdentity()
             throws Exception {
         try (var db = open()) {

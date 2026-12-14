@@ -3,6 +3,7 @@ import { createRoot, Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { ArticleEntry } from "./index.types";
 import ArticlePublishReviewModal from "./article-publish-review-modal";
+import { buildLineDiff } from "./markdown-diff-view";
 
 jest.mock("@zrlog/ui/antd/Input", () => ({
     __esModule: true,
@@ -15,6 +16,7 @@ jest.mock("antd", () => {
         Alert: ({ message }: { message?: React.ReactNode }) => React.createElement("div", null, message),
         Button: ({ children, icon, ...props }: any) => React.createElement("button", props, icon, children),
         Grid: { useBreakpoint: () => ({ md: true, lg: true }) },
+        Popconfirm: ({ children, onConfirm }: any) => React.cloneElement(children, { onClick: onConfirm }),
         Modal: ({ children, open, title, onCancel, onOk, okText, cancelText, okButtonProps, footer }: any) =>
             open
                 ? React.createElement(
@@ -116,14 +118,19 @@ jest.mock("../../utils/constants", () => ({
     getRes: () => ({
         common: { cancel: "Cancel", close: "Close" },
         edit: "Edit",
+        yes: "Yes",
+        no: "No",
         article: { previewSnapshot: { digest: "Summary", empty: "Empty", keywords: "Tags" } },
         articleEdit: {
+            version: { fields: { canComment: "Comments", arrange_plugin: "Plugin" } },
             publication: {
                 publicationTime: "Publication time",
                 publishNow: "Publish now",
                 publishLater: "Schedule publication",
                 schedulePublication: "Save and schedule",
                 publicationTimeHelp: "Review the saved version",
+                revisionTimeHelp: "The article stays online",
+                revisionScheduleFailed: "Schedule failed",
                 futureTimeRequired: "Choose a future time",
             },
             publishReview: {
@@ -132,6 +139,11 @@ jest.mock("../../utils/constants", () => ({
                 contentPreview: "Content Preview",
                 desktop: "Desktop",
                 mobile: "Mobile",
+                compare: "Compare",
+                published: "Published version",
+                revision: "My changes",
+                discard: "Discard changes",
+                discardFailed: "Discard failed",
                 confirm: "Confirm Publish",
                 ready: "Ready",
                 untitled: "Untitled Article",
@@ -234,9 +246,91 @@ describe("ArticlePublishReviewModal", () => {
         expect(onConfirm).toHaveBeenCalledWith(new Date(value).getTime());
     });
 
+    it("never falls back to immediate publication if scheduling a saved revision fails", async () => {
+        const onSchedule = jest.fn<Promise<boolean>, [number]>().mockResolvedValue(false);
+        const props = renderModal({
+            article: { ...completeArticle, logId: 5, draftId: 7, draftVersion: 2 },
+            published: { ...completeArticle, logId: 5, rubbish: false },
+            onSchedule,
+        });
+        const button = (text: string) =>
+            Array.from(container.querySelectorAll("button")).find((b) => b.textContent === text)!;
+        act(() => button("Schedule publication").click());
+        expect(container.textContent).toContain("The article stays online");
+        const input = container.querySelector('input[type="datetime-local"]') as HTMLInputElement;
+        const value = "2099-06-10T12:30";
+        act(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await act(async () => button("Save and schedule").click());
+        expect(onSchedule).toHaveBeenCalledWith(new Date(value).getTime());
+        expect(container.textContent).toContain("Schedule failed");
+        expect(props.onConfirm).not.toHaveBeenCalled();
+        expect(props.onOpenChange).not.toHaveBeenCalled();
+    });
+
     it("does not offer scheduling for an already published article", () => {
         renderModal({ article: { ...completeArticle, logId: 5, rubbish: false } });
         expect(container.textContent).not.toContain("Schedule publication");
+    });
+
+    it("compares a saved revision against its published metadata and body and permits retry after failure", async () => {
+        const onDiscard = jest
+            .fn<Promise<boolean>, []>()
+            .mockRejectedValueOnce(new Error("offline"))
+            .mockResolvedValueOnce(true);
+        const props = renderModal({
+            article: {
+                ...completeArticle,
+                logId: 7,
+                draftId: 4,
+                draftVersion: 0,
+                thumbnail: undefined,
+                canComment: true,
+            },
+            published: {
+                ...completeArticle,
+                logId: 7,
+                rubbish: false,
+                title: "Previous title",
+                markdown: "Original body",
+                arrange_plugin: "legacy",
+            },
+            onDiscard,
+        });
+        const button = (text: string) =>
+            Array.from(container.querySelectorAll("button")).find((b) => b.textContent === text)!;
+        expect(button("Schedule publication")).toBeUndefined();
+        act(() => button("Compare").click());
+        expect(container.textContent).toContain("--- Published version");
+        expect(container.textContent).toContain("+++ My changes");
+        expect(container.textContent).toContain("- Previous title");
+        expect(container.textContent).toContain("+ Release notes");
+        expect(container.textContent).toContain("- Cover · /release.png");
+        expect(container.textContent).toContain("- Plugin · legacy");
+        expect(container.textContent).toContain("- Comments · No");
+        expect(container.textContent).toContain("+ Comments · Yes");
+        expect(container.textContent).toContain("- Original body");
+        expect(container.textContent).toContain("+ Release body");
+        await act(async () => button("Discard changes").click());
+        expect(container.textContent).toContain("Discard failed");
+        expect(props.onOpenChange).not.toHaveBeenCalled();
+        await act(async () => button("Discard changes").click());
+        expect(props.onOpenChange).toHaveBeenCalledWith(false);
+        expect(props.onConfirm).not.toHaveBeenCalled();
+    });
+
+    it("groups unchanged regions and preserves both sides of long replacements", () => {
+        const prefix = "0123456789\n".repeat(10000);
+        const lines = buildLineDiff(prefix + "a\nb\nend", prefix + "c\nd\nend");
+        expect(lines).toEqual([
+            { type: "context", content: prefix.trimEnd().replace(/\n/g, "\n  ") },
+            { type: "remove", content: "a\n- b" },
+            { type: "add", content: "c\n+ d" },
+            { type: "context", content: "end" },
+        ]);
+        expect(buildLineDiff("end", prefix + "end")).toHaveLength(2);
     });
 
     it("blocks confirmation until the required title and category are present", () => {

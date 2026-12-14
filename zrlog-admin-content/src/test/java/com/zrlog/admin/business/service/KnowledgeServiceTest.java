@@ -164,6 +164,80 @@ public class KnowledgeServiceTest {
     }
 
     @Test
+    public void styleSamplesArePersonalEvenWhenAllContentIsAuthorized() throws Exception {
+        try (var db = database()) {
+            seed(db);
+            var admin =
+                    service(
+                            1,
+                            Set.of(
+                                    "articles:read",
+                                    "articles:all",
+                                    "articles:read_private",
+                                    "articles:read_drafts"),
+                            db.dataSource());
+            assertEquals(1, admin.styleSamples(0).articles.size());
+            assertTrue(admin.styleSamples(4).articles.isEmpty());
+            assertTrue(admin.styleSamples(2).articles.isEmpty());
+            var writer = service(2, Set.of("articles:read"), db.dataSource());
+            assertTrue(writer.styleSamples(1).articles.isEmpty());
+            db.execute("update log set markdown=? where logId=4", "字".repeat(13000));
+            assertEquals(12000, writer.styleSamples(4).articles.get(0).excerpt.length());
+            db.execute("update log set privacy=? where logId=4", true);
+            assertTrue(writer.styleSamples(4).articles.isEmpty());
+        }
+    }
+
+    @Test
+    public void filtersRepositoryTimestampsByCalendarDay() throws Exception {
+        try (var db = database()) {
+            seed(db);
+            db.execute("update log set last_update_date=? where logId=1", "2024-02-29 00:00:00");
+            var owner = service(1, Set.of("articles:read"), db.dataSource());
+            var other = service(2, Set.of("articles:read"), db.dataSource());
+            String old = "{\"updatedBefore\":\"2024-03-01\"}";
+            assertEquals(1, search(owner, old).articles.size());
+            var repo = new LogRepository(db.dataSource());
+            var log = repo.loadById(1L);
+            log.setTitle("Updated via repository");
+            repo.update(log);
+            var today = log.getUpdatedAt().toLocalDateTime().toLocalDate();
+            String current =
+                    "{\"query\":\"repository\",\"updatedFrom\":\""
+                            + today
+                            + "\",\"updatedBefore\":\""
+                            + today.plusDays(1)
+                            + "\"}";
+            assertTrue(search(owner, old).articles.isEmpty());
+            assertEquals(1, search(owner, current).articles.size());
+            assertTrue(search(other, current).articles.isEmpty());
+        }
+    }
+
+    @Test
+    public void searchByModificationDateRespectsAccessAndDateBounds() throws Exception {
+        try (var db = database()) {
+            seed(db);
+            db.execute("update log set last_update_date=?", "2024-02-29 00:00:00");
+            db.execute("update log set last_update_date=? where logId=4", "2024-03-01 00:00:00");
+            var own = service(1, Set.of("articles:read"), db.dataSource());
+            var all = service(1, Set.of("articles:read", "articles:all"), db.dataSource());
+            String period =
+                    "{\"query\":\"literal\",\"updatedFrom\":\"2024-02-29\",\"updatedBefore\":\"2024-03-01\"}";
+            var results = search(all, period).articles;
+            assertEquals(1, results.size());
+            assertEquals(1L, results.get(0).id);
+            assertEquals(0, search(all, period.replace("literal", "missing")).articles.size());
+            assertEquals(0, search(own, "{\"updatedFrom\":\"2024-03-01\"}").articles.size());
+            assertEquals(4L, search(all, "{\"updatedFrom\":\"2024-03-01\"}").articles.get(0).id);
+            for (String date : List.of("2024-03-01", "2025-01-01", "2024-02-30", "2024-2-29", ""))
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> search(all, period.replace("2024-02-29", date)));
+        }
+    }
+
+    @Test
     public void literalSearchBoundedInputsAndChunkedContent() throws Exception {
         try (InMemoryZrLogDatabase db = database()) {
             seed(db);

@@ -241,6 +241,45 @@ public class AIConnectionsTest {
     }
 
     @Test
+    public void globalSwitchDisablesRuntimeWithoutErasingConnections() throws Exception {
+        for (boolean webApi : java.util.List.of(false, true)) {
+            try (ZrLogTestDatabase db =
+                    webApi ? ZrLogTestDatabase.openWebApi() : ZrLogTestDatabase.open()) {
+                seed(db);
+                AIConfigService config = service(db);
+                assertTrue(config.ai().getAi_enabled());
+                var settings = new AIGlobalSettingsRequest();
+                settings.ai_enabled = false;
+                config.updateGlobal(settings, audit("global"), settingsService(db));
+                assertFalse(config.aiResponse().getAi_enabled());
+                assertTrue(config.aiResponse().isHasAiApiKey());
+                assertTrue(config.aiResponse().isHasAiImageApiKey());
+                assertNull(config.ai().getAi_provider());
+                assertNull(config.ai().getAi_base_url());
+                assertNull(config.ai().getAi_api_key());
+                assertNull(config.ai().getAi_image_provider());
+                assertNull(config.ai().getAi_image_base_url());
+                assertNull(config.ai().getAi_image_api_key());
+                assertThrows(ArgsException.class, () -> AIService.checkAiConfig(config.ai()));
+                var conversation =
+                        AIServiceDependencies.conversations(db.dataSource())
+                                .captureAccount(1)
+                                .getAiMessageInfoByArticleId(1L);
+                assertNull(conversation.getAi_provider());
+                assertNull(conversation.getAi_api_key());
+                config.updateGlobal(
+                        new AIGlobalSettingsRequest(), audit("global"), settingsService(db));
+                save(db, request(config.aiResponse()));
+                assertFalse(config.ai().getAi_enabled());
+                settings.ai_enabled = true;
+                config.updateGlobal(settings, audit("global"), settingsService(db));
+                assertEquals("legacy-secret", config.ai().getAi_api_key());
+                assertEquals("image-secret", config.ai().getAi_image_api_key());
+            }
+        }
+    }
+
+    @Test
     public void disablingImagesRetainsTheirConnectionAndGlobalSettingsHaveIndependentWrites()
             throws Exception {
         try (ZrLogTestDatabase db = ZrLogTestDatabase.open()) {

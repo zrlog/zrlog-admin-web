@@ -11,6 +11,7 @@ import com.zrlog.admin.business.rest.response.UpdateRecordResponse;
 import com.zrlog.admin.business.rest.response.WebsiteKvEntryResponse;
 import com.zrlog.admin.business.service.AdminAuditService;
 import com.zrlog.admin.business.service.AdminPageDataFactory;
+import com.zrlog.admin.business.service.ArticleVersionService;
 import com.zrlog.admin.business.type.AdminAuditAction;
 import com.zrlog.admin.util.DevKit;
 import com.zrlog.admin.web.annotation.RequiresAction;
@@ -34,7 +35,17 @@ public class AdminDevController extends Controller {
     private final AdminAuditService adminAuditService;
     private final WebsiteCacheService websiteCacheService;
     private final LockManager lockManager;
+    private final jakarta.inject.Provider<ArticleVersionService> revisions;
     private final AdminPageDataFactory pages;
+
+    public AdminDevController(
+            AdminPageDataFactory pages,
+            AdminAuditService adminAuditService,
+            WebsiteCacheService websiteCacheService,
+            LockManager lockManager,
+            AdminRequestIdentity requestIdentity) {
+        this(pages, adminAuditService, websiteCacheService, lockManager, requestIdentity, null);
+    }
 
     @Inject
     public AdminDevController(
@@ -42,7 +53,9 @@ public class AdminDevController extends Controller {
             AdminAuditService adminAuditService,
             WebsiteCacheService websiteCacheService,
             LockManager lockManager,
-            AdminRequestIdentity requestIdentity) {
+            AdminRequestIdentity requestIdentity,
+            jakarta.inject.Provider<ArticleVersionService> revisions) {
+        this.revisions = revisions;
         this.requestIdentity = requestIdentity;
         this.adminAuditService = adminAuditService;
         this.websiteCacheService = websiteCacheService;
@@ -57,6 +70,33 @@ public class AdminDevController extends Controller {
     public AdminPageDataResponse<Boolean> ui() {
         // A ready marker for page hydration; component fixtures live entirely in the browser.
         return pages.response(requestIdentity.optional(), Boolean.TRUE, "", "/admin/dev/ui");
+    }
+
+    @ResponseBody
+    @RequestMethod(method = HttpMethod.POST)
+    @RequiresAction(
+            value = AccountAction.SYSTEM_MANAGE,
+            descriptionKey = "system.releaseArticleLock")
+    public ApiStandardResponse<Boolean> releaseArticleLock() throws Exception {
+        int articleId = request.getParaToInt("articleId", 0);
+        String match = request.getHeader("If-Match");
+        if (!request.getParaToBool("confirmedStopped", false)
+                || match == null
+                || !match.matches("\"[A-Za-z0-9_-]{43}\"")
+                || !releaseStoppedWriter(articleId, match.substring(1, match.length() - 1))) {
+            return new ApiStandardResponse<>(Boolean.FALSE);
+        }
+        adminAuditService.record(
+                AdminAuditContexts.from(request, AdminTokenThreadLocal.getUserId()),
+                AdminAuditAction.RELEASE_ARTICLE_LOCK,
+                String.valueOf(articleId));
+        return new ApiStandardResponse<>(Boolean.TRUE);
+    }
+
+    private boolean releaseStoppedWriter(int articleId, String expected)
+            throws java.sql.SQLException {
+        if (revisions == null) return lockManager.releaseArticleLock(articleId, expected);
+        return revisions.get().releaseStoppedWriter(articleId, expected, lockManager);
     }
 
     @ResponseBody

@@ -31,6 +31,12 @@ import java.util.function.Supplier;
 public interface ContentComponent {
     AdminArticleService articles();
 
+    ArticleDraftService drafts();
+
+    ArticlePreviewService previews();
+
+    com.zrlog.admin.web.security.AdminRequestIdentity identity();
+
     ArticleQueryService queries();
 
     ArticleRevisionService revisions();
@@ -54,6 +60,8 @@ public interface ContentComponent {
     AdminArticlePinningController adminArticlePinningController();
 
     AdminArticleVersionController adminArticleVersionController();
+
+    AdminArticleDraftController adminArticleDraftController();
 
     AdminTagController adminTagController();
 
