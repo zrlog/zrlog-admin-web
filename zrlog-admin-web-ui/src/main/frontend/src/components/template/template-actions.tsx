@@ -5,10 +5,11 @@ import EyeIcon from "@zrlog/ui/icons/eye";
 import LockIcon from "@zrlog/ui/icons/lock";
 import SettingsIcon from "@zrlog/ui/icons/settings";
 import { Button, Space, Tooltip } from "antd";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import { getRes } from "../../utils/constants";
 import { postRefreshCacheSse } from "../../utils/sse-utils";
+import { HomepagePreviewDialog } from "./homepage-preview";
 import type { TemplateEntry } from "./template-model";
 import type { ApiResponse } from "../../type";
 
@@ -23,18 +24,49 @@ const TemplateActions = ({
 }) => {
     const axiosInstance = useAxiosBaseInstance();
     const [applying, setApplying] = useState(false);
+    const [previewing, setPreviewing] = useState(false);
+    const [previewHtml, setPreviewHtml] = useState<string>();
+    const previewRequest = useRef<AbortController | null>(null);
+    const closePreview = () => {
+        previewRequest.current?.abort();
+        setPreviewing(false);
+        setPreviewHtml(undefined);
+    };
+    useEffect(() => () => previewRequest.current?.abort(), []);
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 3 });
     const res = getRes().websiteTemplate;
     const query = `shortTemplate=${encodeURIComponent(template.shortTemplate)}`;
-    const preview = () => {
-        axiosInstance.post(`/api/admin/template/preview?${query}`).then(({ data }) => {
-            if (data.error) {
-                void messageApi.error(data.message);
+    const preview = async () => {
+        previewRequest.current?.abort();
+        const request = new AbortController();
+        previewRequest.current = request;
+        setPreviewing(true);
+        try {
+            const { data } = await axiosInstance.post<ApiResponse<string | null>>(
+                `/api/admin/template/preview?${query}`,
+                undefined,
+                { signal: request.signal, timeout: 15000, showError: false } as import("axios").AxiosRequestConfig
+            );
+            if (request.signal.aborted) return;
+            if (data?.error !== 0) {
+                void messageApi.error(data?.message || getRes().templateConfig.previewFailed);
+                return;
+            }
+            if (typeof data.data === "string") {
+                setPreviewHtml(data.data);
+                return;
+            }
+            if (data.data != null) {
+                setPreviewHtml("");
                 return;
             }
             window.open(document.baseURI, "_blank");
             onUpdate();
-        });
+        } catch {
+            if (!request.signal.aborted) setPreviewHtml("");
+        } finally {
+            if (!request.signal.aborted) setPreviewing(false);
+        }
     };
     const apply = () => {
         setApplying(true);
@@ -66,9 +98,16 @@ const TemplateActions = ({
             {contextHolder}
             {!template.use && (
                 <>
-                    <Button icon={<EyeIcon />} onClick={preview}>
+                    <Button icon={<EyeIcon />} loading={previewing} onClick={preview}>
                         {res.actions.preview}
                     </Button>
+                    {previewHtml !== undefined && (
+                        <HomepagePreviewDialog
+                            html={previewing ? undefined : previewHtml}
+                            onClose={closePreview}
+                            onRetry={preview}
+                        />
+                    )}
                     <Button type="primary" loading={applying} onClick={apply}>
                         {res.actions.apply}
                     </Button>

@@ -18,6 +18,7 @@ import com.zrlog.admin.web.audit.AdminAuditContexts;
 import com.zrlog.admin.web.security.AdminRequestIdentity;
 import com.zrlog.admin.web.token.AdminTokenThreadLocal;
 import com.zrlog.business.plugin.type.StaticSiteType;
+import com.zrlog.common.Constants;
 import com.zrlog.common.controller.BaseController;
 import com.zrlog.common.exception.ArgsException;
 import com.zrlog.common.rest.response.ApiStandardResponse;
@@ -30,6 +31,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 public class TemplateController extends BaseController {
@@ -75,14 +77,12 @@ public class TemplateController extends BaseController {
 
     @ResponseBody
     @RequiresAction(value = AccountAction.SITE_CONFIGURE, descriptionKey = "template.preview")
-    public ApiStandardResponse<Void> preview() {
+    public ApiStandardResponse<String> preview() throws Exception {
         if (EnvKit.isFaaSMode()) {
-            ApiStandardResponse<Void> apiStandardResponse = new ApiStandardResponse<>();
-            apiStandardResponse.setError(1);
-            apiStandardResponse.setMessage(
-                    I18nUtil.getAdminBackendStringFromRes(
-                            "admin.template.preview.error.unsupported"));
-            return apiStandardResponse;
+            // Render in this invocation without relying on a cookie reaching the public site.
+            String template =
+                    Constants.TEMPLATE_BASE_PATH + getParamWithEmptyCheck("shortTemplate");
+            return renderHomepage(template, Map.of());
         }
         String template = AdminTemplateUtils.loadTemplatePathByRequestInfo(this);
         Cookie cookie = new Cookie();
@@ -146,13 +146,19 @@ public class TemplateController extends BaseController {
     @RequestMethod(method = HttpMethod.POST)
     @RequiresAction(value = AccountAction.SITE_CONFIGURE, descriptionKey = "template.preview")
     public ApiStandardResponse<String> previewConfig() throws Exception {
+        var param = getRequestBodyWithNullCheck(UpdateTemplateConfigRequest.class);
+        return renderHomepage(param.getTemplate(), param);
+    }
+
+    private ApiStandardResponse<String> renderHomepage(
+            String template, Map<String, Object> settings) throws Exception {
         response.addHeader("Cache-Control", "private, no-store");
         response.addHeader("X-Content-Type-Options", "nosniff");
-        var param = getRequestBodyWithNullCheck(UpdateTemplateConfigRequest.class);
         var blog = previews.get();
-        if (blog == null) return new ApiStandardResponse<>("");
-        String template = param.getTemplate();
-        var values = templateService.previewSettings(template, param);
+        if (blog == null) {
+            return new ApiStandardResponse<>("");
+        }
+        var values = templateService.previewSettings(template, settings);
         return new ApiStandardResponse<>(
                 com.zrlog.admin.util.PreviewHtml.sanitize(
                         blog.renderHome(request, template, values)));
