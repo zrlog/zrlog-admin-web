@@ -9,8 +9,14 @@ import { markdownToHtmlSyncWithCallback } from "@zrlog/editor/dist/editor/utils/
 import AdminSettingsLayout from "../common/AdminSettingsLayout";
 import { SystemData } from "../../type";
 import SliderMenu from "../../layout/slider";
+import UserInfo from "../../layout/user-info";
+import { getSettingsBreadcrumb, isSettingsRoute } from "../../layout/admin-navigation-model";
 import SystemSettingsRedirect from "../website/system-settings-redirect";
 
+jest.mock("@zrlog/ui/icons/settings", () => () => null);
+jest.mock("@zrlog/ui/icons/logout", () => () => null);
+jest.mock("@zrlog/ui/icons/user", () => () => null);
+jest.mock("../../common/BackendImage", () => ({ resolveBackendImageSrc: () => undefined }));
 jest.mock("@zrlog/ui/icons/dashboard", () => () => null);
 jest.mock("@zrlog/ui/icons/container", () => () => null);
 jest.mock("@zrlog/ui/icons/info", () => () => null);
@@ -67,6 +73,8 @@ jest.mock("../../utils/account-access", () => {
 jest.mock("../../utils/constants", () => ({
     getRes: () => require("../../i18n/admin").getAdminI18n(mockLang),
     isServerDevelopmentMode: () => mockDevMode,
+    isStaticPage: () => mockStatic,
+    getBackendServerUrl: () => "/blog/",
     getRealRouteUrl: (path: string) => {
         const [pathname, query] = path.split("?");
         return `/blog/admin${pathname}${mockStatic ? ".html" : ""}${query ? `?${query}` : ""}`;
@@ -496,44 +504,125 @@ test("build details render markdown once per document and ignore replaced docume
 });
 
 test.each([false, true])(
-    "global navigation selects Settings for site and system pages (expanded=%s)",
+    "primary navigation has no settings group and links directly to each page (expanded=%s)",
     async (expanded) => {
-        for (const path of [
-            "/system",
-            "/website/admin",
-            "/system/upgrade.html",
-            "/system/proxy",
-            "/dev.html",
-            "/system/version",
-            "/upgrade",
-            "/upgrade.html",
-        ]) {
-            await act(async () =>
-                root.render(
-                    <MemoryRouter
-                        key={path}
-                        initialEntries={[path]}
-                        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-                    >
-                        <SliderMenu expanded={expanded} />
-                    </MemoryRouter>
-                )
-            );
-            expect(container.querySelector(".ant-menu-item-selected a")?.getAttribute("href")).toBe(
-                "/blog/admin/website"
-            );
-            expect(container.querySelector('a[href="/blog/admin/system"]')).toBeNull();
-            expect(container.querySelector('a[href="/blog/admin/upgrade"]')).toBeNull();
-        }
-        mockConfigure = false;
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter
+                    initialEntries={["/template-config.html"]}
+                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+                >
                     <SliderMenu expanded={expanded} />
                 </MemoryRouter>
             )
         );
-        expect(container.querySelector('a[href="/blog/admin/system"]')).not.toBeNull();
-        expect(container.querySelector('a[href="/blog/admin/website"]')).toBeNull();
+        expect(container.querySelector("nav a[aria-current=page]")?.getAttribute("href")).toBe("/blog/admin/template");
+        for (const page of ["website", "system", "upgrade", "user"]) {
+            expect(container.querySelector(`nav a[href^="/blog/admin/${page}"]`)).toBeNull();
+        }
+        for (const page of ["article", "article-type", "tag", "file-manager", "nav", "link", "plugin", "template"]) {
+            expect(
+                container.querySelector(`nav a[href="/blog/admin/${page}"]`)?.getAttribute("aria-label")
+            ).toBeTruthy();
+        }
+        if (expanded) {
+            const headings = container.querySelectorAll<HTMLButtonElement>("nav button");
+            await act(async () => headings[0].click());
+            expect(container.querySelector('nav a[href="/blog/admin/tag"]')).toBeNull();
+            expect(container.querySelector('nav a[href="/blog/admin/nav"]')).not.toBeNull();
+            expect(headings[0].getAttribute("aria-expanded")).toBe("false");
+        }
     }
 );
+
+test("only routes with secondary navigation replace the primary shell", () => {
+    for (const path of [
+        "/system",
+        "/website/admin",
+        "/system/upgrade.html",
+        "/system/proxy",
+        "/dev.html",
+        "/system/version",
+        "/upgrade",
+        "/upgrade.html",
+        "/user/security",
+        "/user/preferences/session.html",
+    ]) {
+        expect(isSettingsRoute(path)).toBe(true);
+    }
+    for (const path of [
+        "/user/applications/authorize.html",
+        "/dev/ui",
+        "/article",
+        "/website/template",
+        "/template-config",
+    ]) {
+        expect(isSettingsRoute(path)).toBe(false);
+    }
+});
+
+test.each([
+    { configure: true, manage: true, offline: false, expected: "/website" },
+    { configure: false, manage: true, offline: true, expected: "/system" },
+    { configure: false, manage: false, offline: false, expected: undefined },
+])(
+    "account menu selects the permitted settings entry and respects offline mode %j",
+    async ({ configure, manage, offline, expected }) => {
+        mockConfigure = configure;
+        mockManage = manage;
+        mockStatic = true;
+        mockLang = "zh_CN";
+        await act(async () =>
+            root.render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <UserInfo data={{ userName: "Demo", key: "demo", header: "" }} offline={offline} expanded={false} />
+                </MemoryRouter>
+            )
+        );
+        await act(async () => container.querySelector("button")!.click());
+        const href = (text: string) =>
+            Array.from(document.querySelectorAll("a"))
+                .find((item) => item.textContent === text)
+                ?.getAttribute("href");
+        expect(href("个人中心")).toBe(manage ? "/blog/admin/user.html" : undefined);
+        expect(href("系统设置")).toBe(expected ? "/blog/admin" + expected + ".html" : undefined);
+        expect(href("退出")).toBe(offline ? undefined : "/blog/admin/logout?sp=true");
+    }
+);
+
+test.each([false, true])(
+    "secondary navigation preserves the entry URL and has a direct-visit fallback (static=%s)",
+    async (staticPage) => {
+        mockStatic = staticPage;
+        const suffix = staticPage ? ".html" : "";
+        const origin = `/article${suffix}?q=one%2Btwo&page=3#latest`;
+        const settings = `/blog/admin/website${suffix}`;
+        for (const from of [undefined, origin, "//other.example", "/system"]) {
+            await act(async () =>
+                root.render(
+                    <MemoryRouter
+                        key={String(from)}
+                        initialEntries={[{ pathname: settings, state: { settingsReturnTo: from } }]}
+                        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+                    >
+                        <AdminSettingsLayout activeKey="basic">Content</AdminSettingsLayout>
+                    </MemoryRouter>
+                )
+            );
+            await act(async () =>
+                container.querySelector<HTMLAnchorElement>(`nav a[href="/blog/admin/system${suffix}"]`)!.click()
+            );
+            expect(container.querySelector(".settings-back")?.getAttribute("href")).toBe(
+                from === origin ? origin : "/blog/admin/index" + suffix
+            );
+        }
+    }
+);
+
+test("secondary pages use their section and actual page name in the website header", () => {
+    mockLang = "zh_CN";
+    expect(getSettingsBreadcrumb("/user.html")).toEqual({ group: "个人中心", title: "个人信息" });
+    expect(getSettingsBreadcrumb("/website")).toEqual({ group: "系统设置", title: "基础设置" });
+    expect(getSettingsBreadcrumb("/website/members.html")).toEqual({ group: "系统设置", title: "成员管理" });
+    expect(getSettingsBreadcrumb("/system/upgrade")).toEqual(getSettingsBreadcrumb("/website/upgrade.html"));
+});

@@ -1,7 +1,9 @@
-import {ReactNode} from "react";
-import {Card, Grid, Menu, Select, theme} from "antd";
-import {Link, useNavigate} from "react-router-dom";
-import {getRealRouteUrl} from "../../utils/constants";
+import { ReactNode, useEffect, useRef } from "react";
+import { Card, Grid, Select, theme } from "antd";
+import ArrowLeftIcon from "@zrlog/ui/icons/arrow-left";
+import { Link, useNavigate } from "react-router-dom";
+import { useSettingsReturnTo } from "../../layout/settings-return";
+import { getRealRouteUrl, getRes } from "../../utils/constants";
 import SidebarNavItem from "./SidebarNavItem";
 
 export type SettingsNavigationGroup = {
@@ -20,33 +22,45 @@ type SettingsLayoutProps = {
 };
 
 const SettingsLayout = ({
-                            activeKey,
-                            title,
-                            summary,
-                            extra,
-                            groups,
-                            children,
-                            footer,
-                            replaceNavigation = false,
-                        }: SettingsLayoutProps) => {
+    activeKey,
+    title,
+    summary,
+    extra,
+    groups,
+    children,
+    footer,
+    replaceNavigation = false,
+}: SettingsLayoutProps) => {
     const navigate = useNavigate();
+    const settingsReturnTo = useSettingsReturnTo();
+    const state = { settingsReturnTo };
     const screens = Grid.useBreakpoint();
-    const {token} = theme.useToken();
+    const { token } = theme.useToken();
     const compact = screens.md !== true;
+    const currentItem = useRef<HTMLAnchorElement>(null);
+    useEffect(() => {
+        currentItem.current?.scrollIntoView?.({ block: "nearest" });
+    }, [activeKey, compact]);
     const showTitle =
         !compact || !groups.some((group) => group.items.some((item) => item.key === activeKey && item.label === title));
     const border = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
     const height = compact && !footer ? undefined : "var(--admin-content-height)";
+    const back = (
+        <Link to={settingsReturnTo} replace className="settings-back">
+            <ArrowLeftIcon size={18} />
+            {getRes().goBack}
+        </Link>
+    );
     const options = groups.map((group) => ({
         label: group.label,
         options: group.items.map((item) => ({
             value: item.key,
-            label: <SidebarNavItem icon={item.icon} label={item.label}/>,
+            label: <SidebarNavItem icon={item.icon} label={item.label} />,
         })),
     }));
     const content = (
         <>
-            <div style={{marginBottom: token.marginLG}}>
+            <div style={{ marginBottom: token.marginLG }}>
                 {(showTitle || extra) && (
                     <div
                         style={{
@@ -59,7 +73,7 @@ const SettingsLayout = ({
                         }}
                     >
                         {showTitle && (
-                            <h2 style={{fontSize: token.fontSizeHeading5, fontWeight: 600, margin: 0}}>{title}</h2>
+                            <h2 style={{ fontSize: token.fontSizeHeading5, fontWeight: 600, margin: 0 }}>{title}</h2>
                         )}
                         {extra}
                     </div>
@@ -82,7 +96,11 @@ const SettingsLayout = ({
     );
     return (
         <Card
+            variant="borderless"
             style={{
+                border: 0,
+                borderRadius: 0,
+                boxShadow: "none",
                 height,
                 maxHeight: height,
                 minHeight: 0,
@@ -102,7 +120,8 @@ const SettingsLayout = ({
             }}
         >
             {compact ? (
-                <div style={{padding: token.padding, paddingBottom: 0, flexShrink: 0}}>
+                <div className="settings-mobile-nav">
+                    {back}
                     <Select
                         aria-label={title}
                         value={activeKey}
@@ -110,77 +129,39 @@ const SettingsLayout = ({
                         listHeight={screens.sm ? 360 : 288}
                         virtual={false}
                         getPopupContainer={(node) => node.parentElement || document.body}
-                        classNames={{popup: {root: "settings-select-popup", list: "settings-select-popup-list"}}}
+                        classNames={{ popup: { root: "settings-select-popup", list: "settings-select-popup-list" } }}
                         onChange={(key) => {
                             const item = groups.flatMap((group) => group.items).find((entry) => entry.key === key);
-                            if (item) navigate(getRealRouteUrl(item.path), {replace: replaceNavigation});
+                            if (item) navigate(getRealRouteUrl(item.path), { replace: replaceNavigation, state });
                         }}
-                        style={{width: "100%"}}
+                        style={{ flex: 1, minWidth: 0 }}
                     />
                 </div>
             ) : (
-                <nav
-                    aria-label={groups.map((group) => group.label).join(" / ")}
-                    style={{
-                        width: 248,
-                        flexShrink: 0,
-                        background: token.colorFillQuaternary,
-                        borderRight: border,
-                        padding: token.padding,
-                        minHeight: 0,
-                        overflow: "auto",
-                    }}
-                >
-                    {groups.map((group, index) => (
-                        <div key={group.label}>
-                            {index > 0 && <div style={{borderTop: border, margin: `${token.marginXS}px 0`}}/>}
-                            <div
-                                style={{
-                                    color: token.colorTextTertiary,
-                                    fontSize: token.fontSizeSM,
-                                    lineHeight: "20px",
-                                    padding: `0 ${token.paddingSM}px`,
-                                    marginBottom: token.marginXXS,
-                                }}
-                            >
-                                {group.label}
+                <aside className="settings-sidebar">
+                    <div className="settings-return">{back}</div>
+                    <nav aria-label={groups.map((group) => group.label).join(" / ")}>
+                        {groups.map((group) => (
+                            <div key={group.label} className="settings-group">
+                                <div className="settings-heading">{group.label}</div>
+                                {group.items.map((item) => (
+                                    <Link
+                                        key={item.key}
+                                        ref={item.key === activeKey ? currentItem : undefined}
+                                        className="admin-nav-item"
+                                        to={getRealRouteUrl(item.path)}
+                                        replace={replaceNavigation}
+                                        state={state}
+                                        aria-current={item.key === activeKey ? "page" : undefined}
+                                    >
+                                        {item.icon}
+                                        <span>{item.label}</span>
+                                    </Link>
+                                ))}
                             </div>
-                            <Menu
-                                selectedKeys={[activeKey]}
-                                mode="inline"
-                                inlineIndent={0}
-                                style={{borderInlineEnd: "none", background: "transparent"}}
-                                items={group.items.map((item) => ({
-                                    key: item.key,
-                                    style: {
-                                        height: token.controlHeight,
-                                        marginInline: 0,
-                                        paddingLeft: token.paddingSM,
-                                        width: "100%",
-                                    },
-                                    label: (
-                                        <Link
-                                            to={getRealRouteUrl(item.path)}
-                                            replace={replaceNavigation}
-                                            aria-current={item.key === activeKey ? "page" : undefined}
-                                            style={{
-                                                color: token.colorText,
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                justifyContent: "flex-start",
-                                                width: "100%",
-                                                height: "100%",
-                                                textAlign: "left",
-                                            }}
-                                        >
-                                            <SidebarNavItem icon={item.icon} label={item.label}/>
-                                        </Link>
-                                    ),
-                                }))}
-                            />
-                        </div>
-                    ))}
-                </nav>
+                        ))}
+                    </nav>
+                </aside>
             )}
             <div
                 key={activeKey}
@@ -192,7 +173,7 @@ const SettingsLayout = ({
                     padding: footer ? 0 : token.padding,
                     paddingBottom: 0,
                     overflow: footer ? "hidden" : compact ? "visible" : "auto",
-                    ...(footer && {display: "flex", flexDirection: "column"}),
+                    ...(footer && { display: "flex", flexDirection: "column" }),
                 }}
             >
                 {footer ? (

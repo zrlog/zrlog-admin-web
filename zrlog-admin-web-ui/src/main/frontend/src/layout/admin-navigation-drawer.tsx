@@ -1,89 +1,30 @@
 import CloseIcon from "@zrlog/ui/icons/close";
-import {Button, Drawer} from "antd";
-import {FunctionComponent, ReactNode} from "react";
-import {useTheme} from "antd-style";
+import { Drawer } from "antd";
+import { ReactNode } from "react";
+import { getRes } from "../utils/constants";
 
 type AdminNavigationDrawerProps = {
     open: boolean;
     width: number;
-    dark: boolean;
-    closeLabel: string;
-    brand: ReactNode;
     onClose: () => void;
     children: ReactNode;
 };
 
-const AdminNavigationDrawer: FunctionComponent<AdminNavigationDrawerProps> = ({
-                                                                                  open,
-                                                                                  width,
-                                                                                  closeLabel,
-                                                                                  brand,
-                                                                                  onClose,
-                                                                                  children,
-                                                                              }) => {
-    const theme = useTheme();
-    const borderSecondary = `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorderSecondary}`;
-
-    return (
-        <Drawer
-            placement="left"
-            open={open}
-            onClose={onClose}
-            closable={false}
-            getContainer={false}
-            width={width}
-            title={
-                <div className="sidebar-drawer-header">
-                    {brand}
-                    <Button
-                        type="text"
-                        className="sidebar-drawer-close"
-                        aria-label={closeLabel}
-                        onClick={onClose}
-                        icon={<CloseIcon style={{fontSize: 18}}/>}
-                    />
-                </div>
-            }
-            className="admin-navigation-drawer"
-            rootStyle={{
-                position: "fixed",
-                top: 0,
-                left: 0,
-                height: "100dvh",
-                maxHeight: "100dvh",
-            }}
-            styles={{
-                header: {
-                    padding: 0,
-                    borderBottom: borderSecondary,
-                    background: theme.colorBgElevated,
-                    flexShrink: 0,
-                },
-                body: {
-                    display: "flex",
-                    flexDirection: "column",
-                    flex: 1,
-                    minHeight: 0,
-                    padding: "10px 0 0",
-                    background: theme.colorBgElevated,
-                    overflow: "hidden",
-                },
-                content: {
-                    display: "flex",
-                    flexDirection: "column",
-                    height: "100dvh",
-                    maxHeight: "100dvh",
-                },
-                wrapper: {
-                    height: "100dvh",
-                    maxHeight: "100dvh",
-                    boxShadow: theme.boxShadowSecondary,
-                },
-            }}
-        >
-            <div className="sidebar-shell">{children}</div>
-        </Drawer>
-    );
-};
+const AdminNavigationDrawer = ({ open, width, onClose, children }: AdminNavigationDrawerProps) => (
+    <Drawer
+        placement="left"
+        open={open}
+        onClose={onClose}
+        closeIcon={<CloseIcon style={{ fontSize: 18 }} />}
+        closable={{ placement: "end", "aria-label": getRes().common.close }}
+        getContainer={false}
+        size={width}
+        title={getRes().common.management}
+        rootStyle={{ position: "fixed", height: "100dvh" }}
+        styles={{ body: { padding: 0, overflow: "hidden" } }}
+    >
+        {children}
+    </Drawer>
+);
 
 export default AdminNavigationDrawer;
