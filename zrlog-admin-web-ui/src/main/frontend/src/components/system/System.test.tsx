@@ -7,8 +7,10 @@ import System from "./index";
 import Version from "./Version";
 import { markdownToHtmlSyncWithCallback } from "@zrlog/editor/dist/editor/utils/marked-utils";
 import AdminSettingsLayout from "../common/AdminSettingsLayout";
+import UserSettingsLayout from "../common/UserSettingsLayout";
 import { SystemData } from "../../type";
 import SliderMenu from "../../layout/slider";
+import { SidebarExpanded, useSidebarPreference } from "../../layout/sidebar-state";
 import UserInfo from "../../layout/user-info";
 import { getSettingsBreadcrumb, isSettingsRoute } from "../../layout/admin-navigation-model";
 import SystemSettingsRedirect from "../website/system-settings-redirect";
@@ -535,6 +537,37 @@ test.each([false, true])(
     }
 );
 
+test.each([true, false])(
+    "all three sidebars use the same menu icon size and labels (expanded=%s)",
+    async (expanded) => {
+        await act(async () =>
+            root.render(
+                <MemoryRouter
+                    initialEntries={["/index"]}
+                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+                >
+                    <SidebarExpanded.Provider value={expanded}>
+                        <SliderMenu expanded={expanded} />
+                        <UserSettingsLayout activeKey="profile">Profile</UserSettingsLayout>
+                        <AdminSettingsLayout activeKey="basic">Settings</AdminSettingsLayout>
+                    </SidebarExpanded.Provider>
+                </MemoryRouter>
+            )
+        );
+        const menus = container.querySelectorAll("nav");
+        expect(menus).toHaveLength(3);
+        menus.forEach((menu) => {
+            expect(menu.querySelectorAll('a[aria-current="page"]')).toHaveLength(1);
+            menu.querySelectorAll("a").forEach((link) => {
+                const icon = link.querySelector<HTMLElement>(".admin-nav-icon");
+                expect(icon?.style.fontSize).toBe(expanded ? "18px" : "20px");
+                expect(link.getAttribute("aria-label")).toBeTruthy();
+                expect(link.textContent).toBe(expanded ? link.getAttribute("aria-label") : "");
+            });
+        });
+    }
+);
+
 test("only routes with secondary navigation replace the primary shell", () => {
     for (const path of [
         "/system",
@@ -625,4 +658,47 @@ test("secondary pages use their section and actual page name in the website head
     expect(getSettingsBreadcrumb("/website")).toEqual({ group: "系统设置", title: "基础设置" });
     expect(getSettingsBreadcrumb("/website/members.html")).toEqual({ group: "系统设置", title: "成员管理" });
     expect(getSettingsBreadcrumb("/system/upgrade")).toEqual(getSettingsBreadcrumb("/website/upgrade.html"));
+});
+
+test("secondary navigation shares the saved sidebar state without remounting the form", async () => {
+    const Shell = ({ user }: { user: number }) => {
+        const { collapsed, toggleSidebar } = useSidebarPreference("/blog/", user);
+        return (
+            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <button id="toggle" onClick={toggleSidebar} />
+                <SidebarExpanded.Provider value={!collapsed}>
+                    <AdminSettingsLayout activeKey="basic">
+                        <input id="draft" />
+                    </AdminSettingsLayout>
+                </SidebarExpanded.Provider>
+            </MemoryRouter>
+        );
+    };
+    const renderShell = async (user: number, key: string) => {
+        await act(async () => root.render(<Shell key={key} user={user} />));
+    };
+    const sidebar = () => container.querySelector(".settings-sidebar")!;
+    const toggle = async () => {
+        await act(async () => container.querySelector<HTMLButtonElement>("#toggle")!.click());
+    };
+    await renderShell(7, "initial");
+    const links = Array.from(sidebar().querySelectorAll("a"), (a) => [a.getAttribute("href"), a.textContent]);
+    const input = container.querySelector<HTMLInputElement>("#draft")!;
+    input.value = "unsaved";
+    await toggle();
+    expect(sidebar().getAttribute("data-expanded")).toBe("false");
+    expect(sidebar().textContent).toBe("");
+    expect(
+        Array.from(sidebar().querySelectorAll("a"), (a) => [a.getAttribute("href"), a.getAttribute("aria-label")])
+    ).toEqual(links);
+    expect(container.querySelector<HTMLInputElement>("#draft")!.value).toBe("unsaved");
+    await renderShell(7, "reload");
+    expect(sidebar().getAttribute("data-expanded")).toBe("false");
+    await renderShell(8, "reload");
+    expect(sidebar().getAttribute("data-expanded")).toBe("true");
+    await renderShell(7, "reload");
+    expect(sidebar().getAttribute("data-expanded")).toBe("false");
+    await toggle();
+    expect(sidebar().getAttribute("data-expanded")).toBe("true");
+    localStorage.removeItem("zrlog:admin:sidebar-collapsed:/blog/:7");
 });

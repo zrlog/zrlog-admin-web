@@ -1,21 +1,19 @@
-import { ReactNode, useEffect, useRef } from "react";
-import { Card, Grid, Select, theme } from "antd";
+import { ReactNode, useContext } from "react";
+import { Card, Grid, Select, theme, Tooltip } from "antd";
 import ArrowLeftIcon from "@zrlog/ui/icons/arrow-left";
 import { Link, useNavigate } from "react-router-dom";
+import { SidebarExpanded } from "../../layout/sidebar-state";
 import { useSettingsReturnTo } from "../../layout/settings-return";
 import { getRealRouteUrl, getRes } from "../../utils/constants";
 import SidebarNavItem from "./SidebarNavItem";
+import SidebarNavigation, { SidebarGroup } from "./SidebarNavigation";
 
-export type SettingsNavigationGroup = {
-    label: string;
-    items: Array<{ key: string; label: string; path: string; icon?: ReactNode }>;
-};
 type SettingsLayoutProps = {
     activeKey: string;
     title: string;
     summary?: ReactNode;
     extra?: ReactNode;
-    groups: SettingsNavigationGroup[];
+    groups: SidebarGroup[];
     children: ReactNode;
     footer?: ReactNode;
     replaceNavigation?: boolean;
@@ -37,19 +35,19 @@ const SettingsLayout = ({
     const screens = Grid.useBreakpoint();
     const { token } = theme.useToken();
     const compact = screens.md !== true;
-    const currentItem = useRef<HTMLAnchorElement>(null);
-    useEffect(() => {
-        currentItem.current?.scrollIntoView?.({ block: "nearest" });
-    }, [activeKey, compact]);
+    const sidebarExpanded = useContext(SidebarExpanded);
+    const expanded = compact || sidebarExpanded;
     const showTitle =
         !compact || !groups.some((group) => group.items.some((item) => item.key === activeKey && item.label === title));
     const border = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
     const height = compact && !footer ? undefined : "var(--admin-content-height)";
     const back = (
-        <Link to={settingsReturnTo} replace className="settings-back">
-            <ArrowLeftIcon size={18} />
-            {getRes().goBack}
-        </Link>
+        <Tooltip title={expanded ? null : getRes().goBack} placement="right" trigger={["hover", "focus"]}>
+            <Link to={settingsReturnTo} replace className="settings-back" aria-label={getRes().goBack}>
+                <ArrowLeftIcon size={18} />
+                {expanded && getRes().goBack}
+            </Link>
+        </Tooltip>
     );
     const options = groups.map((group) => ({
         label: group.label,
@@ -138,29 +136,15 @@ const SettingsLayout = ({
                     />
                 </div>
             ) : (
-                <aside className="settings-sidebar">
+                <aside className="settings-sidebar" data-expanded={expanded}>
                     <div className="settings-return">{back}</div>
-                    <nav aria-label={groups.map((group) => group.label).join(" / ")}>
-                        {groups.map((group) => (
-                            <div key={group.label} className="settings-group">
-                                <div className="settings-heading">{group.label}</div>
-                                {group.items.map((item) => (
-                                    <Link
-                                        key={item.key}
-                                        ref={item.key === activeKey ? currentItem : undefined}
-                                        className="admin-nav-item"
-                                        to={getRealRouteUrl(item.path)}
-                                        replace={replaceNavigation}
-                                        state={state}
-                                        aria-current={item.key === activeKey ? "page" : undefined}
-                                    >
-                                        {item.icon}
-                                        <span>{item.label}</span>
-                                    </Link>
-                                ))}
-                            </div>
-                        ))}
-                    </nav>
+                    <SidebarNavigation
+                        label={groups.map((group) => group.label).join(" / ")}
+                        expanded={expanded}
+                        activeKey={activeKey}
+                        groups={groups}
+                        linkProps={{ replace: replaceNavigation, state }}
+                    />
                 </aside>
             )}
             <div

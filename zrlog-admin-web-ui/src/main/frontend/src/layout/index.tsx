@@ -28,6 +28,8 @@ import { useAssistantNotices } from "./use-assistant-notices";
 import { syncMessageCenterNotices } from "../utils/message-center-notice-sync";
 import { getNavigation, getNavigationPath, getSettingsBreadcrumb, isSettingsRoute } from "./admin-navigation-model";
 import { SettingsOrigin } from "./settings-return";
+import { SidebarExpanded, useSidebarPreference } from "./sidebar-state";
+import { getContextPath } from "../utils/helpers";
 import {
     getMessageCenterStatus,
     MessageCenterStatus,
@@ -64,10 +66,11 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const location = useLocation();
     const axiosInstance = useAxiosBaseInstance();
     const [drawerOpen, setDrawerOpen] = useState(false);
-    const [collapsed, setCollapsed] = useState(false);
+    const { collapsed, toggleSidebar } = useSidebarPreference(getContextPath(), basicUserInfo.userId);
     const secondary = isSettingsRoute(location.pathname);
     const hidePrimaryNavigation = fullScreen || secondary;
-    const drawerMode = screens.lg !== true;
+    const showSidebar = secondary ? screens.md === true : screens.lg === true;
+    const drawerMode = !secondary && !showSidebar;
     const previousPage = useRef<string>();
     const [messageCenterLoading, setMessageCenterLoading] = useState(false);
     const [messageCenterStatus, setMessageCenterStatus] = useState(messageCenter || getMessageCenterStatus());
@@ -149,7 +152,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const mainHeight = `calc(100dvh - ${headerHeight}px)`;
     const panelWidth = 240;
     const siderWidth = collapsed ? NAVIGATION_SIZE : panelWidth;
-    const expanded = secondary || drawerMode || !collapsed;
+    const expanded = !showSidebar || !collapsed;
     const res = getRes();
     const { primary, groups } = getNavigation();
     const path = getNavigationPath(location.pathname);
@@ -166,7 +169,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     };
     const toggleNavigation = () => {
         if (drawerMode) setDrawerOpen((open) => !open);
-        else setCollapsed((closed) => !closed);
+        else toggleSidebar();
     };
     const navigation = (
         <div className="sidebar-shell">
@@ -195,7 +198,8 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                 className={getAppState().theme === "default" ? "admin-material-shell" : undefined}
                 style={
                     {
-                        "--admin-panel-width": panelWidth + "px",
+                        "--admin-panel-width": siderWidth + "px",
+                        "--admin-sidebar-duration": theme.motionDurationMid,
                         "--admin-navigation-size": NAVIGATION_SIZE + "px",
                     } as CSSProperties
                 }
@@ -242,7 +246,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                         backgroundColor: theme.colorBgContainer,
                         backdropFilter: "blur(20px) saturate(180%)",
                         WebkitBackdropFilter: "blur(20px) saturate(180%)",
-                        padding: mobileMode ? "0 8px 0 14px" : drawerMode ? "0 20px" : "0 20px 0 0",
+                        padding: mobileMode ? "0 8px 0 14px" : !showSidebar ? "0 20px" : "0 20px 0 0",
                         boxSizing: "border-box",
                         borderBottom: borderSecondary,
                     }}
@@ -251,7 +255,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                         <div
                             className="admin-site"
                             data-expanded={expanded}
-                            style={{ width: drawerMode || !expanded ? undefined : panelWidth }}
+                            style={{ width: showSidebar && expanded ? panelWidth : undefined }}
                         >
                             <a
                                 className="admin-site-link"
@@ -266,7 +270,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                                 </span>
                                 {expanded && <span className="admin-site-name">{res.websiteTitle}</span>}
                             </a>
-                            {!secondary && (
+                            {(drawerMode || showSidebar) && (
                                 <NavigationTriggerButton
                                     drawerMode={drawerMode}
                                     expanded={drawerMode ? drawerOpen : expanded}
@@ -274,7 +278,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                                 />
                             )}
                         </div>
-                        {(!drawerMode || (secondary && screens.md)) && (
+                        {showSidebar && (
                             <div className="admin-breadcrumb">
                                 {sectionTitle && <span>{sectionTitle} / </span>}
                                 <strong aria-current="page">{getPageTitle()}</strong>
@@ -356,7 +360,11 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                             }
                         >
                             {loading && <MyLoadingComponent mode="delayed" />}
-                            <SettingsOrigin.Provider value={previousPage.current}>{children}</SettingsOrigin.Provider>
+                            <SidebarExpanded.Provider value={expanded}>
+                                <SettingsOrigin.Provider value={previousPage.current}>
+                                    {children}
+                                </SettingsOrigin.Provider>
+                            </SidebarExpanded.Provider>
                         </Content>
                     </Layout>
                 </Layout>

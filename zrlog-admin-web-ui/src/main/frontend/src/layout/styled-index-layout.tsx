@@ -478,12 +478,17 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
 
     .admin-breadcrumb {
         padding-inline-start: 14px;
-        font-size: 15px;
+        font-size: 14px;
     }
 
     .admin-breadcrumb span {
         color: ${(props) => props.textSecondaryColor};
         margin-right: 6px;
+    }
+
+    .admin-breadcrumb strong {
+        font-size: 18px;
+        font-weight: 600;
     }
 
     @media (max-width: 991px) {
@@ -509,17 +514,17 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
         background: ${(props) => props.colorBgContainer};
     }
 
-    .admin-nav,
-    .settings-sidebar nav {
+    .admin-nav {
         flex: 1;
         min-height: 0;
-        overflow: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
         overscroll-behavior: contain;
         scrollbar-width: thin;
         padding: 16px 10px;
     }
 
-    .admin-nav-heading,
+    :where(button).admin-nav-heading,
     .admin-account-button {
         background: transparent;
         font: inherit;
@@ -539,40 +544,35 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
         font-weight: 500;
     }
 
-    .admin-nav-group {
+    .admin-nav-group:not(:first-child) {
         margin-top: 14px;
     }
 
     .admin-nav-item {
-        overflow-wrap: anywhere;
+        font-weight: 400;
     }
 
-    .admin-nav-item .anticon {
+    /* Labels appear before the sidebar finishes expanding. Keep row heights stable. */
+    .admin-nav-item,
+    .settings-back,
+    .admin-nav-heading {
+        white-space: nowrap;
+        overflow: clip;
+    }
+
+    .admin-nav-icon {
+        display: inline-flex;
         flex-shrink: 0;
     }
 
     .admin-nav-heading {
         justify-content: space-between;
-    }
-
-    .settings-heading {
-        padding-inline: 14px;
-        display: flex;
-        align-items: center;
-    }
-
-    .admin-nav-heading,
-    .settings-heading {
         min-height: 32px;
         font-size: 12px;
         color: ${(props) => props.textSecondaryColor};
     }
 
-    .settings-group + .settings-group {
-        margin-top: 12px;
-    }
-
-    .admin-nav-heading::after {
+    button.admin-nav-heading::after {
         content: "";
         width: 6px;
         height: 6px;
@@ -586,7 +586,7 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
     }
 
     .admin-nav-item:hover,
-    .admin-nav-heading:hover,
+    button.admin-nav-heading:hover,
     .admin-account-button:hover,
     .admin-account-button.ant-dropdown-open,
     .settings-back:hover {
@@ -612,12 +612,13 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
         filter: brightness(1.08);
     }
 
-    .admin-nav[data-expanded="false"] .admin-nav-item {
+    .admin-nav[data-expanded="false"] .admin-nav-item,
+    .settings-sidebar[data-expanded="false"] .settings-back {
         padding: 0;
         justify-content: center;
     }
 
-    .admin-nav[data-expanded="false"] .admin-nav-group {
+    .admin-nav[data-expanded="false"] .admin-nav-group:not(:first-child) {
         margin-top: 8px;
         padding-top: 8px;
         border-top: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
@@ -659,9 +660,17 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
 
     .settings-sidebar {
         width: var(--admin-panel-width);
+        transition: width var(--admin-sidebar-duration);
+        overflow: hidden;
         box-sizing: border-box;
         flex: none;
         border-right: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .settings-sidebar {
+            transition: none;
+        }
     }
 
     .settings-return {

@@ -8,6 +8,7 @@ import { getBackendServerUrl, getRealRouteUrl, getRes, isStaticPage } from "../u
 import { BasicUserInfo } from "../type";
 import { tryBlock } from "../utils/helpers";
 import { resolveBackendImageSrc } from "../common/BackendImage";
+import { SIDEBAR_ICON_SIZE } from "../components/common/SidebarNavigation";
 import { announceAccountChange } from "../utils/account-change";
 import { canAccessPage } from "../utils/account-access";
 import { isFeaturePathEnabled } from "../utils/module-capabilities";
@@ -59,7 +60,7 @@ const UserInfo = ({ data, offline, expanded }: UserInfoProps) => {
                 placement="topLeft"
                 menu={{ items }}
                 disabled={!items.length}
-                styles={{ root: { minWidth: 188 } }}
+                styles={{ root: { minWidth: 188 }, itemIcon: { fontSize: SIDEBAR_ICON_SIZE.labeled } }}
             >
                 <button type="button" aria-haspopup="menu" aria-label={data.userName} className="admin-account-button">
                     <Avatar
@@ -74,7 +75,7 @@ const UserInfo = ({ data, offline, expanded }: UserInfoProps) => {
                                 <strong>{data.userName}</strong>
                                 {data.role && <small>{res.access.roles[data.role]}</small>}
                             </span>
-                            <SettingsIcon style={{ fontSize: 18 }} />
+                            <SettingsIcon style={{ fontSize: SIDEBAR_ICON_SIZE.labeled }} />
                         </>
                     )}
                 </button>
