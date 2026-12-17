@@ -14,7 +14,7 @@ import { SystemData } from "../../type";
 import SliderMenu from "../../layout/slider";
 import { SidebarExpanded, useSidebarPreference } from "../../layout/sidebar-state";
 import UserInfo from "../../layout/user-info";
-import { getSettingsSection, isSettingsRoute } from "../../layout/admin-navigation-model";
+import { getSettingsPageTitle, getSettingsSection, isSettingsRoute } from "../../layout/admin-navigation-model";
 import SystemSettingsRedirect from "../website/system-settings-redirect";
 
 jest.mock("@zrlog/ui/icons/settings", () => () => null);
@@ -653,6 +653,15 @@ test.each([false, true])(
         }
     }
 );
+
+test("the loading header already names the current settings page", () => {
+    mockLang = "zh_CN";
+    expect(getSettingsPageTitle("/website")).toBe("基础设置");
+    expect(getSettingsPageTitle("/website.html?tab=basic")).toBe("基础设置");
+    expect(getSettingsPageTitle("/website/blog")).toBe("博客设置");
+    expect(getSettingsPageTitle("/user/preferences/writing")).toBe("文章编辑");
+    expect(getSettingsPageTitle("/website/upgrade.html")).toBe("更新设置");
+});
 
 test("the global header identifies the section without repeating the settings page title", () => {
     mockLang = "zh_CN";

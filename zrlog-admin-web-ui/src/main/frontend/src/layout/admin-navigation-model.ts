@@ -1,5 +1,6 @@
 import type { AdminDashboardRouteIconKey } from "../components/admin-dashboard-routes";
-import { USER_ROUTES } from "../utils/account-page-routes";
+import { getAdminSettingsItems } from "../utils/settings-navigation";
+import { getAccountPage, USER_ROUTES } from "../utils/account-page-routes";
 import { getRes } from "../utils/constants";
 
 export const isSettingsRoute = (pathname: string) => {
@@ -60,4 +61,15 @@ export const getSettingsSection = (pathname: string) => {
     return path === USER_ROUTES.profile || path.startsWith(USER_ROUTES.profile + "/")
         ? common.personalCenter
         : common.settings;
+};
+
+// The shell renders before the lazy settings page can mount its header portal.
+export const getSettingsPageTitle = (pathname: string) => {
+    const path = getNavigationPath(pathname.split(/[?#]/)[0]);
+    const res = getRes();
+    if (path === "/upgrade") return res.upgrade.wizard;
+    const account = getAccountPage(path);
+    if (account) return account.title(res);
+    const target = path === "/website/upgrade" ? "/system/upgrade" : path;
+    return getAdminSettingsItems().find((item) => item.path === target)?.text ?? getSettingsSection(path);
 };

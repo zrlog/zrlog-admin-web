@@ -195,13 +195,14 @@ const ProxySettings = ({
                         {failure && <Alert type="error" showIcon title={failure} role="alert" />}
                         <Form form={form} layout="vertical" id={formId} initialValues={settings} onFinish={save}>
                             <SettingItem
-                                stacked
                                 name="url"
                                 label={text.url}
-                                extra={
+                                description={
                                     <>
                                         {text.urlHint}
-                                        {proxyVariables.length > 0 && <div>{hint(proxyVariables.join(" / "))}</div>}
+                                        {proxyVariables.length > 0 && (
+                                            <span style={{ display: "block" }}>{hint(proxyVariables.join(" / "))}</span>
+                                        )}
                                     </>
                                 }
                                 rules={[
@@ -220,13 +221,14 @@ const ProxySettings = ({
                                 />
                             </SettingItem>
                             <SettingItem
-                                stacked
                                 name="noProxy"
                                 label={text.noProxy}
-                                extra={
+                                description={
                                     <>
                                         {text.noProxyHint}
-                                        {settings.noProxyVariable && <div>{hint(settings.noProxyVariable)}</div>}
+                                        {settings.noProxyVariable && (
+                                            <span style={{ display: "block" }}>{hint(settings.noProxyVariable)}</span>
+                                        )}
                                     </>
                                 }
                                 rules={[

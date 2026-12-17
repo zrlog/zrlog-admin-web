@@ -18,7 +18,6 @@ const AuditTrail = ({ data }: { data?: { auditLogs?: AdminAuditLogEntry[]; loadi
         }
         bordered={false}
         className="dashboard-card"
-        styles={{ body: { padding: 20 } }}
     >
         <AuditTimeline logs={(data?.auditLogs || []).slice(0, 3)} loading={data?.loading} />
     </Card>

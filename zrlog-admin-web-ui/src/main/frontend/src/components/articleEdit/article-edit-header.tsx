@@ -1,3 +1,4 @@
+import { adminType } from "../../base/admin-metrics";
 import Tag from "@zrlog/ui/antd/Tag";
 import LockIcon from "@zrlog/ui/icons/lock";
 import StarIcon from "@zrlog/ui/icons/star";
@@ -210,8 +211,7 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
                         defaultValue={state.article.title ? state.article.title : undefined}
                         onChange={(e) => onValuesChange({ title: e })}
                         style={{
-                            fontSize: 22,
-                            fontWeight: 500,
+                            ...adminType.page,
                             paddingInline: screens.sm ? undefined : 6,
                             textOverflow: "ellipsis",
                         }}

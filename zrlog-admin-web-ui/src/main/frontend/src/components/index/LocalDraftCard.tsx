@@ -73,7 +73,6 @@ const LocalDraftCard: FunctionComponent<LocalDraftCardProps> = ({ localDrafts, o
             }
             bordered={false}
             className="dashboard-card"
-            styles={{ body: { padding: token.paddingLG } }}
         >
             {localDraft && article ? (
                 <div style={{ display: "grid", gap: token.marginSM }}>

@@ -181,6 +181,7 @@ const AIForm = ({
                     <Switch aria-label={res.aiEnabled} />
                 </SettingItem>
                 <SettingItem
+                    wideControl
                     name="ai_max_completion_tokens"
                     label={res.aiMaxCompletionTokens}
                     description={res.aiMaxCompletionTokensTip}

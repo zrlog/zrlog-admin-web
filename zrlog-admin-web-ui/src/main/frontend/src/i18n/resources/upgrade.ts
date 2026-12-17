@@ -85,7 +85,8 @@ export const zhCN = {
         },
     },
     websiteUpgrade: {
-        manageUpdates: "在助手中管理检查更新和自动升级",
+        updateSchedule: "检查更新和自动升级",
+        manageUpdates: "在助手中管理",
         title: "更新设置",
         summary: "定时检查不会自动安装新版本",
         autoCheckCycle: "自动检查周期",
@@ -186,10 +187,11 @@ export const enUS: I18nShape<typeof zhCN> = {
         },
     },
     websiteUpgrade: {
-        manageUpdates: "Manage update checks and automatic upgrades in Assistant",
+        updateSchedule: "Update checks and automatic upgrades",
+        manageUpdates: "Manage in Assistant",
         title: "Update Settings",
         summary: "Scheduled checks look for new versions without installing them",
-        autoCheckCycle: "Auto Check Interval",
+        autoCheckCycle: "Automatic check interval",
         cycle: {
             oneDay: "One Day",
             oneWeek: "One Week",

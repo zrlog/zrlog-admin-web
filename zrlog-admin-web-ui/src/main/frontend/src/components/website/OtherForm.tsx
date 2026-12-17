@@ -17,13 +17,7 @@ import { Other } from "./index";
 import { getAppState } from "../../base/ConfigProviderApp";
 import PreviewConfig from "../template/preview-config";
 import { useTheme } from "antd-style";
-import { useResponsiveFormLayout } from "../../utils/responsive-form";
 import WebsiteSubmitBar from "./WebsiteSubmitBar";
-
-const layout = {
-    labelCol: { span: 8 },
-    wrapperCol: { span: 16 },
-};
 
 type RobotsGroup = {
     agents: string[];
@@ -111,7 +105,6 @@ const OtherForm = ({
     const theme = useTheme();
     const formId = useId();
     const draft = useSettingsDraft(form, data, () => setState(data));
-    const { formLayout } = useResponsiveFormLayout(layout);
 
     const border = `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorder}`;
     const aiCrawlerPolicySnippet = getRes().websiteOther.aiCrawlerTrainingPolicySnippet;
@@ -210,7 +203,7 @@ const OtherForm = ({
         <Form
             id={formId}
             form={form}
-            {...formLayout}
+            layout="vertical"
             disabled={offline || offlineData || loading}
             initialValues={data}
             onValuesChange={(_k, v) => setState((prevState) => ({ ...prevState, ...v }))}
@@ -234,7 +227,7 @@ const OtherForm = ({
             >
                 <TextArea rows={7} />
             </SettingItem>
-            <PreviewConfig contentType={"html"} value={state.webCm} style={{ border: border }} />
+            <PreviewConfig stacked contentType="html" value={state.webCm} style={{ border: border }} />
             <SettingItem
                 stacked
                 name="robotRuleContent"

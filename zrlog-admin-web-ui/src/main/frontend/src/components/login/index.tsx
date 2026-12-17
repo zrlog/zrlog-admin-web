@@ -1,3 +1,4 @@
+import { adminType } from "../../base/admin-metrics";
 import { getErrorMessage } from "../../utils/error-message";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiMessage } from "@zrlog/ui/feedback";
@@ -166,11 +167,10 @@ export const StyledLoginPage = styled(Layout)<StyledLoginPageProps>(
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "center",
-                padding: "60px 50px",
+                padding: "48px 40px",
                 background: colorBgContainer,
                 [`& .${classes.title}`]: {
-                    fontSize: "28px",
-                    fontWeight: 700,
+                    ...adminType.page,
                     marginBottom: "8px",
                     textAlign: "left",
                     background: desk ? "none" : `linear-gradient(135deg, ${mainColor} 0%, #764ba2 100%)`,
@@ -180,14 +180,14 @@ export const StyledLoginPage = styled(Layout)<StyledLoginPageProps>(
                     padding: 0,
                 },
                 "& .subtitle": {
-                    fontSize: "14px",
+                    ...adminType.body,
                     color: desk ? theme.colorTextSecondary : dark ? "rgba(255, 255, 255, 0.45)" : "#6b7280",
                     marginBottom: "32px",
                     textAlign: "left",
                     fontWeight: 500,
                 },
                 "@media (max-width: 768px)": {
-                    padding: "30px 20px",
+                    padding: "24px 16px",
                     [`& .${classes.title}`]: {
                         textAlign: "center",
                         marginTop: "16px",

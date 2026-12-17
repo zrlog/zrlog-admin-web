@@ -202,7 +202,11 @@ const UserPreferencesForm = ({
                                 children: (
                                     <>
                                         <SettingsSection title={res.listGroup}>
-                                            <SettingItem name={["articleList", "sort"]} label={res.listSort}>
+                                            <SettingItem
+                                                wideControl
+                                                name={["articleList", "sort"]}
+                                                label={res.listSort}
+                                            >
                                                 <Select
                                                     options={[
                                                         ["id", res.listCreated],
@@ -332,6 +336,7 @@ const UserPreferencesForm = ({
                                 label: res.assistantTitle,
                                 children: (
                                     <SettingItem
+                                        wideControl
                                         name={["assistant", "knowledgeScope"]}
                                         label={res.knowledge}
                                         description={res.knowledgeHelp}

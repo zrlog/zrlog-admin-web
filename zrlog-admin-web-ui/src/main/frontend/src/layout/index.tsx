@@ -1,3 +1,4 @@
+import { adminGutter } from "../base/admin-metrics";
 import { SettingsHeader, ExpandSettingsSidebar, SettingsSaveTarget } from "./settings-header";
 import { Alert, FloatButton, Layout } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
@@ -27,7 +28,7 @@ import AssistantEntry from "./assistant-entry";
 import { isAssistantPage } from "../utils/assistant-page-routes";
 import { useAssistantNotices } from "./use-assistant-notices";
 import { syncMessageCenterNotices } from "../utils/message-center-notice-sync";
-import { getNavigation, getNavigationPath, getSettingsSection, isSettingsRoute } from "./admin-navigation-model";
+import { getNavigation, getNavigationPath, getSettingsPageTitle, isSettingsRoute } from "./admin-navigation-model";
 import { SettingsOrigin } from "./settings-return";
 import { SidebarExpanded, useSidebarPreference } from "./sidebar-state";
 import { getContextPath } from "../utils/helpers";
@@ -159,7 +160,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const res = getRes();
     const { primary, groups } = getNavigation();
     const path = getNavigationPath(location.pathname);
-    const settings = secondary ? getSettingsSection(path) : undefined;
+    const settings = secondary ? getSettingsPageTitle(path) : undefined;
     const group = groups.find(({ entries }) => entries.some((entry) => entry.path === path));
     const page = (group?.entries || primary).find((entry) => entry.path === path);
     const sectionTitle = group?.label;
@@ -189,10 +190,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
         if (isPlugin || isTemplateCenter || hidePrimaryNavigation) {
             return 0;
         }
-        if (getAppState().theme === "default") {
-            return mobileMode ? theme.paddingSM : theme.paddingLG;
-        }
-        return 12;
+        return adminGutter(mobileMode, getAppState().compactMode);
     };
 
     return (

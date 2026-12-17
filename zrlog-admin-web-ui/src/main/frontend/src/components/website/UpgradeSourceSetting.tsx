@@ -86,17 +86,21 @@ export default function UpgradeSourceSetting({
     );
 
     const repository = value ?? settings?.source;
+    const selector = (
+        <Select
+            aria-label={settings?.label}
+            value={repository}
+            onChange={onChange}
+            disabled={disabled || busy || !!error || !settings}
+            loading={busy}
+            style={{ width: "100%" }}
+            options={settings?.options || []}
+        />
+    );
+    if (!error && !settings?.managedByUpdater) return selector;
     return (
-        <Space orientation="vertical" style={{ width: "100%" }}>
-            <Select
-                aria-label={settings?.label}
-                value={repository}
-                onChange={onChange}
-                disabled={disabled || busy || !!error || !settings}
-                loading={busy}
-                style={{ width: "100%" }}
-                options={settings?.options || []}
-            />
+        <Space orientation="vertical" style={{ width: "100%", textAlign: "start" }}>
+            {selector}
             {error && (
                 <Alert
                     showIcon

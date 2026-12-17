@@ -50,12 +50,7 @@ const BlogForm = ({
             onValuesChange={(_k, v) => setState({ ...state, ...v })}
             onFinish={(nv) => onSubmit({ ...state, ...nv })}
         >
-            <SettingItem
-                stacked
-                name="host"
-                label={getRes().websiteBlog.host}
-                description={getRes().websiteBlog.hostTip}
-            >
+            <SettingItem name="host" label={getRes().websiteBlog.host} description={getRes().websiteBlog.hostTip}>
                 <Input placeholder="" />
             </SettingItem>
             <SettingItem valuePropName="checked" name="generator_html_status" label={getRes().websiteBlog.staticPages}>

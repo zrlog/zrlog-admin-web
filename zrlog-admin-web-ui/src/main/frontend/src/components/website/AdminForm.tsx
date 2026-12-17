@@ -1,3 +1,4 @@
+import { adminType } from "../../base/admin-metrics";
 import SettingItem from "../common/SettingItem";
 import { useSettingsDraft } from "../common/use-settings-draft";
 import Input from "@zrlog/ui/antd/Input";
@@ -111,13 +112,10 @@ const BlogForm = ({
             }}
             onFinish={(nv) => onSubmit({ ...state, ...nv })}
         >
-            <div
-                style={{ color: theme.colorText, fontSize: theme.fontSizeLG, fontWeight: 600, margin: "8px 0 16px 0" }}
-            >
+            <div style={{ color: theme.colorText, ...adminType.section, margin: "8px 0 0" }}>
                 {getRes().websiteAdmin.basicSettings}
             </div>
             <SettingItem
-                stacked
                 name="backend_server_url"
                 label={getRes().websiteAdmin.backendServer.label}
                 description={
@@ -166,7 +164,6 @@ const BlogForm = ({
                 <Input allowClear placeholder={getRes().websiteAdmin.backendServer.placeholder} />
             </SettingItem>
             <SettingItem
-                stacked
                 name="admin_static_resource_base_url"
                 label={getRes().websiteAdmin.staticResource.url}
                 description={getRes().websiteAdmin.staticResource.urlHelp}
@@ -197,9 +194,7 @@ const BlogForm = ({
                 }}
             />
             <Typography.Paragraph type="secondary">{getRes().websiteAdmin.appearancePreviewHint}</Typography.Paragraph>
-            <div
-                style={{ color: theme.colorText, fontSize: theme.fontSizeLG, fontWeight: 600, margin: "24px 0 16px 0" }}
-            >
+            <div style={{ color: theme.colorText, ...adminType.section, margin: "24px 0 0" }}>
                 {getRes().websiteAdmin.moreSettings}
             </div>
             <SettingItem name="admin_article_page_size" label={getRes().websiteAdmin.article.pageSize}>
@@ -224,9 +219,7 @@ const BlogForm = ({
                     ]}
                 />
             </SettingItem>
-            <div
-                style={{ color: theme.colorText, fontSize: theme.fontSizeLG, fontWeight: 600, margin: "24px 0 16px 0" }}
-            >
+            <div style={{ color: theme.colorText, ...adminType.section, margin: "24px 0 0" }}>
                 {getRes().websiteAdmin.pwa.title}
             </div>
             <SettingItem

@@ -269,3 +269,14 @@ test("cached actions block clicks immediately and only grey out for slow refresh
         jest.useRealTimers();
     }
 });
+
+test("assistant-managed schedules keep the stored interval and expose a separate action", async () => {
+    await render({ ...data, scheduleManaged: true });
+    const button = Array.from(container.querySelectorAll("button")).find(
+        (item) => item.textContent === "Manage in Assistant"
+    );
+    expect(button?.type).toBe("button");
+    expect(container.querySelector("#autoUpgradeVersion")).toBeNull();
+    await save();
+    expect(submit).toHaveBeenLastCalledWith({ autoUpgradeVersion: 86400, upgradePreview: true });
+});

@@ -1,3 +1,4 @@
+import { adminType } from "../../base/admin-metrics";
 import { getRes } from "../../utils/constants";
 import Input from "@zrlog/ui/antd/Input";
 import AppsIcon from "@zrlog/ui/icons/apps";
@@ -179,9 +180,7 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
             >
                 <Flex align="center" justify="space-between" wrap gap={8}>
                     <Flex align="center" gap={8}>
-                        <h1 style={{ fontSize: mobileMode ? 20 : 24, margin: 0, lineHeight: 1.4, fontWeight: 600 }}>
-                            {res.title}
-                        </h1>
+                        <h1 style={{ ...adminType.page, margin: 0 }}>{res.title}</h1>
                         <Dropdown
                             trigger={["click"]}
                             disabled={!shortcuts.length}

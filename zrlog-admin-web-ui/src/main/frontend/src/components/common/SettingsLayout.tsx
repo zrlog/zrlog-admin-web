@@ -1,3 +1,5 @@
+import { adminType } from "../../base/admin-metrics";
+import { SettingsFields } from "./SettingsFields";
 import SearchField from "./SearchField";
 import type { InputRef } from "antd";
 import SearchIcon from "@zrlog/ui/icons/search";
@@ -102,9 +104,7 @@ const SettingsLayout = ({
             label: <SidebarNavItem icon={item.icon} label={item.label} />,
         })),
     }));
-    const description = summary && (
-        <div style={{ fontSize: token.fontSize, color: token.colorTextSecondary, lineHeight: 1.65 }}>{summary}</div>
-    );
+    const description = summary && <div style={{ ...adminType.body, color: token.colorTextSecondary }}>{summary}</div>;
     return (
         <Card
             variant="borderless"
@@ -207,7 +207,8 @@ const SettingsLayout = ({
             >
                 <>{titleTarget && createPortal(<strong aria-current="page">{title}</strong>, titleTarget)}</>
                 <>{actionTarget && extra && createPortal(extra, actionTarget)}</>
-                <div
+                <SettingsFields
+                    $borderColor={token.colorBorderSecondary}
                     className="settings-page-body"
                     style={{
                         flex: 1,
@@ -222,15 +223,13 @@ const SettingsLayout = ({
                         <div
                             className="settings-page-header"
                             style={{
-                                minHeight: titleTarget ? 64 : undefined,
-                                paddingBlock: titleTarget ? 12 : 0,
-                                marginBottom: 20,
+                                minHeight: titleTarget ? 48 : undefined,
+                                paddingTop: titleTarget ? token.padding : 0,
+                                marginBottom: titleTarget ? token.marginXS : token.margin,
                             }}
                         >
                             <div style={{ flex: 1, minWidth: 0 }}>
-                                {!titleTarget && showTitle && (
-                                    <h2 style={{ fontSize: compact ? 18 : 24, fontWeight: 600, margin: 0 }}>{title}</h2>
-                                )}
+                                {!titleTarget && showTitle && <h2 style={{ ...adminType.page, margin: 0 }}>{title}</h2>}
                                 {!compact && description}
                             </div>
                             {!actionTarget && extra}
@@ -239,7 +238,7 @@ const SettingsLayout = ({
                     )}
                     {compact && description && <div style={{ marginBottom: token.margin }}>{description}</div>}
                     <SettingsSubmitTarget.Provider value={target}>{children}</SettingsSubmitTarget.Provider>
-                </div>
+                </SettingsFields>
                 {footer && (
                     <div
                         style={{

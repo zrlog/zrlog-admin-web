@@ -1,3 +1,4 @@
+import { adminTheme } from "./admin-metrics";
 import AdminEditorIconProvider from "../components/editor/AdminEditorIconProvider";
 import { App, ConfigProvider, theme as antdTheme } from "antd";
 import { useEffect, useState } from "react";
@@ -162,6 +163,7 @@ const ConfigProviderApp = () => {
                     },
                 }}
                 {...configProviderProps}
+                theme={adminTheme(configProviderProps.theme, appState.compactMode)}
                 locale={appState.lang.startsWith("en") ? en_US : zh_CN}
                 // Keep SizeContext mounted when density changes so local page state survives.
                 componentSize={appState.compactMode ? "small" : "medium"}

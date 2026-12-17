@@ -68,7 +68,11 @@ const ContentProtectorForm = ({
             >
                 <Switch />
             </SettingItem>
-            <SettingItem name="content_protector_license_type" label={getRes().websiteContentProtector.licenseType}>
+            <SettingItem
+                wideControl
+                name="content_protector_license_type"
+                label={getRes().websiteContentProtector.licenseType}
+            >
                 <Select options={licenseOptions} />
             </SettingItem>
             <SettingItem

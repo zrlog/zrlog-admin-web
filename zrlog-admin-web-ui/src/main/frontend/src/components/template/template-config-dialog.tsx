@@ -166,7 +166,7 @@ const TemplateConfigDialog = ({
                     keyboard={!editor.saving}
                     mask={{ closable: !editor.saving }}
                     afterOpenChange={afterOpenChange}
-                    styles={{ body: { maxHeight: "70dvh", overflowY: "auto", paddingTop: theme.paddingSM } }}
+                    styles={{ body: { maxHeight: "70dvh", overflowY: "auto", paddingInlineEnd: theme.paddingSM } }}
                 >
                     {content}
                 </Modal>

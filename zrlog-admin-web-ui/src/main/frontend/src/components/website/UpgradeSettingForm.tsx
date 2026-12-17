@@ -9,7 +9,6 @@ import { getRealRouteUrl, getRes } from "../../utils/constants";
 import Form from "antd/es/form";
 import Select from "antd/es/select";
 
-import { theme } from "antd";
 import { useId, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Upgrade } from "./index";
@@ -47,7 +46,6 @@ const UpgradeSettingForm = ({
     const [checking, setChecking] = useState<boolean>(false);
     const { modal } = useUiApp();
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 3 });
-    const { token } = theme.useToken();
 
     const [state, setState] = useState<Upgrade>(data);
     const [form] = Form.useForm();
@@ -63,7 +61,6 @@ const UpgradeSettingForm = ({
         state.updateSource !== undefined && state.updateSource !== (data.updateSource ?? data.sourceSettings?.source)
     );
     const { formLayout, narrow, screens } = useResponsiveFormLayout(layout);
-    const formItemStyle = narrow ? { marginBottom: token.marginMD } : undefined;
 
     const checkNewVersion = async () => {
         if (checking || loading || !canUpgrade || offline || offlineData) {
@@ -147,22 +144,10 @@ const UpgradeSettingForm = ({
         >
             {contextHolder}
             {data.scheduleManaged ? (
-                <SettingItem stacked label={getRes().websiteUpgrade.autoCheckCycle} style={formItemStyle}>
+                <SettingItem label={getRes().websiteUpgrade.updateSchedule}>
                     <Button
                         disabled={offline || offlineData}
                         block={narrow}
-                        style={
-                            narrow
-                                ? {
-                                      whiteSpace: "normal",
-                                      height: "auto",
-                                      minHeight: token.controlHeight,
-                                      paddingBlock: token.paddingXS,
-                                      lineHeight: token.lineHeight,
-                                      textAlign: "left",
-                                  }
-                                : undefined
-                        }
                         onClick={() => {
                             if (confirmSettingsLeave()) navigate(getRealRouteUrl("/assistant/system"));
                         }}
@@ -171,11 +156,7 @@ const UpgradeSettingForm = ({
                     </Button>
                 </SettingItem>
             ) : (
-                <SettingItem
-                    name="autoUpgradeVersion"
-                    label={getRes().websiteUpgrade.autoCheckCycle}
-                    style={formItemStyle}
-                >
+                <SettingItem name="autoUpgradeVersion" label={getRes().websiteUpgrade.autoCheckCycle}>
                     <Select
                         options={[
                             {
@@ -202,16 +183,11 @@ const UpgradeSettingForm = ({
                 valuePropName="checked"
                 name="upgradePreview"
                 label={getRes().websiteUpgrade.previewVersionCheck}
-                style={formItemStyle}
             >
                 <Switch />
             </SettingItem>
 
-            <SettingItem
-                label={data.sourceSettings?.label}
-                description={data.sourceSettings?.description}
-                style={formItemStyle}
-            >
+            <SettingItem label={data.sourceSettings?.label} description={data.sourceSettings?.description}>
                 <UpgradeSourceSetting
                     data={data}
                     value={state.updateSource}
