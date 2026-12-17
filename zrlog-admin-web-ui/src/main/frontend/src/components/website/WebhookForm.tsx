@@ -1,10 +1,12 @@
+import SettingItem from "../common/SettingItem";
+import { useSettingsDraft } from "../common/use-settings-draft";
 import { getErrorMessage } from "../../utils/error-message";
 import { Alert, Button, Form, Space, Typography } from "antd";
 import Switch from "@zrlog/ui/antd/Switch";
 import Popconfirm from "@zrlog/ui/antd/Popconfirm";
 import { useUiMessage } from "@zrlog/ui/feedback";
 
-import { useEffect, useState } from "react";
+import { useId, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getRealRouteUrl, getRes } from "../../utils/constants";
 import { USER_ROUTES } from "../../utils/account-page-routes";
@@ -36,6 +38,8 @@ export default function WebhookForm({
     const [notice, contextHolder] = useUiMessage();
     const api = useAxiosBaseInstance();
     const disabled = offline || offlineData;
+    const formId = useId();
+    const draft = useSettingsDraft(form, config);
     const { formLayout } = useResponsiveFormLayout({ labelCol: { span: 8 }, wrapperCol: { span: 16 } });
     useEffect(() => {
         setConfig(data);
@@ -71,21 +75,22 @@ export default function WebhookForm({
                 }
             />
             <Form
+                id={formId}
                 {...formLayout}
                 form={form}
                 disabled={disabled}
                 initialValues={data}
                 onFinish={(values) => onSubmit({ ...config, ...values })}
             >
-                <Form.Item
+                <SettingItem
                     name="enabled"
                     valuePropName="checked"
                     label={getRes().websiteLab.webhook}
-                    tooltip={getRes().websiteWebhook.webhookStatusTip}
+                    description={getRes().websiteWebhook.webhookStatusTip}
                 >
                     <Switch />
-                </Form.Item>
-                <WebsiteSubmitBar loading={loading} disabled={disabled} />
+                </SettingItem>
+                <WebsiteSubmitBar {...draft} formId={formId} loading={loading} disabled={disabled} />
             </Form>
             {config.hasToken && (
                 <Space wrap>

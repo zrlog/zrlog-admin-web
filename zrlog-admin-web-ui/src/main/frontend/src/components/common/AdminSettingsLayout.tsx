@@ -41,6 +41,7 @@ const AdminSettingsLayout = ({
     return (
         <SettingsLayout
             activeKey={activeKey}
+            wide={activeKey === "system" || activeKey === "dev"}
             title={title ?? activeMeta.text}
             summary={summary === undefined ? activeMeta.summary : summary}
             groups={groups}
@@ -49,7 +50,6 @@ const AdminSettingsLayout = ({
         >
             <div
                 style={{
-                    maxWidth: activeKey === "system" || activeKey === "dev" ? undefined : 800,
                     paddingBottom: activeKey === "members" ? token.padding : 0,
                 }}
             >

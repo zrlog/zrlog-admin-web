@@ -1,4 +1,6 @@
-import {Alert} from "antd";
+import SettingItem from "../common/SettingItem";
+import { useSettingsDraft } from "../common/use-settings-draft";
+import { Alert } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
 import AddIcon from "@zrlog/ui/icons/add";
 import Form from "antd/es/form";
@@ -8,20 +10,19 @@ import Button from "antd/es/button";
 import Space from "antd/es/space";
 import Typography from "antd/es/typography";
 
+import { getRes } from "../../utils/constants";
+import { useId, useEffect, useState } from "react";
 
-import {getRes} from "../../utils/constants";
-import {useEffect, useState} from "react";
-
-import {Other} from "./index";
-import {getAppState} from "../../base/ConfigProviderApp";
+import { Other } from "./index";
+import { getAppState } from "../../base/ConfigProviderApp";
 import PreviewConfig from "../template/preview-config";
-import {useTheme} from "antd-style";
-import {useResponsiveFormLayout} from "../../utils/responsive-form";
+import { useTheme } from "antd-style";
+import { useResponsiveFormLayout } from "../../utils/responsive-form";
 import WebsiteSubmitBar from "./WebsiteSubmitBar";
 
 const layout = {
-    labelCol: {span: 8},
-    wrapperCol: {span: 16},
+    labelCol: { span: 8 },
+    wrapperCol: { span: 16 },
 };
 
 type RobotsGroup = {
@@ -93,12 +94,12 @@ const isRootDisallowPath = (value: string) => {
 };
 
 const OtherForm = ({
-                       data,
-                       offline,
-                       offlineData,
-                       onSubmit,
-                       loading,
-                   }: {
+    data,
+    offline,
+    offlineData,
+    onSubmit,
+    loading,
+}: {
     data: Other;
     offline: boolean;
     offlineData: boolean;
@@ -108,7 +109,9 @@ const OtherForm = ({
     const [state, setState] = useState<Other>(data);
     const [form] = Form.useForm();
     const theme = useTheme();
-    const {formLayout} = useResponsiveFormLayout(layout);
+    const formId = useId();
+    const draft = useSettingsDraft(form, data, () => setState(data));
+    const { formLayout } = useResponsiveFormLayout(layout);
 
     const border = `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorder}`;
     const aiCrawlerPolicySnippet = getRes().websiteOther.aiCrawlerTrainingPolicySnippet;
@@ -130,63 +133,63 @@ const OtherForm = ({
     const hasExplicitChatGptUserPolicy = robotsGroups.some((group) => group.agents.includes("chatgpt-user"));
     const robotsPreviewItems = hasRobotsContent
         ? [
-            {
-                key: "defaultAgent",
-                color: hasDefaultAgent ? "success" : "warning",
-                label: hasDefaultAgent
-                    ? getRes().websiteOther.robotsPreview.defaultAgentPresent
-                    : getRes().websiteOther.robotsPreview.defaultAgentMissing,
-            },
-            {
-                key: "adminPath",
-                color: defaultAgentDisallowsAdmin ? "success" : "warning",
-                label: defaultAgentDisallowsAdmin
-                    ? getRes().websiteOther.robotsPreview.adminPathProtected
-                    : getRes().websiteOther.robotsPreview.adminPathMissing,
-            },
-            {
-                key: "siteWideBlock",
-                color: defaultAgentDisallowsRoot ? "error" : "success",
-                label: defaultAgentDisallowsRoot
-                    ? getRes().websiteOther.robotsPreview.siteWideBlockDetected
-                    : getRes().websiteOther.robotsPreview.siteWideBlockClear,
-            },
-            {
-                key: "sitemap",
-                color: hasSitemapDirective ? "success" : "default",
-                label: hasSitemapDirective
-                    ? getRes().websiteOther.robotsPreview.sitemapPresent
-                    : getRes().websiteOther.robotsPreview.sitemapMissing,
-            },
-            {
-                key: "gptbot",
-                color: aiCrawlerPolicyAlreadyAdded ? "processing" : "default",
-                label: aiCrawlerPolicyAlreadyAdded
-                    ? getRes().websiteOther.robotsPreview.gptBotPolicyPresent
-                    : getRes().websiteOther.robotsPreview.gptBotPolicyMissing,
-            },
-            {
-                key: "openAiSearch",
-                color: hasExplicitOpenAiSearchPolicy ? "warning" : "default",
-                label: hasExplicitOpenAiSearchPolicy
-                    ? getRes().websiteOther.robotsPreview.openAiSearchExplicit
-                    : getRes().websiteOther.robotsPreview.openAiSearchNeutral,
-            },
-            {
-                key: "chatGptUser",
-                color: hasExplicitChatGptUserPolicy ? "warning" : "default",
-                label: hasExplicitChatGptUserPolicy
-                    ? getRes().websiteOther.robotsPreview.chatGptUserExplicit
-                    : getRes().websiteOther.robotsPreview.chatGptUserNeutral,
-            },
-        ]
+              {
+                  key: "defaultAgent",
+                  color: hasDefaultAgent ? "success" : "warning",
+                  label: hasDefaultAgent
+                      ? getRes().websiteOther.robotsPreview.defaultAgentPresent
+                      : getRes().websiteOther.robotsPreview.defaultAgentMissing,
+              },
+              {
+                  key: "adminPath",
+                  color: defaultAgentDisallowsAdmin ? "success" : "warning",
+                  label: defaultAgentDisallowsAdmin
+                      ? getRes().websiteOther.robotsPreview.adminPathProtected
+                      : getRes().websiteOther.robotsPreview.adminPathMissing,
+              },
+              {
+                  key: "siteWideBlock",
+                  color: defaultAgentDisallowsRoot ? "error" : "success",
+                  label: defaultAgentDisallowsRoot
+                      ? getRes().websiteOther.robotsPreview.siteWideBlockDetected
+                      : getRes().websiteOther.robotsPreview.siteWideBlockClear,
+              },
+              {
+                  key: "sitemap",
+                  color: hasSitemapDirective ? "success" : "default",
+                  label: hasSitemapDirective
+                      ? getRes().websiteOther.robotsPreview.sitemapPresent
+                      : getRes().websiteOther.robotsPreview.sitemapMissing,
+              },
+              {
+                  key: "gptbot",
+                  color: aiCrawlerPolicyAlreadyAdded ? "processing" : "default",
+                  label: aiCrawlerPolicyAlreadyAdded
+                      ? getRes().websiteOther.robotsPreview.gptBotPolicyPresent
+                      : getRes().websiteOther.robotsPreview.gptBotPolicyMissing,
+              },
+              {
+                  key: "openAiSearch",
+                  color: hasExplicitOpenAiSearchPolicy ? "warning" : "default",
+                  label: hasExplicitOpenAiSearchPolicy
+                      ? getRes().websiteOther.robotsPreview.openAiSearchExplicit
+                      : getRes().websiteOther.robotsPreview.openAiSearchNeutral,
+              },
+              {
+                  key: "chatGptUser",
+                  color: hasExplicitChatGptUserPolicy ? "warning" : "default",
+                  label: hasExplicitChatGptUserPolicy
+                      ? getRes().websiteOther.robotsPreview.chatGptUserExplicit
+                      : getRes().websiteOther.robotsPreview.chatGptUserNeutral,
+              },
+          ]
         : [
-            {
-                key: "empty",
-                color: "warning",
-                label: getRes().websiteOther.robotsPreview.empty,
-            },
-        ];
+              {
+                  key: "empty",
+                  color: "warning",
+                  label: getRes().websiteOther.robotsPreview.empty,
+              },
+          ];
 
     const appendAiCrawlerPolicySnippet = () => {
         const currentValue = form.getFieldValue("robotRuleContent") || state.robotRuleContent || "";
@@ -194,8 +197,8 @@ const OtherForm = ({
             return;
         }
         const nextValue = [currentValue.trimEnd(), aiCrawlerPolicySnippet].filter(Boolean).join("\n\n");
-        form.setFieldsValue({robotRuleContent: nextValue});
-        setState((prevState) => ({...prevState, robotRuleContent: nextValue}));
+        form.setFieldsValue({ robotRuleContent: nextValue });
+        setState((prevState) => ({ ...prevState, robotRuleContent: nextValue }));
     };
 
     useEffect(() => {
@@ -205,35 +208,43 @@ const OtherForm = ({
 
     return (
         <Form
+            id={formId}
             form={form}
             {...formLayout}
-            disabled={offline || offlineData}
+            disabled={offline || offlineData || loading}
             initialValues={data}
-            onValuesChange={(_k, v) => setState((prevState) => ({...prevState, ...v}))}
-            onFinish={(nv) => onSubmit({...state, ...nv})}
+            onValuesChange={(_k, v) => setState((prevState) => ({ ...prevState, ...v }))}
+            onFinish={(nv) => onSubmit({ ...state, ...nv })}
         >
             {getAppState().lang == "zh_CN" && (
-                <Form.Item name="icp" label={getRes().websiteOther.icp} tooltip={getRes().websiteOther.icpTip}>
-                    <TextArea/>
-                </Form.Item>
+                <SettingItem
+                    stacked
+                    name="icp"
+                    label={getRes().websiteOther.icp}
+                    description={getRes().websiteOther.icpTip}
+                >
+                    <TextArea />
+                </SettingItem>
             )}
-            <Form.Item
+            <SettingItem
+                stacked
                 name="webCm"
                 label={getRes().websiteOther.statistics}
-                tooltip={getRes().websiteOther.statisticsTip}
+                description={getRes().websiteOther.statisticsTip}
             >
-                <TextArea rows={7}/>
-            </Form.Item>
-            <PreviewConfig contentType={"html"} value={state.webCm} style={{border: border}}/>
-            <Form.Item
+                <TextArea rows={7} />
+            </SettingItem>
+            <PreviewConfig contentType={"html"} value={state.webCm} style={{ border: border }} />
+            <SettingItem
+                stacked
                 name="robotRuleContent"
                 label={getRes().websiteOther.robots}
-                tooltip={getRes().websiteOther.robotsTip}
+                description={getRes().websiteOther.robotsTip}
             >
-                <TextArea rows={7} placeholder={getRes().websiteOther.robotsPlaceholder}/>
-            </Form.Item>
-            <Form.Item label={getRes().websiteOther.robotsPreview.title}>
-                <Space direction="vertical" size={theme.marginXS} style={{width: "100%"}}>
+                <TextArea rows={7} placeholder={getRes().websiteOther.robotsPlaceholder} />
+            </SettingItem>
+            <SettingItem stacked label={getRes().websiteOther.robotsPreview.title}>
+                <Space direction="vertical" size={theme.marginXS} style={{ width: "100%" }}>
                     <Typography.Text type="secondary">{getRes().websiteOther.robotsPreview.desc}</Typography.Text>
                     <Space wrap size={[theme.marginXS, theme.marginXS]}>
                         {robotsPreviewItems.map((item) => (
@@ -243,9 +254,9 @@ const OtherForm = ({
                         ))}
                     </Space>
                 </Space>
-            </Form.Item>
-            <Form.Item label={getRes().websiteOther.aiCrawlerPolicy}>
-                <Space direction="vertical" size={8} style={{width: "100%"}}>
+            </SettingItem>
+            <SettingItem stacked label={getRes().websiteOther.aiCrawlerPolicy}>
+                <Space direction="vertical" size={8} style={{ width: "100%" }}>
                     <Alert
                         type="info"
                         showIcon
@@ -270,8 +281,8 @@ const OtherForm = ({
                     </Typography.Text>
                     <Button
                         size="small"
-                        icon={<AddIcon/>}
-                        disabled={offline || offlineData || aiCrawlerPolicyAlreadyAdded}
+                        icon={<AddIcon />}
+                        disabled={offline || offlineData || loading || aiCrawlerPolicyAlreadyAdded}
                         onClick={appendAiCrawlerPolicySnippet}
                     >
                         {aiCrawlerPolicyAlreadyAdded
@@ -279,9 +290,9 @@ const OtherForm = ({
                             : getRes().websiteOther.aiCrawlerPolicyAppend}
                     </Button>
                 </Space>
-            </Form.Item>
+            </SettingItem>
 
-            <WebsiteSubmitBar loading={loading} disabled={offline || offlineData}/>
+            <WebsiteSubmitBar {...draft} formId={formId} loading={loading} disabled={offline || offlineData} />
         </Form>
     );
 };

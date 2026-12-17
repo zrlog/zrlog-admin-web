@@ -1,14 +1,16 @@
+import SettingItem from "../common/SettingItem";
+import { confirmSettingsLeave } from "../common/settings-leave";
+import { useSettingsDraft } from "../common/use-settings-draft";
 import Switch from "@zrlog/ui/antd/Switch";
 import { useUiApp, useUiMessage } from "@zrlog/ui/feedback";
-import Row from "antd/es/grid/row";
-import Col from "antd/es/grid/col";
+import RefreshIcon from "@zrlog/ui/icons/refresh";
 import Button from "antd/es/button";
 import { getRealRouteUrl, getRes } from "../../utils/constants";
 import Form from "antd/es/form";
 import Select from "antd/es/select";
 
 import { theme } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Upgrade } from "./index";
 import { useAxiosBaseInstance } from "../../base/AppBase";
@@ -17,6 +19,7 @@ import axios, { AxiosResponse, CancelTokenSource } from "axios";
 import UpgradeContent from "../upgrade-content";
 import { useResponsiveFormLayout } from "../../utils/responsive-form";
 import UpgradeSourceSetting from "./UpgradeSourceSetting";
+import { useSettingsRefresh } from "../common/SettingsSubmitBar";
 import WebsiteSubmitBar from "./WebsiteSubmitBar";
 import { hasAction } from "../../utils/account-access";
 
@@ -38,6 +41,7 @@ const UpgradeSettingForm = ({
     loading?: boolean;
     onSubmit: (data: Upgrade) => void;
 }) => {
+    const { refreshing, disabled: actionsDisabled } = useSettingsRefresh(offline, offlineData);
     const canUpgrade = hasAction("system.manage");
     const [repositoryLoading, setRepositoryLoading] = useState(false);
     const [checking, setChecking] = useState<boolean>(false);
@@ -51,15 +55,18 @@ const UpgradeSettingForm = ({
     const navigate = useNavigate();
     const axiosInstance = useAxiosBaseInstance();
     const cancelTokenSource = useRef<CancelTokenSource | null>(null);
+    const formId = useId();
+    const draft = useSettingsDraft(
+        form,
+        data,
+        () => setState(data),
+        state.updateSource !== undefined && state.updateSource !== (data.updateSource ?? data.sourceSettings?.source)
+    );
     const { formLayout, narrow, screens } = useResponsiveFormLayout(layout);
     const formItemStyle = narrow ? { marginBottom: token.marginMD } : undefined;
-    const cycleSelectWidth = narrow ? "100%" : 120;
-    const checkRowStyle = {
-        marginBottom: narrow ? token.marginMD : token.margin,
-    };
 
     const checkNewVersion = async () => {
-        if (checking || !canUpgrade || offline || offlineData) {
+        if (checking || loading || !canUpgrade || offline || offlineData) {
             return;
         }
         setChecking(true);
@@ -88,7 +95,7 @@ const UpgradeSettingForm = ({
                     closable: true,
                     okText: getRes().upgrade.doUpgrade,
                     onOk: () => {
-                        navigate(getRealRouteUrl("/upgrade"), { replace: true });
+                        if (confirmSettingsLeave()) navigate(getRealRouteUrl("/upgrade"), { replace: true });
                     },
                 });
             } else {
@@ -123,6 +130,7 @@ const UpgradeSettingForm = ({
 
     return (
         <Form
+            id={formId}
             form={form}
             {...formLayout}
             disabled={offline || offlineData || loading}
@@ -138,24 +146,8 @@ const UpgradeSettingForm = ({
             }}
         >
             {contextHolder}
-            {canUpgrade && (
-                <Row style={checkRowStyle}>
-                    <Col xs={24}>
-                        <Button
-                            type="dashed"
-                            disabled={offline || offlineData}
-                            loading={checking}
-                            onClick={checkNewVersion}
-                            block={narrow}
-                            style={{ float: narrow ? undefined : "right" }}
-                        >
-                            {getRes().upgrade.check}
-                        </Button>
-                    </Col>
-                </Row>
-            )}
             {data.scheduleManaged ? (
-                <Form.Item label={getRes().websiteUpgrade.autoCheckCycle} style={formItemStyle}>
+                <SettingItem stacked label={getRes().websiteUpgrade.autoCheckCycle} style={formItemStyle}>
                     <Button
                         disabled={offline || offlineData}
                         block={narrow}
@@ -171,20 +163,20 @@ const UpgradeSettingForm = ({
                                   }
                                 : undefined
                         }
-                        onClick={() => navigate(getRealRouteUrl("/assistant/system"))}
+                        onClick={() => {
+                            if (confirmSettingsLeave()) navigate(getRealRouteUrl("/assistant/system"));
+                        }}
                     >
                         {getRes().websiteUpgrade.manageUpdates}
                     </Button>
-                </Form.Item>
+                </SettingItem>
             ) : (
-                <Form.Item
+                <SettingItem
                     name="autoUpgradeVersion"
                     label={getRes().websiteUpgrade.autoCheckCycle}
-                    tooltip={getRes().websiteUpgrade.autoCheckCycleTip}
                     style={formItemStyle}
                 >
                     <Select
-                        style={{ width: cycleSelectWidth }}
                         options={[
                             {
                                 label: getRes().websiteUpgrade.cycle.oneDay,
@@ -204,21 +196,20 @@ const UpgradeSettingForm = ({
                             },
                         ]}
                     ></Select>
-                </Form.Item>
+                </SettingItem>
             )}
-            <Form.Item
+            <SettingItem
                 valuePropName="checked"
                 name="upgradePreview"
                 label={getRes().websiteUpgrade.previewVersionCheck}
-                tooltip={getRes().websiteUpgrade.previewVersionCheckTip}
                 style={formItemStyle}
             >
                 <Switch />
-            </Form.Item>
+            </SettingItem>
 
-            <Form.Item
+            <SettingItem
                 label={data.sourceSettings?.label}
-                tooltip={data.sourceSettings?.description}
+                description={data.sourceSettings?.description}
                 style={formItemStyle}
             >
                 <UpgradeSourceSetting
@@ -229,8 +220,30 @@ const UpgradeSettingForm = ({
                     disabled={offline || offlineData || !!loading}
                     preview={!!state.upgradePreview}
                 />
-            </Form.Item>
-            <WebsiteSubmitBar loading={loading} disabled={offline || offlineData || repositoryLoading} />
+            </SettingItem>
+            <WebsiteSubmitBar
+                {...draft}
+                formId={formId}
+                loading={loading}
+                refreshing={refreshing}
+                disabled={actionsDisabled || repositoryLoading}
+                actions={
+                    canUpgrade && (
+                        <Button
+                            htmlType="button"
+                            aria-label={getRes().upgrade.check}
+                            title={narrow ? getRes().upgrade.check : undefined}
+                            icon={<RefreshIcon />}
+                            styles={{ icon: { fontSize: 18 } }}
+                            disabled={actionsDisabled || !!loading}
+                            loading={checking}
+                            onClick={checkNewVersion}
+                        >
+                            {!narrow && getRes().upgrade.check}
+                        </Button>
+                    )
+                }
+            />
         </Form>
     );
 };

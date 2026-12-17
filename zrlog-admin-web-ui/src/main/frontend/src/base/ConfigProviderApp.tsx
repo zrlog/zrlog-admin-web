@@ -71,6 +71,7 @@ const ConfiguredAppContent = ({ appState, basePath, onInit }: ConfiguredAppConte
 
     return (
         <ConfigProvider
+            dropdown={{ styles: { itemIcon: { fontSize: 16, marginInlineEnd: 8 } } }}
             avatar={{
                 style: {
                     borderRadius: token.borderRadiusLG,

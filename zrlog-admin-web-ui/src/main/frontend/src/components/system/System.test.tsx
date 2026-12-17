@@ -1,3 +1,4 @@
+import { SettingsHeader, SettingsSaveTarget } from "../../layout/settings-header";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Link, MemoryRouter, NavigateFunction, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -7,12 +8,13 @@ import System from "./index";
 import Version from "./Version";
 import { markdownToHtmlSyncWithCallback } from "@zrlog/editor/dist/editor/utils/marked-utils";
 import AdminSettingsLayout from "../common/AdminSettingsLayout";
+import SettingsSubmitBar from "../common/SettingsSubmitBar";
 import UserSettingsLayout from "../common/UserSettingsLayout";
 import { SystemData } from "../../type";
 import SliderMenu from "../../layout/slider";
 import { SidebarExpanded, useSidebarPreference } from "../../layout/sidebar-state";
 import UserInfo from "../../layout/user-info";
-import { getSettingsBreadcrumb, isSettingsRoute } from "../../layout/admin-navigation-model";
+import { getSettingsSection, isSettingsRoute } from "../../layout/admin-navigation-model";
 import SystemSettingsRedirect from "../website/system-settings-redirect";
 
 jest.mock("@zrlog/ui/icons/settings", () => () => null);
@@ -652,12 +654,42 @@ test.each([false, true])(
     }
 );
 
-test("secondary pages use their section and actual page name in the website header", () => {
+test("the global header identifies the section without repeating the settings page title", () => {
     mockLang = "zh_CN";
-    expect(getSettingsBreadcrumb("/user.html")).toEqual({ group: "个人中心", title: "个人信息" });
-    expect(getSettingsBreadcrumb("/website")).toEqual({ group: "系统设置", title: "基础设置" });
-    expect(getSettingsBreadcrumb("/website/members.html")).toEqual({ group: "系统设置", title: "成员管理" });
-    expect(getSettingsBreadcrumb("/system/upgrade")).toEqual(getSettingsBreadcrumb("/website/upgrade.html"));
+    expect(getSettingsSection("/user.html")).toBe("个人中心");
+    expect(getSettingsSection("/user/security")).toBe("个人中心");
+    for (const path of ["/website", "/website/members.html", "/system/upgrade", "/website/upgrade.html"]) {
+        expect(getSettingsSection(path)).toBe("系统设置");
+    }
+});
+
+test.each([true, false])("the header save button submits only its associated form (desktop=%s)", async (desktop) => {
+    jest.mocked(Grid.useBreakpoint).mockReturnValue({ md: desktop, sm: desktop });
+    const save = jest.fn();
+    await act(async () =>
+        root.render(
+            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <AdminSettingsLayout activeKey="basic">
+                    <form id="unrelated" />
+                    <form
+                        id="settings"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            save();
+                        }}
+                    >
+                        <SettingsSubmitBar formId="settings" />
+                    </form>
+                </AdminSettingsLayout>
+            </MemoryRouter>
+        )
+    );
+    const header = desktop ? ".settings-page-header" : ".settings-mobile-nav";
+    const button = container.querySelector<HTMLButtonElement>(header + ' button[type="submit"]')!;
+    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+    expect(button.form?.id).toBe("settings");
+    await act(async () => button.click());
+    expect(save).toHaveBeenCalledTimes(1);
 });
 
 test("secondary navigation shares the saved sidebar state without remounting the form", async () => {
@@ -701,4 +733,38 @@ test("secondary navigation shares the saved sidebar state without remounting the
     await toggle();
     expect(sidebar().getAttribute("data-expanded")).toBe("true");
     localStorage.removeItem("zrlog:admin:sidebar-collapsed:/blog/:7");
+});
+
+test("independent actions stay in the top bar when save and undo appear", async () => {
+    jest.mocked(Grid.useBreakpoint).mockReturnValue({ md: true, xl: true });
+    const title = document.createElement("div");
+    const saveTarget = document.createElement("div");
+    const show = (dirty: boolean) =>
+        act(async () =>
+            root.render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <SettingsHeader.Provider value={title}>
+                        <SettingsSaveTarget.Provider value={saveTarget}>
+                            <AdminSettingsLayout activeKey="basic" title="Site details">
+                                <SettingsSubmitBar
+                                    formId="settings"
+                                    dirty={dirty}
+                                    onUndo={jest.fn()}
+                                    actions={<button>Test</button>}
+                                />
+                            </AdminSettingsLayout>
+                        </SettingsSaveTarget.Provider>
+                    </SettingsHeader.Provider>
+                </MemoryRouter>
+            )
+        );
+    await show(false);
+    expect(title.textContent).toBe("Site details");
+    expect(container.querySelector(".settings-page-header h2")).toBeNull();
+    expect(saveTarget.textContent).toBe("Test");
+    await show(true);
+    expect(saveTarget.querySelectorAll("button")).toHaveLength(3);
+    expect(container.querySelector(".settings-page-header button")).toBeNull();
+    await show(false);
+    expect(saveTarget.textContent).toBe("Test");
 });

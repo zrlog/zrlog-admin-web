@@ -5,14 +5,12 @@ export const zhCN = {
         title: "管理设置",
         backendServer: {
             label: "后端服务地址",
-            help: "用于应用授权、MCP 和通知连接，需包含部署子路径。留空使用部署配置或博客地址",
-            changeHelp:
-                "连接客户端会使用此地址，请填写对外入口而非内部源站。更改地址后，原有应用授权和个人令牌需要重新建立",
+            help: "应用授权、MCP 和通知使用此公开地址，请包含部署子路径。留空使用部署配置或博客地址。",
+            changeHelp: "更改地址后需重新授权应用，并重新创建个人访问令牌",
             placeholder: "https://admin.example.com",
             invalid: "请输入完整的 HTTPS 地址，不含查询参数、片段或账号信息；本机调试可使用 HTTP",
         },
-        summary:
-            "设置站点后端地址，以及后台的默认语言、外观、每页文章数和登录有效时长。成员可在偏好设置中调整自己的语言、外观、每页文章数和登录有效时长",
+        summary: "全站默认设置，个人偏好优先",
         theme: {
             label: "后台主题",
             option: {
@@ -70,12 +68,11 @@ export const zhCN = {
         staticResource: {
             url: "管理页静态资源 URL",
             urlTips: "留空使用本站静态资源",
-            urlHelp: "可填写 http:// 或 https:// 开头的静态资源根地址。配置错误会导致后台样式或脚本加载失败",
+            urlHelp: "填写以 http:// 或 https:// 开头的资源根地址。地址错误会导致后台样式或脚本加载失败。",
         },
         session: {
             timeout: "默认登录有效时长",
-            timeoutHelp:
-                "范围为 6–99999 分钟，供未设置个人登录时长的账号使用。后台操作会延续登录有效期，修改从下次登录生效",
+            timeoutHelp: "后台操作会延长登录时间。新时长从下次登录起生效。",
             timeoutUnit: "分钟",
         },
         language: {
@@ -85,17 +82,16 @@ export const zhCN = {
         },
         moreSettings: "文章管理设置",
         basicSettings: "后台基础设置",
-        appearancePreviewHint: "编辑外观时临时预览站点默认效果，保存后才修改站点配置；离开此页后按个人偏好显示",
+        appearancePreviewHint: "当前预览的是站点默认外观。离开后恢复个人偏好。",
         article: {
             pageSize: "后台文章每页数量",
-            pageSizeTip: "后台文章列表的默认每页数量，供未设置个人每页数量的账号使用",
         },
         pwa: {
             title: "后台 PWA 图标",
             icon192: "后台 PWA 图标（192px）",
-            icon192Help: "用于后台管理页安装到主屏幕或桌面后的应用图标，不影响前台站点图标",
+            icon192Help: "安装到主屏幕或桌面时使用，不影响博客图标",
             icon512: "后台 PWA 图标（512px）",
-            icon512Help: "用于后台管理页在高分辨率设备或启动画面相关场景中的应用图标，不影响前台站点图标",
+            icon512Help: "适用于高分辨率屏幕和启动画面，不影响博客图标",
         },
     },
 } as const;
@@ -105,15 +101,13 @@ export const enUS: I18nShape<typeof zhCN> = {
         title: "Admin Settings",
         backendServer: {
             label: "Backend service URL",
-            help: "Used for authorization, MCP and notifications. Include the deployment path. Leave empty to use deployment settings or the blog URL",
-            changeHelp:
-                "Clients use this URL, so enter the external gateway rather than an internal origin. Changing it requires new application authorizations and personal tokens",
+            help: "Enter the public URL for app authorization, MCP and notifications, including the deployment path. Leave blank to use the configured URL or blog address.",
+            changeHelp: "Changing this URL requires you to reauthorize apps and recreate personal access tokens",
             placeholder: "https://admin.example.com",
             invalid:
                 "Enter a full HTTPS URL without a query, fragment or credentials; HTTP is allowed for local development",
         },
-        summary:
-            "Set the backend service URL and the default admin language, appearance, articles per page and session duration. Members can choose their own language, appearance, articles per page and session duration in Preferences",
+        summary: "These defaults apply across the site. Personal preferences take precedence.",
         theme: {
             label: "Admin theme",
             option: {
@@ -171,13 +165,11 @@ export const enUS: I18nShape<typeof zhCN> = {
         staticResource: {
             url: "Admin Static Assets URL",
             urlTips: "Leave blank to use this site’s static assets",
-            urlHelp:
-                "Enter an http:// or https:// static asset base URL. A bad value can cause admin styles or scripts to fail to load",
+            urlHelp: "Enter the asset root URL starting with http:// or https://. An incorrect URL can prevent admin styles or scripts from loading.",
         },
         session: {
             timeout: "Default Session Duration",
-            timeoutHelp:
-                "Allowed range: 6–99999 minutes. Used by accounts without a personal session duration. Admin activity renews the session; changes apply at the next sign-in",
+            timeoutHelp: "Activity extends the session. The new duration applies at the next sign-in.",
             timeoutUnit: "Minutes",
         },
         language: {
@@ -187,21 +179,16 @@ export const enUS: I18nShape<typeof zhCN> = {
         },
         moreSettings: "Article Management Settings",
         basicSettings: "Admin Basic Settings",
-        appearancePreviewHint:
-            "Appearance edits temporarily preview site defaults. Save to update site settings; leaving this page restores your personal appearance",
+        appearancePreviewHint: "You’re previewing the site default. Leaving restores your personal appearance.",
         article: {
             pageSize: "Articles Per Page in Admin",
-            pageSizeTip:
-                "Default number of articles per page in the admin list, used by accounts without a personal page size",
         },
         pwa: {
             title: "Admin PWA Icons",
             icon192: "Admin PWA Icon (192px)",
-            icon192Help:
-                "Used as the app icon when the admin area is added to the home screen or desktop. It does not affect the public site icon",
+            icon192Help: "Used when installing the admin app. The blog icon stays unchanged.",
             icon512: "Admin PWA Icon (512px)",
-            icon512Help:
-                "Used by the admin area on high-resolution devices and splash-related scenarios. It does not affect the public site icon",
+            icon512Help: "Used on high-resolution displays and splash screens. The blog icon stays unchanged.",
         },
     },
 };

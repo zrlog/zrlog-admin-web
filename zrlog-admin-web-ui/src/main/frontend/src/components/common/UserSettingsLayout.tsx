@@ -125,7 +125,6 @@ const UserSettingsLayout = ({
         >
             <div
                 style={{
-                    maxWidth: 800,
                     paddingBottom: applicationPage || activeKey === "security" ? token.padding : 0,
                 }}
             >

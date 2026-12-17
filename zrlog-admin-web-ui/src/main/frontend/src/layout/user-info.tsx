@@ -60,7 +60,7 @@ const UserInfo = ({ data, offline, expanded }: UserInfoProps) => {
                 placement="topLeft"
                 menu={{ items }}
                 disabled={!items.length}
-                styles={{ root: { minWidth: 188 }, itemIcon: { fontSize: SIDEBAR_ICON_SIZE.labeled } }}
+                styles={{ root: { minWidth: 188 } }}
             >
                 <button type="button" aria-haspopup="menu" aria-label={data.userName} className="admin-account-button">
                     <Avatar

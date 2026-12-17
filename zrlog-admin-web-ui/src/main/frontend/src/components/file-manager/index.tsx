@@ -1,22 +1,7 @@
 import { getErrorMessage } from "../../utils/error-message";
 import Typography from "@zrlog/ui/antd/Typography";
 import type { MenuProps } from "antd";
-import {
-    Alert,
-    Button,
-    Checkbox,
-    Divider,
-    Drawer,
-    Dropdown,
-    Empty,
-    Grid,
-    Menu,
-    Modal,
-    Select,
-    Space,
-    theme,
-    Tooltip,
-} from "antd";
+import { Button, Checkbox, Drawer, Dropdown, Grid, Modal, Select, Space, theme, Tooltip } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiApp } from "@zrlog/ui/feedback";
@@ -30,7 +15,11 @@ import FileTextIcon from "@zrlog/ui/icons/file-text";
 import ArchiveIcon from "@zrlog/ui/icons/archive";
 import FolderAddIcon from "@zrlog/ui/icons/folder-add";
 import LinkIcon from "@zrlog/ui/icons/link";
-import HelpIcon from "@zrlog/ui/icons/help";
+import MoreIcon from "@zrlog/ui/icons/more";
+import CloudUploadIcon from "@zrlog/ui/icons/cloud-upload";
+import InfoIcon from "@zrlog/ui/icons/info";
+import ArrowUpIcon from "@zrlog/ui/icons/arrow-up";
+import ArrowDownIcon from "@zrlog/ui/icons/arrow-down";
 import RefreshIcon from "@zrlog/ui/icons/refresh";
 import UploadIcon from "@zrlog/ui/icons/upload";
 import VideoIcon from "@zrlog/ui/icons/video";
@@ -58,7 +47,6 @@ import FileManagerView from "./view";
 import FileDetailMetadata from "./detail-metadata";
 import { FileEntry, formatSize, getFileIcon, hasAction, hasDirectoryAction, isExternalPath, isImage } from "./shared";
 import BaseDragger, { DraggerUploadResponse } from "@zrlog/editor/dist/editor/common/BaseDragger";
-import SidebarNavItem from "../common/SidebarNavItem";
 import BackendImage, { resolveBackendImageSrc } from "../../common/BackendImage";
 import { postRefreshCacheSse } from "../../utils/sse-utils";
 import type { ApiResponse } from "../../type";
@@ -93,7 +81,6 @@ type ResourceTypeItem = {
     key: string;
     label: string;
     icon: ReactNode;
-    disabled?: boolean;
 };
 
 type FileManagerSortBy = "time" | "name" | "size";
@@ -114,18 +101,14 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     const axiosInstance = useAxiosBaseInstance();
     const { message: msgApi, modal } = useUiApp();
     const borderSecondary = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
-    const sidebarMenuItemStyle: CSSProperties = {
-        height: token.controlHeight,
-        marginInline: 0,
-        paddingLeft: token.paddingSM,
-        width: "100%",
-    };
-
     const res = getRes().fileManager;
 
     const [searchParams, setSearchParams] = useSearchParams();
     const currentPath = searchParams.get("path") || "";
     const searchKey = searchParams.get("key") || "";
+    const resourceType = searchParams.get("resourceType") || "all";
+    const sortBy = normalizeSortBy(searchParams.get("sortBy"));
+    const sortOrder = normalizeSortOrder(searchParams.get("sortOrder")) || (sortBy === "name" ? "asc" : "desc");
     const urlViewMode = searchParams.get("view");
     const cachedViewMode = getCacheByKey(FILE_MANAGER_VIEW_MODE_CACHE_KEY);
     const viewMode =
@@ -137,11 +120,9 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     const setCurrentPath = (path: string) => {
         setSearchParams((prev) => {
             prev.delete("key");
-            if (path) {
-                prev.set("path", path);
-            } else {
-                prev.delete("path");
-            }
+            if (resourceType === "broken" || (resourceType === "external" && !path.startsWith(EXTERNAL_ROOT)) || !path)
+                prev.delete("resourceType");
+            prev.set("path", path);
             return prev;
         });
     };
@@ -170,7 +151,6 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         });
     };
     const setResourceTypeFilter = (type: string) => {
-        setResourceType(type);
         setSearchParams(
             (prev) => {
                 if (type === "all") {
@@ -180,27 +160,25 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                 }
                 if (type === "broken") {
                     prev.delete("path");
+                } else if (type === "external" && !searchKey && !currentPath.startsWith(EXTERNAL_ROOT)) {
+                    prev.set("path", EXTERNAL_ROOT);
+                } else if (!searchKey && (!currentPath || (currentPath.startsWith(EXTERNAL_ROOT) && type !== "all"))) {
+                    prev.set("path", "/attached");
                 }
                 return prev;
             },
             { replace: true }
         );
     };
-    const setSortByFilter = (value: FileManagerSortBy) => {
-        setSortBy(value);
+    const changeSort = (key: string) => {
         setSearchParams(
             (prev) => {
-                prev.set("sortBy", value);
-                return prev;
-            },
-            { replace: true }
-        );
-    };
-    const setSortOrderFilter = (value: FileManagerSortOrder) => {
-        setSortOrder(value);
-        setSearchParams(
-            (prev) => {
-                prev.set("sortOrder", value);
+                if (key === "asc" || key === "desc") {
+                    prev.set("sortOrder", key);
+                } else {
+                    prev.set("sortBy", key);
+                    prev.set("sortOrder", sortOrder);
+                }
                 return prev;
             },
             { replace: true }
@@ -221,18 +199,16 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     const [previewSrc, setPreviewSrc] = useState<string | null>(null);
     const [previewContent, setPreviewContent] = useState<{ name: string; content: string } | null>(null);
     const [selectedEntry, setSelectedEntry] = useState<FileEntry | null>(null);
-    const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-    const [resourceType, setResourceType] = useState(searchParams.get("resourceType") || "all");
-    const [sortBy, setSortBy] = useState<FileManagerSortBy>(normalizeSortBy(searchParams.get("sortBy")));
-    const [sortOrder, setSortOrder] = useState<FileManagerSortOrder>(
-        normalizeSortOrder(searchParams.get("sortOrder")) ||
-            (normalizeSortBy(searchParams.get("sortBy")) === "name" ? "asc" : "desc")
-    );
+    const [detailOpen, setDetailOpen] = useState(false);
     const [referenceRefreshing, setReferenceRefreshing] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<FileEntry | null>(null);
     const contentAreaRef = useRef<HTMLDivElement | null>(null);
     const entryRefMap = useRef<Record<string, HTMLDivElement | null>>({});
-    const referenceResourceView = resourceType === "external" || resourceType === "broken" || resourceType === "unused";
+    const referenceResourceView =
+        currentPath.startsWith(EXTERNAL_ROOT) ||
+        resourceType === "external" ||
+        resourceType === "broken" ||
+        resourceType === "unused";
 
     const refreshData = async () => {
         setSearchParams((prev) => {
@@ -300,7 +276,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         if (!effectivePath) {
             return [{ key: "", title: res.title }];
         }
-        const matchedRoot = getMatchedRoot(effectivePath);
+        const matchedRoot = activeRoot;
         if (!matchedRoot) {
             return [{ key: "", title: <a onClick={() => setCurrentPath("")}>{res.title}</a> }];
         }
@@ -335,7 +311,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             modal.confirm({
                 title: action,
                 content: (
-                    <Space direction="vertical">
+                    <Space orientation="vertical">
                         <Text strong style={{ overflowWrap: "anywhere" }}>
                             {params.get("path")?.split("/").pop()}
                         </Text>
@@ -367,6 +343,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         setDeleteTarget(null);
         if (selectedEntry?.path === entry.path) {
             setSelectedEntry(null);
+            setDetailOpen(false);
         }
         await refreshData();
     };
@@ -521,9 +498,9 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         });
     };
 
-    const getEntryDisplayName = (entry: FileEntry) => {
+    const getEntryDisplayName = useCallback((entry: FileEntry) => {
         if (!isExternalPath(entry.path)) {
-            return entry.name;
+            return entry.originalName || entry.name;
         }
         try {
             const url = new URL(entry.path.startsWith("//") ? `https:${entry.path}` : entry.path);
@@ -533,7 +510,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             const parts = entry.path.split("/").filter(Boolean);
             return parts[parts.length - 1] || entry.name;
         }
-    };
+    }, []);
 
     const getReferenceText = (entry: FileEntry) => {
         const count = entry.referenceCount || 0;
@@ -569,7 +546,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                     background: token.colorBgElevated,
                 }}
             >
-                <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <Space orientation="vertical" size={4} style={{ width: "100%" }}>
                     <Text strong>{res.replaceArticleResourceUrl.impactTitle}</Text>
                     {syncDisabled && <Text type="secondary">{res.replaceArticleResourceUrl.syncDisabled}</Text>}
                     {references.length > 0 ? (
@@ -585,7 +562,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                 )}
                             </Text>
                             <Space
-                                direction="vertical"
+                                orientation="vertical"
                                 size={4}
                                 style={{ width: "100%", maxHeight: 180, overflowY: "auto" }}
                             >
@@ -619,7 +596,9 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     };
 
     const contextMenuItems = (entry: FileEntry): MenuProps["items"] => {
-        const items: NonNullable<MenuProps["items"]> = [];
+        const items: NonNullable<MenuProps["items"]> = [
+            { key: "details", label: res.detailTitle, icon: <InfoIcon />, onClick: () => showDetails(entry) },
+        ];
 
         if (hasAction(entry, "COPY_URL")) {
             items.push({
@@ -695,103 +674,112 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         return items;
     };
 
-    const handleEntryClick = (entry: FileEntry) => {
+    const showDetails = (entry: FileEntry) => {
         setSelectedEntry(entry);
+        setDetailOpen(true);
+    };
+
+    const handleEntryClick = (entry: FileEntry) => {
         if (entry.type === "directory" || hasAction(entry, "OPEN")) {
-            setMobileDetailOpen(false);
+            setDetailOpen(false);
             setCurrentPath(entry.path);
-            return;
-        }
-        if (!screens.xl) {
-            setMobileDetailOpen(true);
+        } else {
+            showDetails(entry);
         }
     };
 
     const renderGridItem = (entry: FileEntry) => {
-        const img = isImage(entry);
+        const folder = entry.type === "directory";
         const selected = selectedEntry?.path === entry.path;
-        const compactGridItem = screens.sm !== true;
-
+        const name = getEntryDisplayName(entry);
+        const caption = name.replace(/^([a-f0-9]{6})[a-f0-9]{22,}([a-f0-9]{4}\.[a-z0-9]+)$/i, "$1…$2");
+        const menu: MenuProps = {
+            items: contextMenuItems(entry),
+            onClick: ({ domEvent }) => domEvent.stopPropagation(),
+        };
         return (
-            <Dropdown key={entry.path} menu={{ items: contextMenuItems(entry) }} trigger={["contextMenu"]}>
-                <div>
-                    <div
-                        ref={(el) => {
-                            entryRefMap.current[entry.path] = el;
-                        }}
-                        tabIndex={selected ? 0 : -1}
-                        role="option"
-                        aria-selected={selected}
-                        style={{
-                            border: `${token.lineWidth}px ${token.lineType} ${
-                                selected ? token.colorPrimaryBorder : token.colorBorderSecondary
-                            }`,
-                            borderRadius: themeVars.borderRadius,
-                            padding: compactGridItem ? 8 : token.paddingSM,
-                            cursor: "pointer",
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: token.marginXS,
-                            minHeight: compactGridItem ? 120 : 156,
-                            justifyContent: "flex-start",
-                            background: selected ? token.colorPrimaryBg : token.colorBgContainer,
-                            transition: "border-color 0.2s, background-color 0.2s",
-                        }}
-                        className="file-grid-item"
-                        onClick={() => handleEntryClick(entry)}
-                        onFocus={() => setSelectedEntry(entry)}
-                    >
-                        {img ? (
-                            <BackendImage
-                                src={entry.path}
-                                alt={entry.name}
-                                preview={false}
-                                loading="lazy"
-                                style={{
-                                    width: "100%",
-                                    aspectRatio: "16 / 10",
-                                    objectFit: "cover",
-                                    borderRadius: themeVars.borderRadius,
-                                }}
-                            />
-                        ) : (
-                            <div
-                                style={{
-                                    width: "100%",
-                                    aspectRatio: "4 / 3",
-                                    borderRadius: themeVars.borderRadius,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    background: token.colorFillAlter,
-                                }}
-                            >
-                                {getFileIcon(entry, token, compactGridItem ? 24 : 30)}
-                            </div>
-                        )}
-                        <Text
-                            ellipsis={{ tooltip: entry.name }}
+            <Dropdown key={entry.path} menu={menu} trigger={["contextMenu"]}>
+                <div
+                    ref={(el) => {
+                        entryRefMap.current[entry.path] = el;
+                    }}
+                    tabIndex={selected ? 0 : -1}
+                    role="option"
+                    aria-selected={selected}
+                    className="file-grid-item"
+                    onClick={() => handleEntryClick(entry)}
+                    onFocus={() => setSelectedEntry(entry)}
+                    style={{
+                        minWidth: 0,
+                        overflow: "hidden",
+                        cursor: "pointer",
+                        border: selected
+                            ? `${token.lineWidth}px ${token.lineType} ${token.colorPrimary}`
+                            : borderSecondary,
+                        borderRadius: Math.min(16, token.borderRadiusLG),
+                        background: selected ? token.colorPrimaryBg : token.colorBgContainer,
+                    }}
+                >
+                    {!folder && (
+                        <div
                             style={{
-                                width: "100%",
-                                fontSize: compactGridItem ? token.fontSizeSM : token.fontSize,
+                                aspectRatio: "5 / 3",
+                                display: "grid",
+                                placeItems: "center",
+                                background: token.colorFillAlter,
+                                overflow: "hidden",
                             }}
                         >
-                            {entry.name}
-                        </Text>
-                        <Space size={6} style={{ width: "100%" }} wrap>
-                            {entry.type !== "directory" && <Text type="secondary">{formatSize(entry.size)}</Text>}
-                            {entry.lastModified > 0 && (
-                                <Text type="secondary">
-                                    <TimeAgo timestamp={entry.lastModified} />
-                                </Text>
+                            {isImage(entry) && !entry.missing ? (
+                                <img
+                                    src={resolveBackendImageSrc(entry.path)}
+                                    alt={name}
+                                    loading="lazy"
+                                    style={{
+                                        width: "100%",
+                                        height: "100%",
+                                        minHeight: 0,
+                                        minWidth: 0,
+                                        objectFit: "cover",
+                                    }}
+                                />
+                            ) : (
+                                <Space orientation="vertical" align="center" size={6}>
+                                    {getFileIcon(entry, token, screens.sm ? 42 : 30)}
+                                    <Text type="secondary">{res.resourceType[getResourceType(entry)]}</Text>
+                                </Space>
                             )}
-                            {entry.missing === true && <Tag color="warning">{res.resourceType.broken}</Tag>}
-                        </Space>
-                        {shouldShowReferenceCount(entry) && (
-                            <Tag color={entry.referenced ? "processing" : "default"} style={{ width: "fit-content" }}>
-                                {getReferenceText(entry)}
-                            </Tag>
+                        </div>
+                    )}
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 8,
+                            padding: screens.sm ? "9px 10px 9px 14px" : "6px 4px 6px 10px",
+                        }}
+                    >
+                        {folder && getFileIcon(entry, token, 22)}
+                        <Text title={name} ellipsis style={{ minWidth: 0, flex: 1, fontSize: screens.sm ? 14 : 13 }}>
+                            {caption}
+                        </Text>
+                        {entry.missing && <Tag color="warning">{res.resourceType.broken}</Tag>}
+                        {!!entry.referenceCount && screens.sm && (
+                            <Tooltip title={getReferenceText(entry)}>
+                                <Text type="secondary" style={{ fontSize: 12 }}>
+                                    <LinkIcon /> {entry.referenceCount}
+                                </Text>
+                            </Tooltip>
                         )}
+                        <Dropdown menu={menu} trigger={["click"]}>
+                            <Button
+                                type="text"
+                                size="small"
+                                aria-label={res.actions.replace("{name}", name)}
+                                onClick={(e) => e.stopPropagation()}
+                                icon={<MoreIcon size={18} />}
+                            />
+                        </Dropdown>
                     </div>
                 </div>
             </Dropdown>
@@ -800,6 +788,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
 
     const renderListItem = (entry: FileEntry) => {
         const isDir = entry.type === "directory";
+        const compact = !screens.sm;
 
         return (
             <Dropdown key={entry.path} menu={{ items: contextMenuItems(entry) }} trigger={["contextMenu"]}>
@@ -822,109 +811,120 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                     onClick={() => handleEntryClick(entry)}
                     onFocus={() => setSelectedEntry(entry)}
                 >
-                    {getFileIcon(entry, token)}
+                    {getFileIcon(entry, token, 18)}
                     <Text ellipsis style={{ flex: 1, minWidth: 0 }}>
-                        {entry.name}
+                        {getEntryDisplayName(entry)}
                     </Text>
                     {!isDir && (
                         <Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
                             {formatSize(entry.size)}
                         </Text>
                     )}
-                    {shouldShowReferenceCount(entry) && (
+                    {!compact && shouldShowReferenceCount(entry) && (
                         <Tag color={entry.referenced ? "processing" : "default"} style={{ marginInlineEnd: 0 }}>
                             {getReferenceText(entry)}
                         </Tag>
                     )}
                     {entry.missing === true && <Tag color="warning">{res.resourceType.broken}</Tag>}
-                    {entry.lastModified > 0 && (
+                    {!compact && entry.lastModified > 0 && (
                         <Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
                             <TimeAgo timestamp={entry.lastModified} />
                         </Text>
                     )}
-                    <Space size={4}>
-                        {hasAction(entry, "PREVIEW") && (
-                            <Tooltip title={res.preview}>
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    icon={<ImageFileIcon />}
-                                    disabled={!(entry.image === true || entry.textPreviewable === true)}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handlePreview(entry);
-                                    }}
-                                />
-                            </Tooltip>
-                        )}
-                        {hasAction(entry, "COPY_URL") && (
-                            <Tooltip title={res.copyUrl}>
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    icon={<CopyIcon />}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleCopyUrl(entry);
-                                    }}
-                                />
-                            </Tooltip>
-                        )}
-                        {isReuploadMissingReferenceEntry(entry) && (
-                            <Tooltip title={res.reuploadMissingAction}>
-                                <Button
-                                    size="small"
-                                    type="text"
-                                    icon={<UploadIcon />}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        openReupload(entry);
-                                    }}
-                                />
-                            </Tooltip>
-                        )}
-                        {(hasAction(entry, "RENAME") || hasAction(entry, "DELETE")) && (
-                            <>
-                                {hasAction(entry, "RENAME") && (
-                                    <Tooltip title={res.rename}>
-                                        <Button
-                                            size="small"
-                                            type="text"
-                                            icon={<EditIcon />}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                openRename(entry);
-                                            }}
-                                        />
-                                    </Tooltip>
-                                )}
-                                {hasAction(entry, "DELETE") && (
-                                    <Tooltip title={getRes().common.delete}>
-                                        <Button
-                                            size="small"
-                                            type="text"
-                                            danger
-                                            aria-label={getRes().common.delete}
-                                            icon={<DeleteIcon />}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                setDeleteTarget(entry);
-                                            }}
-                                        />
-                                    </Tooltip>
-                                )}
-                            </>
-                        )}
-                    </Space>
+                    {compact ? (
+                        <Button
+                            type="text"
+                            aria-label={res.detailTitle}
+                            icon={<InfoIcon style={{ fontSize: 18 }} />}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                showDetails(entry);
+                            }}
+                        />
+                    ) : (
+                        <Space size={4}>
+                            {hasAction(entry, "PREVIEW") && (
+                                <Tooltip title={res.preview}>
+                                    <Button
+                                        size="small"
+                                        type="text"
+                                        icon={<ImageFileIcon />}
+                                        disabled={!(entry.image === true || entry.textPreviewable === true)}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            void handlePreview(entry);
+                                        }}
+                                    />
+                                </Tooltip>
+                            )}
+                            {hasAction(entry, "COPY_URL") && (
+                                <Tooltip title={res.copyUrl}>
+                                    <Button
+                                        size="small"
+                                        type="text"
+                                        icon={<CopyIcon />}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleCopyUrl(entry);
+                                        }}
+                                    />
+                                </Tooltip>
+                            )}
+                            {isReuploadMissingReferenceEntry(entry) && (
+                                <Tooltip title={res.reuploadMissingAction}>
+                                    <Button
+                                        size="small"
+                                        type="text"
+                                        icon={<UploadIcon />}
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            openReupload(entry);
+                                        }}
+                                    />
+                                </Tooltip>
+                            )}
+                            {(hasAction(entry, "RENAME") || hasAction(entry, "DELETE")) && (
+                                <>
+                                    {hasAction(entry, "RENAME") && (
+                                        <Tooltip title={res.rename}>
+                                            <Button
+                                                size="small"
+                                                type="text"
+                                                icon={<EditIcon />}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    openRename(entry);
+                                                }}
+                                            />
+                                        </Tooltip>
+                                    )}
+                                    {hasAction(entry, "DELETE") && (
+                                        <Tooltip title={getRes().common.delete}>
+                                            <Button
+                                                size="small"
+                                                type="text"
+                                                danger
+                                                aria-label={getRes().common.delete}
+                                                icon={<DeleteIcon />}
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setDeleteTarget(entry);
+                                                }}
+                                            />
+                                        </Tooltip>
+                                    )}
+                                </>
+                            )}
+                        </Space>
+                    )}
                 </div>
             </Dropdown>
         );
     };
 
-    const isRootOverview = effectivePath === "";
+    const isRootOverview = !effectivePath && !searchKey && resourceType === "all";
     const canUpload = hasDirectoryAction(directoryActions, "UPLOAD");
     const canMkdir = hasDirectoryAction(directoryActions, "MKDIR");
-    const directoryActionDisabledHint = isRootOverview ? res.rootOverviewActionHint : res.readOnlyHint;
     const getResourceType = useCallback((entry: FileEntry) => {
         if (entry.missing === true) return "broken";
         if (entry.type === "directory") return "directory";
@@ -982,7 +982,8 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     );
     const visibleEntries = useMemo(() => {
         const filtered = entries.filter((entry) => {
-            if (resourceType === "all") return true;
+            if (resourceType === "all" || (entry.type === "directory" && resourceType !== "broken" && !searchKey))
+                return true;
             if (resourceType === "unused") {
                 return entry.type === "file" && !isExternalPath(entry.path) && entry.referenced !== true;
             }
@@ -998,7 +999,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                 return a.type === "directory" ? -1 : 1;
             }
             if (sortBy === "name") {
-                return direction * a.name.localeCompare(b.name);
+                return direction * getEntryDisplayName(a).localeCompare(getEntryDisplayName(b));
             }
             if (sortBy === "size") {
                 const sizeCompare = (a.size || 0) - (b.size || 0);
@@ -1007,7 +1008,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             const timeCompare = (a.lastModified || 0) - (b.lastModified || 0);
             return timeCompare === 0 ? a.name.localeCompare(b.name) : direction * timeCompare;
         });
-    }, [entries, getResourceType, resourceType, sortBy, sortOrder]);
+    }, [entries, getEntryDisplayName, getResourceType, resourceType, searchKey, sortBy, sortOrder]);
     const selectedEntryType = selectedEntry ? getResourceType(selectedEntry) : "file";
     const selectedEntryUrl = selectedEntry
         ? isExternalPath(selectedEntry.path)
@@ -1019,7 +1020,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     useEffect(() => {
         if (visibleEntries.length === 0) {
             setSelectedEntry(null);
-            setMobileDetailOpen(false);
+            setDetailOpen(false);
             return;
         }
         if (!selectedEntry) {
@@ -1028,7 +1029,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         const matched = visibleEntries.find((entry) => entry.path === selectedEntry.path);
         if (!matched) {
             setSelectedEntry(visibleEntries[0]);
-            setMobileDetailOpen(false);
+            setDetailOpen(false);
         } else if (matched !== selectedEntry) {
             setSelectedEntry(matched);
         }
@@ -1039,17 +1040,15 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             return;
         }
         const target = entryRefMap.current[selectedEntry.path];
-        if (target && document.activeElement === contentAreaRef.current) {
+        if (
+            target &&
+            contentAreaRef.current?.contains(document.activeElement) &&
+            !target.contains(document.activeElement)
+        ) {
             target.focus();
         }
         target?.scrollIntoView({ block: "nearest" });
     }, [selectedEntry]);
-
-    useEffect(() => {
-        if (screens.xl) {
-            setMobileDetailOpen(false);
-        }
-    }, [screens.xl]);
 
     const moveSelection = useCallback(
         (delta: number) => {
@@ -1063,15 +1062,6 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         [selectedIndex, visibleEntries]
     );
 
-    const handleOpenSelectedEntry = useCallback(() => {
-        if (!selectedEntry) {
-            return;
-        }
-        if (selectedEntry.type === "directory" || hasAction(selectedEntry, "OPEN")) {
-            setCurrentPath(selectedEntry.path);
-        }
-    }, [selectedEntry]);
-
     const isTypingTarget = (event: KeyboardEvent<HTMLDivElement>) => {
         const target = event.target as HTMLElement | null;
         if (!target) {
@@ -1082,10 +1072,10 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     };
 
     const handleContentKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (newFolderOpen || !!renameTarget || !!previewContent || !!deleteTarget) {
+        if (detailOpen || newFolderOpen || !!renameTarget || !!previewContent || !!deleteTarget) {
             return;
         }
-        if (isTypingTarget(event)) {
+        if (isTypingTarget(event) || (event.target as HTMLElement).closest("button, a")) {
             return;
         }
 
@@ -1116,7 +1106,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         }
         if (event.key === "Enter") {
             event.preventDefault();
-            handleOpenSelectedEntry();
+            if (selectedEntry) handleEntryClick(selectedEntry);
             return;
         }
         if (event.key === " ") {
@@ -1152,16 +1142,52 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
         }
     };
 
+    const renderUpload = (empty: boolean) =>
+        canUpload &&
+        effectivePath &&
+        !searchKey && (
+            <BaseDragger
+                onSuccess={() => {
+                    void refreshData();
+                }}
+                onError={(e) => msgApi.error(e.message || res.uploadFailed)}
+                type={"any"}
+                style={
+                    empty
+                        ? { borderRadius: 16, background: token.colorBgContainer, padding: "48px 8px" }
+                        : { border: 0, background: "transparent", padding: 0 }
+                }
+                uploadConfig={{
+                    buildUploadUrl: function (): string {
+                        const params = new URLSearchParams({ dir: effectivePath + "/" });
+                        return `${UPLOAD_API}?${params.toString()}`;
+                    },
+                    formName: "imgFile",
+                    axiosInstance: axiosInstance,
+                    tryAppendBackendServerUrl: tryAppendBackendServerUrl,
+                }}
+            >
+                {empty ? (
+                    <Space orientation="vertical" size={12} align="center">
+                        <CloudUploadIcon style={{ fontSize: 40, color: token.colorPrimary }} />
+                        <Text strong>{res.uploadDrop}</Text>
+                        <Text type="secondary">{res.empty}</Text>
+                    </Space>
+                ) : (
+                    <Button icon={<UploadIcon size={18} />} type="primary">
+                        {res.upload}
+                    </Button>
+                )}
+            </BaseDragger>
+        );
     return (
         <FileManagerView
             style={style}
             screens={screens}
             token={token}
-            themeVars={themeVars}
-            res={res}
             shortcuts={shortcuts}
             activeRoot={activeRoot}
-            breadcrumbItems={breadcrumbItems}
+            breadcrumbItems={effectivePath && effectivePath !== activeRoot?.path ? breadcrumbItems : []}
             viewMode={viewMode}
             visibleEntries={visibleEntries}
             renderGridItem={renderGridItem}
@@ -1170,102 +1196,66 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             setViewMode={setViewMode}
             searchValue={searchKey}
             onSearchChange={setSearchKey}
-            categoryActions={
-                <>
-                    <Menu
-                        mode="inline"
-                        selectable
-                        inlineIndent={0}
-                        selectedKeys={[resourceType]}
-                        style={{ borderInlineEnd: "none", background: "transparent" }}
-                        items={categoryItems.map((item) => ({
-                            key: item.key,
-                            label: <SidebarNavItem icon={item.icon} label={item.label} />,
-                            disabled: item.disabled,
-                            title: item.disabled ? res.todo : undefined,
-                            style: sidebarMenuItemStyle,
-                        }))}
-                        onClick={({ key }) => setResourceTypeFilter(String(key))}
-                    />
-                    <Divider style={{ margin: `${token.marginXS}px 0` }} />
-                </>
-            }
             filterActions={
                 <>
                     <Select
+                        aria-label={res.filterType}
                         value={resourceType}
                         onChange={setResourceTypeFilter}
                         options={categoryItems.map((item) => ({
                             value: item.key,
                             label: (
                                 <Space size={8}>
-                                    {item.icon}
+                                    <span style={{ display: "flex", fontSize: 16 }}>{item.icon}</span>
                                     <span>{item.label}</span>
                                 </Space>
                             ),
-                            disabled: item.disabled,
                         }))}
-                        style={{ minWidth: 140 }}
+                        variant="borderless"
+                        style={{ width: screens.sm ? 148 : 132 }}
+                        popupMatchSelectWidth={false}
                     />
-                    <Select
-                        value={sortBy}
-                        onChange={setSortByFilter}
-                        options={[
-                            { value: "time", label: res.sortBy.time },
-                            { value: "name", label: res.sortBy.name },
-                            { value: "size", label: res.sortBy.size },
-                        ]}
-                        style={{ minWidth: 140 }}
-                    />
-                    <Select
-                        value={sortOrder}
-                        onChange={setSortOrderFilter}
-                        options={[
-                            { value: "desc", label: res.sortOrder.desc },
-                            { value: "asc", label: res.sortOrder.asc },
-                        ]}
-                        style={{ minWidth: 112 }}
-                    />
+                    <Dropdown
+                        trigger={["click"]}
+                        menu={{
+                            selectable: true,
+                            selectedKeys: [sortBy, sortOrder],
+                            onClick: ({ key }) => changeSort(key),
+                            items: [
+                                ...Object.entries(res.sortBy).map(([key, label]) => ({ key, label })),
+                                { type: "divider" },
+                                { key: "asc", label: res.sortOrder.asc, icon: <ArrowUpIcon /> },
+                                { key: "desc", label: res.sortOrder.desc, icon: <ArrowDownIcon /> },
+                            ],
+                        }}
+                    >
+                        <Button
+                            type="text"
+                            aria-label={res.sortBy[sortBy] + " · " + res.sortOrder[sortOrder]}
+                            icon={sortOrder === "asc" ? <ArrowUpIcon size={18} /> : <ArrowDownIcon size={18} />}
+                        >
+                            {screens.sm && res.sortBy[sortBy]}
+                        </Button>
+                    </Dropdown>
                 </>
             }
+            emptyUpload={resourceType === "all" && !visibleEntries.length && renderUpload(true)}
             toolbarActions={
                 <>
-                    <Tooltip title={!canUpload || isRootOverview ? directoryActionDisabledHint : undefined}>
-                        <BaseDragger
-                            onSuccess={() => {
-                                void refreshData();
-                            }}
-                            onError={(e) => msgApi.error(e.message || res.uploadFailed)}
-                            type={"any"}
-                            disabled={!canUpload || isRootOverview}
-                            style={{ border: 0, background: "transparent", padding: 0 }}
-                            uploadConfig={{
-                                buildUploadUrl: function (): string {
-                                    const params = new URLSearchParams({ dir: effectivePath + "/" });
-                                    return `${UPLOAD_API}?${params.toString()}`;
-                                },
-                                formName: "imgFile",
-                                axiosInstance: axiosInstance,
-                                tryAppendBackendServerUrl: tryAppendBackendServerUrl,
-                            }}
-                        >
-                            <Button icon={<UploadIcon />} type="primary" disabled={!canUpload || isRootOverview}>
-                                {res.upload}
-                            </Button>
-                        </BaseDragger>
-                    </Tooltip>
-                    <Tooltip title={!canMkdir || isRootOverview ? directoryActionDisabledHint : undefined}>
+                    {canMkdir && !!effectivePath && !searchKey && (
                         <Button
-                            icon={<FolderAddIcon />}
+                            aria-label={res.newFolder}
+                            title={res.newFolder}
+                            icon={<FolderAddIcon size={18} />}
                             onClick={() => {
                                 setNewFolderName("");
                                 setNewFolderOpen(true);
                             }}
-                            disabled={!canMkdir || isRootOverview}
                         >
-                            {res.newFolder}
+                            {screens.sm && res.newFolder}
                         </Button>
-                    </Tooltip>
+                    )}
+                    {renderUpload(false)}
                     {referenceResourceView && (
                         <Button
                             icon={<RefreshIcon />}
@@ -1278,32 +1268,43 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                 </>
             }
             contentNotice={
-                isRootOverview ? (
-                    <Alert type="info" showIcon message={res.rootOverviewTitle} description={res.rootOverviewHint} />
-                ) : undefined
+                isRootOverview
+                    ? res.rootOverviewActionHint
+                    : effectivePath && !canUpload && !canMkdir
+                    ? res.readOnlyHint
+                    : undefined
             }
-            detailPanel={
-                <div style={{ padding: token.padding }}>
-                    <Space align="center" size={6}>
-                        <Text strong>{res.detailTitle}</Text>
-                        <Tooltip title={res.keyboardTip}>
-                            <HelpIcon style={{ color: token.colorTextTertiary }} />
-                        </Tooltip>
-                    </Space>
-                    <div style={{ marginTop: token.marginSM }}>
-                        {!selectedEntry ? (
-                            <div
-                                style={{
-                                    minHeight: 220,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                }}
-                            >
-                                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={res.selectTip} />
-                            </div>
-                        ) : (
-                            <Space direction="vertical" style={{ width: "100%" }} size={token.marginXS}>
+            overlays={
+                <>
+                    <Modal
+                        title={res.confirmDelete}
+                        open={!!deleteTarget}
+                        onOk={() => {
+                            if (deleteTarget) {
+                                void handleDelete(deleteTarget);
+                            }
+                        }}
+                        onCancel={() => setDeleteTarget(null)}
+                        okButtonProps={{ danger: true }}
+                        okText={getRes().common.delete}
+                        cancelText={getRes().common.cancel}
+                    >
+                        <Space orientation="vertical" style={{ width: "100%" }}>
+                            <Text style={{ overflowWrap: "anywhere" }}>{deleteTarget?.name}</Text>
+                            {!!deleteTarget?.references?.length && renderReferenceImpactPreview(deleteTarget, true)}
+                        </Space>
+                    </Modal>
+                    <Drawer
+                        title={res.detailTitle}
+                        placement={screens.md ? "right" : "bottom"}
+                        size={screens.md ? 400 : "80dvh"}
+                        open={detailOpen && !!selectedEntry}
+                        onClose={() => setDetailOpen(false)}
+                        destroyOnHidden
+                        styles={{ body: { padding: token.padding, overflowWrap: "anywhere" } }}
+                    >
+                        {selectedEntry && (
+                            <Space orientation="vertical" style={{ width: "100%" }} size={token.marginXS}>
                                 {isImage(selectedEntry) ? (
                                     <BackendImage
                                         src={selectedEntry.path}
@@ -1343,7 +1344,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                         background: token.colorBgElevated,
                                     }}
                                 >
-                                    <Space direction="vertical" size={4}>
+                                    <Space orientation="vertical" size={4}>
                                         <FileDetailMetadata entry={selectedEntry} />
                                         {selectedEntry.type === "file" && selectedEntry.missing !== true ? (
                                             <div>
@@ -1376,7 +1377,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                             background: token.colorBgElevated,
                                         }}
                                     >
-                                        <Space direction="vertical" size={token.marginXS} style={{ width: "100%" }}>
+                                        <Space orientation="vertical" size={token.marginXS} style={{ width: "100%" }}>
                                             <Text strong>{res.references}</Text>
                                             {selectedEntry.references && selectedEntry.references.length > 0 ? (
                                                 selectedEntry.references.map((reference) => (
@@ -1469,94 +1470,6 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                 </Space>
                             </Space>
                         )}
-                    </div>
-                </div>
-            }
-            overlays={
-                <>
-                    <Modal
-                        title={res.confirmDelete}
-                        open={!!deleteTarget}
-                        onOk={() => {
-                            if (deleteTarget) {
-                                void handleDelete(deleteTarget);
-                            }
-                        }}
-                        onCancel={() => setDeleteTarget(null)}
-                        okButtonProps={{ danger: true }}
-                        okText={getRes().common.delete}
-                        cancelText={getRes().common.cancel}
-                    >
-                        <Space direction="vertical" style={{ width: "100%" }}>
-                            <Text style={{ overflowWrap: "anywhere" }}>{deleteTarget?.name}</Text>
-                            {!!deleteTarget?.references?.length && renderReferenceImpactPreview(deleteTarget, true)}
-                        </Space>
-                    </Modal>
-                    <Drawer
-                        title={res.detailTitle}
-                        placement="bottom"
-                        open={!screens.xl && mobileDetailOpen && !!selectedEntry}
-                        onClose={() => setMobileDetailOpen(false)}
-                    >
-                        {selectedEntry && (
-                            <Space direction="vertical" style={{ width: "100%" }}>
-                                <Text strong>{getEntryDisplayName(selectedEntry)}</Text>
-                                <FileDetailMetadata entry={selectedEntry} />
-                                {selectedEntry.type === "file" && selectedEntry.missing !== true ? (
-                                    <Text type="secondary">
-                                        {res.accessUrl}
-                                        {getLabelValueSeparator()}
-                                        {selectedEntryUrl}
-                                    </Text>
-                                ) : (
-                                    <Text type="secondary">
-                                        {res.path}
-                                        {getLabelValueSeparator()}
-                                        {selectedEntry.path}
-                                    </Text>
-                                )}
-                                {shouldShowReferenceCount(selectedEntry) && (
-                                    <Tag color={selectedEntry.referenced ? "processing" : "default"}>
-                                        {getReferenceText(selectedEntry)}
-                                    </Tag>
-                                )}
-                                <Space wrap>
-                                    {isReuploadMissingReferenceEntry(selectedEntry) && (
-                                        <Button icon={<UploadIcon />} onClick={() => openReupload(selectedEntry)}>
-                                            {res.reuploadMissingAction}
-                                        </Button>
-                                    )}
-                                    {isReplaceArticleResourceUrlEntry(selectedEntry) && (
-                                        <Button icon={<EditIcon />} onClick={() => openRename(selectedEntry)}>
-                                            {getReplaceArticleResourceUrlAction(selectedEntry)}
-                                        </Button>
-                                    )}
-                                    {hasAction(selectedEntry, "RENAME") && (
-                                        <Button
-                                            icon={<EditIcon />}
-                                            onClick={() => {
-                                                setMobileDetailOpen(false);
-                                                openRename(selectedEntry);
-                                            }}
-                                        >
-                                            {res.rename}
-                                        </Button>
-                                    )}
-                                    {hasAction(selectedEntry, "DELETE") && (
-                                        <Button
-                                            danger
-                                            icon={<DeleteIcon />}
-                                            onClick={() => {
-                                                setMobileDetailOpen(false);
-                                                setDeleteTarget(selectedEntry);
-                                            }}
-                                        >
-                                            {getRes().common.delete}
-                                        </Button>
-                                    )}
-                                </Space>
-                            </Space>
-                        )}
                     </Drawer>
                     <Modal
                         title={res.newFolder}
@@ -1582,7 +1495,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                         destroyOnHidden
                     >
                         {reuploadTarget && (
-                            <Space direction="vertical" style={{ width: "100%" }}>
+                            <Space orientation="vertical" style={{ width: "100%" }}>
                                 <Text type="secondary">{res.reuploadMissingTip}</Text>
                                 <div
                                     style={{
@@ -1628,7 +1541,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                             borderRadius: themeVars.borderRadius,
                                         }}
                                     >
-                                        <Space direction="vertical" align="center" style={{ width: "100%" }}>
+                                        <Space orientation="vertical" align="center" style={{ width: "100%" }}>
                                             <UploadIcon />
                                             <Text>{res.uploadDrop}</Text>
                                             <Button
@@ -1668,7 +1581,7 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                                 renameName.trim() === getEditableName(renameTarget),
                         }}
                     >
-                        <Space direction="vertical" style={{ width: "100%" }}>
+                        <Space orientation="vertical" style={{ width: "100%" }}>
                             {renameTarget && !hasAction(renameTarget, "RENAME") && (
                                 <Text type="secondary">{getReplaceArticleResourceUrlTip(renameTarget)}</Text>
                             )}
@@ -1735,8 +1648,8 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
             contentKeyboardProps={{
                 tabIndex: 0,
                 onKeyDown: handleContentKeyDown,
-                onFocus: () => {
-                    if (!selectedEntry && visibleEntries.length > 0) {
+                onFocus: (event) => {
+                    if (event.target === event.currentTarget && !selectedEntry && visibleEntries.length > 0) {
                         setSelectedEntry(visibleEntries[0]);
                     }
                 },

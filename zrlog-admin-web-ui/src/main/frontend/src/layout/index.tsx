@@ -1,3 +1,4 @@
+import { SettingsHeader, ExpandSettingsSidebar, SettingsSaveTarget } from "./settings-header";
 import { Alert, FloatButton, Layout } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
 import HomeIcon from "@zrlog/ui/icons/home";
@@ -26,7 +27,7 @@ import AssistantEntry from "./assistant-entry";
 import { isAssistantPage } from "../utils/assistant-page-routes";
 import { useAssistantNotices } from "./use-assistant-notices";
 import { syncMessageCenterNotices } from "../utils/message-center-notice-sync";
-import { getNavigation, getNavigationPath, getSettingsBreadcrumb, isSettingsRoute } from "./admin-navigation-model";
+import { getNavigation, getNavigationPath, getSettingsSection, isSettingsRoute } from "./admin-navigation-model";
 import { SettingsOrigin } from "./settings-return";
 import { SidebarExpanded, useSidebarPreference } from "./sidebar-state";
 import { getContextPath } from "../utils/helpers";
@@ -65,6 +66,8 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const borderSecondary = `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorderSecondary}`;
     const location = useLocation();
     const axiosInstance = useAxiosBaseInstance();
+    const [saveTarget, setSaveTarget] = useState<HTMLDivElement | null>(null);
+    const [settingsTitle, setSettingsTitle] = useState<HTMLDivElement | null>(null);
     const [drawerOpen, setDrawerOpen] = useState(false);
     const { collapsed, toggleSidebar } = useSidebarPreference(getContextPath(), basicUserInfo.userId);
     const secondary = isSettingsRoute(location.pathname);
@@ -156,12 +159,12 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const res = getRes();
     const { primary, groups } = getNavigation();
     const path = getNavigationPath(location.pathname);
-    const settings = secondary ? getSettingsBreadcrumb(path) : undefined;
+    const settings = secondary ? getSettingsSection(path) : undefined;
     const group = groups.find(({ entries }) => entries.some((entry) => entry.path === path));
     const page = (group?.entries || primary).find((entry) => entry.path === path);
-    const sectionTitle = settings?.group || group?.label;
+    const sectionTitle = group?.label;
     const getPageTitle = () => {
-        if (settings) return settings.title;
+        if (settings) return settings;
         if (isAssistantPage(path)) return res.assistant.title;
         if (location.pathname.startsWith("/template-center")) return res.templateCenter.title;
         if (location.pathname.startsWith("/template-config")) return res.templateConfig.title;
@@ -281,6 +284,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                         {showSidebar && (
                             <div className="admin-breadcrumb">
                                 {sectionTitle && <span>{sectionTitle} / </span>}
+                                {secondary && <div ref={setSettingsTitle} className="settings-header-title" />}
                                 <strong aria-current="page">{getPageTitle()}</strong>
                             </div>
                         )}
@@ -293,9 +297,10 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                             flexShrink: 0,
                         }}
                     >
-                        <SpotlightSearch compact iconOnly={!screens.md} />
-                        {hasAction("account.session") && <AssistantEntry />}
-                        {hasAction("account.session") && (
+                        {secondary && <div className="settings-save-slot" ref={setSaveTarget} />}
+                        {!secondary && <SpotlightSearch compact iconOnly={!screens.md} />}
+                        {!secondary && hasAction("account.session") && <AssistantEntry />}
+                        {!secondary && hasAction("account.session") && (
                             <MessageCenter
                                 compact
                                 showSiteNotices={hasAction("site.configure")}
@@ -362,7 +367,13 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                             {loading && <MyLoadingComponent mode="delayed" />}
                             <SidebarExpanded.Provider value={expanded}>
                                 <SettingsOrigin.Provider value={previousPage.current}>
-                                    {children}
+                                    <SettingsHeader.Provider value={settingsTitle}>
+                                        <ExpandSettingsSidebar.Provider value={toggleSidebar}>
+                                            <SettingsSaveTarget.Provider value={saveTarget}>
+                                                {children}
+                                            </SettingsSaveTarget.Provider>
+                                        </ExpandSettingsSidebar.Provider>
+                                    </SettingsHeader.Provider>
                                 </SettingsOrigin.Provider>
                             </SidebarExpanded.Provider>
                         </Content>

@@ -2,20 +2,20 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Simulate } from "react-dom/test-utils";
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { SettingsSubmitTarget } from "../common/SettingsSubmitBar";
 import UpgradeSettingForm from "./UpgradeSettingForm";
 import type { Upgrade } from "./index";
 
 jest.mock("antd/es/form", () => require("antd/lib/form"));
 jest.mock("antd/es/select", () => require("antd/lib/select"));
 jest.mock("antd/es/button", () => require("antd/lib/button"));
-jest.mock("antd/es/grid/row", () => require("antd/lib/grid/row"));
-jest.mock("antd/es/grid/col", () => require("antd/lib/grid/col"));
 jest.mock("@zrlog/ui/antd/Switch", () => require("antd/lib/switch"));
 jest.mock("@zrlog/ui/feedback", () => ({ useUiApp: () => ({ modal: {} }), useUiMessage: () => [{}, null] }));
 jest.mock("react-router-dom", () => ({ useNavigate: () => () => undefined }));
 jest.mock("../upgrade-content", () => () => null);
+let mockNarrow = false;
 jest.mock("../../utils/responsive-form", () => ({
-    useResponsiveFormLayout: () => ({ formLayout: {}, narrow: false, screens: { md: true } }),
+    useResponsiveFormLayout: () => ({ formLayout: {}, narrow: mockNarrow, screens: { md: !mockNarrow } }),
 }));
 const mockGet = jest.fn<Promise<any>, any[]>();
 const mockAxios = { get: mockGet };
@@ -78,6 +78,7 @@ beforeEach(() => {
     submit.mockReset();
     mockGet.mockReset();
     mockCanUpgrade = true;
+    mockNarrow = false;
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -196,6 +197,27 @@ test("site configuration permission alone does not expose the system upgrade act
     expect(mockGet).not.toHaveBeenCalled();
 });
 
+test.each([false, true])("checking from the action bar never submits the settings (narrow=%s)", async (narrow) => {
+    mockNarrow = narrow;
+    const target = document.createElement("div");
+    mockGet.mockRejectedValueOnce(new Error("check unavailable"));
+    await act(async () =>
+        root.render(
+            <SettingsSubmitTarget.Provider value={target}>
+                <UpgradeSettingForm data={data} offline={false} offlineData={false} onSubmit={submit} />
+            </SettingsSubmitTarget.Provider>
+        )
+    );
+    const buttons = target.querySelectorAll("button");
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0].getAttribute("aria-label")).toBe("Check for Updates");
+    expect(buttons[0].type).toBe("button");
+    expect(buttons[1].type).toBe("submit");
+    await act(async () => buttons[0].click());
+    expect(mockGet).toHaveBeenCalledWith("/api/admin/upgrade", expect.objectContaining({ params: { fetch: true } }));
+    expect(submit).not.toHaveBeenCalled();
+});
+
 test("finishes a failed version check without rethrowing the globally reported error", async () => {
     mockGet.mockRejectedValueOnce(new Error("private provider diagnostic"));
     await render();
@@ -207,4 +229,43 @@ test("finishes a failed version check without rethrowing the globally reported e
     expect(mockGet).toHaveBeenCalled();
     expect(button!.className).not.toContain("ant-btn-loading");
     expect(container.textContent).not.toContain("private provider diagnostic");
+});
+
+test("cached actions block clicks immediately and only grey out for slow refreshes or offline mode", async () => {
+    jest.useFakeTimers();
+    try {
+        const target = document.createElement("div");
+        const show = async (offlineData: boolean, offline = false) =>
+            act(async () =>
+                root.render(
+                    <SettingsSubmitTarget.Provider value={target}>
+                        <UpgradeSettingForm data={data} offline={offline} offlineData={offlineData} onSubmit={submit} />
+                    </SettingsSubmitTarget.Provider>
+                )
+            );
+        await show(true);
+        const buttons = Array.from(target.querySelectorAll("button"));
+        expect(buttons).toHaveLength(2);
+        for (const button of buttons) {
+            expect(button.disabled).toBe(button.type === "submit");
+            expect(button.closest('[aria-disabled="true"]')).not.toBeNull();
+            expect(button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))).toBe(false);
+        }
+        expect(mockGet).not.toHaveBeenCalled();
+        expect(submit).not.toHaveBeenCalled();
+        await show(false);
+        expect(buttons[0].closest('[aria-disabled="true"]')).toBeNull();
+        await show(true);
+        act(() => {
+            jest.advanceTimersByTime(200);
+        });
+        expect(buttons.every((button) => button.disabled)).toBe(true);
+        await show(false);
+        expect(buttons[0].disabled).toBe(false);
+        expect(buttons[1].disabled).toBe(true);
+        await show(true, true);
+        expect(buttons.every((button) => button.disabled)).toBe(true);
+    } finally {
+        jest.useRealTimers();
+    }
 });

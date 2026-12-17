@@ -187,7 +187,7 @@ describe("personal preferences", () => {
     it("blocks editing, preview resets and saving until page data is ready", async () => {
         await render(false, USER_ROUTES.appearance, response, true);
         expect(container.querySelector<HTMLButtonElement>("#appearance_compactMode")!.disabled).toBe(true);
-        expect(button(getRes().user.preferences.save).disabled).toBe(true);
+        expect(button(getRes().common.saveChanges).disabled).toBe(true);
         expect(button(getRes().user.preferences.reset).disabled).toBe(true);
         await submit();
         expect(mockPost).not.toHaveBeenCalled();
@@ -214,6 +214,11 @@ describe("personal preferences", () => {
             expect(container.querySelector('[role="tablist"]')).toBeNull();
             await act(async () => item(getRes().user.preferences.appearanceTitle).click());
             toggle("appearance_compactMode");
+            const confirm = jest.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+            await act(async () => item(getRes().user.preferences.assistantTitle).click());
+            expect(confirm).toHaveBeenCalledWith(getRes().common.discardSettings);
+            expect(selected()).toBe(getRes().user.preferences.appearanceTitle);
+            expect(getRes().admin_compactMode).toBe(true);
             await act(async () => item(getRes().user.preferences.assistantTitle).click());
             expect(container.querySelector("output")?.textContent).toBe(url("assistant"));
             expect(container.querySelector("#assistant_knowledgeScope")).not.toBeNull();
@@ -227,6 +232,15 @@ describe("personal preferences", () => {
             expect(mockPost).not.toHaveBeenCalled();
         }
     );
+
+    it("returns to a clean form when an inherited preference is toggled back", async () => {
+        await render();
+        toggle("appearance_compactMode");
+        expect(button(getRes().common.saveChanges).disabled).toBe(false);
+        toggle("appearance_compactMode");
+        expect(button(getRes().common.saveChanges).disabled).toBe(true);
+        expect(container.textContent).not.toContain(getRes().common.undoChanges);
+    });
 
     it("shows effective values and previews edits without pinning untouched defaults", async () => {
         await render();
@@ -264,7 +278,7 @@ describe("personal preferences", () => {
         await render(false, USER_ROUTES.appearance, response);
         expect(container.querySelector("#appearance_compactMode")?.getAttribute("aria-checked")).toBe("true");
         expect(mockGet).not.toHaveBeenCalled();
-        act(() => button(getRes().user.preferences.undo).click());
+        act(() => button(getRes().common.undoChanges).click());
         expect(container.querySelector("#appearance_compactMode")?.getAttribute("aria-checked")).toBe("false");
         expect(container.querySelector("#appearance_darkMode")?.getAttribute("aria-checked")).toBe("false");
     });
@@ -289,9 +303,9 @@ describe("personal preferences", () => {
         toggle("appearance_darkMode");
         expect(getRes().admin_darkMode).toBe(false);
         expect(getCacheByKey("/user").appearance.darkMode).toBe(true);
-        act(() => button(getRes().user.preferences.undo).click());
+        act(() => button(getRes().common.undoChanges).click());
         expect(getRes().admin_darkMode).toBe(true);
-        expect(button(getRes().user.preferences.save).disabled).toBe(true);
+        expect(button(getRes().common.saveChanges).disabled).toBe(true);
     });
 
     it("resets only writing preferences and preserves refreshed values from other pages", async () => {
@@ -383,6 +397,7 @@ describe("personal preferences", () => {
             defaults,
             effective: resolveUserPreferences(defaults, overrides),
         });
+        expect(container.textContent?.split(getRes().user.preferences.sessionHelp)).toHaveLength(2);
         expect((container.querySelector("#session_timeoutMinutes") as HTMLInputElement).value).toBe("60");
         act(() => button(getRes().user.preferences.reset).click());
         expect((container.querySelector("#session_timeoutMinutes") as HTMLInputElement).value).toBe("1440");

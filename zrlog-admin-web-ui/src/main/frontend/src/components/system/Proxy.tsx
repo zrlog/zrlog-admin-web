@@ -1,8 +1,12 @@
+import SettingItem from "../common/SettingItem";
+import LinkIcon from "@zrlog/ui/icons/link";
+import SettingsSubmitBar from "../common/SettingsSubmitBar";
+import { useSettingsDraft } from "../common/use-settings-draft";
 import { getErrorMessage } from "../../utils/error-message";
-import { Alert, Button, Descriptions, Flex, Form, theme, Typography } from "antd";
+import { Alert, Button, Descriptions, Flex, Form, Grid, theme, Typography } from "antd";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiApp } from "@zrlog/ui/feedback";
-import { useEffect, useRef, useState } from "react";
+import { useId, useEffect, useRef, useState } from "react";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import { getRes } from "../../utils/constants";
 import SettingsSection from "../common/SettingsSection";
@@ -81,7 +85,8 @@ const ProxySettings = ({
     const [testing, setTesting] = useState(false);
     const [failure, setFailure] = useState("");
     const pending = useRef(false);
-    const dirty = useRef(false);
+    const formId = useId();
+    const draft = useSettingsDraft(form, settings, () => setFailure(""));
     const mounted = useRef(false);
     useEffect(() => {
         mounted.current = true;
@@ -91,10 +96,11 @@ const ProxySettings = ({
     }, []);
     useEffect(() => {
         setSettings(data);
-        if (!dirty.current && !pending.current) form.setFieldsValue(data);
+        if (!draft.dirty && !pending.current) form.setFieldsValue(data);
     }, [data, form]);
     const readOnly = offline || offlineData || !settings.writable;
     const busy = saving || testing;
+    const compactTest = Grid.useBreakpoint().md === false && draft.dirty;
     const hint = (variable: string) => text.environmentHint.replace("{name}", variable);
     const proxyVariables = [settings.httpVariable, settings.httpsVariable].filter(Boolean);
 
@@ -109,7 +115,6 @@ const ProxySettings = ({
             if (response.data.error || !response.data.data) throw response.data;
             setSettings(response.data.data);
             form.setFieldsValue(response.data.data);
-            dirty.current = false;
             message.success(response.data.message || res.common.operationCompleted);
         } catch (error) {
             if (mounted.current) setFailure(getErrorMessage(error, res.error.requestFailed));
@@ -188,16 +193,9 @@ const ProxySettings = ({
                         <Alert type="info" showIcon title={text.restartHint} />
                         {!settings.writable && <Alert type="warning" showIcon title={text.readOnly} />}
                         {failure && <Alert type="error" showIcon title={failure} role="alert" />}
-                        <Form
-                            form={form}
-                            layout="vertical"
-                            initialValues={data}
-                            onFinish={save}
-                            onValuesChange={() => {
-                                dirty.current = true;
-                            }}
-                        >
-                            <Form.Item
+                        <Form form={form} layout="vertical" id={formId} initialValues={settings} onFinish={save}>
+                            <SettingItem
+                                stacked
                                 name="url"
                                 label={text.url}
                                 extra={
@@ -220,8 +218,9 @@ const ProxySettings = ({
                                     maxLength={2048}
                                     placeholder="http://proxy.example.com:3128"
                                 />
-                            </Form.Item>
-                            <Form.Item
+                            </SettingItem>
+                            <SettingItem
+                                stacked
                                 name="noProxy"
                                 label={text.noProxy}
                                 extra={
@@ -246,21 +245,28 @@ const ProxySettings = ({
                                     maxLength={4096}
                                     placeholder=".example.com,*.internal"
                                 />
-                            </Form.Item>
-                            <Flex wrap gap="small">
-                                <Button type="primary" htmlType="submit" loading={saving} disabled={readOnly || busy}>
-                                    {text.save}
-                                </Button>
-                                <Button
-                                    onClick={() => {
-                                        void test().catch(() => undefined);
-                                    }}
-                                    loading={testing}
-                                    disabled={offline || offlineData || busy}
-                                >
-                                    {text.test}
-                                </Button>
-                            </Flex>
+                            </SettingItem>
+                            <SettingsSubmitBar
+                                {...draft}
+                                formId={formId}
+                                loading={saving}
+                                disabled={readOnly || busy}
+                                actions={
+                                    <Button
+                                        onClick={() => {
+                                            void test().catch(() => undefined);
+                                        }}
+                                        htmlType="button"
+                                        aria-label={text.test}
+                                        title={text.test}
+                                        icon={compactTest ? <LinkIcon size={18} /> : undefined}
+                                        loading={testing}
+                                        disabled={offline || offlineData || busy}
+                                    >
+                                        {!compactTest && text.test}
+                                    </Button>
+                                }
+                            />
                             <Typography.Paragraph
                                 type="secondary"
                                 style={{ marginTop: token.marginSM, marginBottom: 0 }}

@@ -87,17 +87,15 @@ export const zhCN = {
     websiteUpgrade: {
         manageUpdates: "在助手中管理检查更新和自动升级",
         title: "更新设置",
-        summary: "用于设置版本检查周期和是否检查预览版",
+        summary: "定时检查不会自动安装新版本",
         autoCheckCycle: "自动检查周期",
-        autoCheckCycleTip: "仅用于定时检查新版本，不会自动执行升级",
         cycle: {
             oneDay: "一天",
             oneWeek: "一周",
             halfMonth: "半个月",
             never: "从不",
         },
-        previewVersionCheck: "预览版本检查",
-        previewVersionCheckTip: "开启后，检查更新时会包含预览版",
+        previewVersionCheck: "预览版更新检查",
     },
 } as const;
 
@@ -190,16 +188,14 @@ export const enUS: I18nShape<typeof zhCN> = {
     websiteUpgrade: {
         manageUpdates: "Manage update checks and automatic upgrades in Assistant",
         title: "Update Settings",
-        summary: "Set the update check interval and whether preview versions are included",
+        summary: "Scheduled checks look for new versions without installing them",
         autoCheckCycle: "Auto Check Interval",
-        autoCheckCycleTip: "This only schedules update checks. It does not perform upgrades automatically",
         cycle: {
             oneDay: "One Day",
             oneWeek: "One Week",
             halfMonth: "Half a Month",
             never: "Never",
         },
-        previewVersionCheck: "Preview Version Check",
-        previewVersionCheckTip: "When enabled, update checks include preview builds",
+        previewVersionCheck: "Update checks for preview releases",
     },
 };

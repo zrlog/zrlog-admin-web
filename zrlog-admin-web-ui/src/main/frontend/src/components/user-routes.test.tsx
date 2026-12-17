@@ -111,7 +111,7 @@ describe("personal page URLs", () => {
         await renderProfile(false, "fresh");
         expect(container.querySelector<HTMLInputElement>("#userName")!.disabled).toBe(false);
         expect(container.querySelector<HTMLInputElement>("#userName")!.value).toBe("fresh");
-        expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+        expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
     });
 
     it.each([

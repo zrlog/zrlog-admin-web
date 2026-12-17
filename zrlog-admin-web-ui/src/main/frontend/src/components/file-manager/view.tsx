@@ -1,23 +1,24 @@
+import { getRes } from "../../utils/constants";
 import Input from "@zrlog/ui/antd/Input";
 import AppsIcon from "@zrlog/ui/icons/apps";
 import ListIcon from "@zrlog/ui/icons/list";
-import {CSSProperties, FunctionComponent, HTMLAttributes, ReactNode, useEffect, useRef, useState} from "react";
-import {Breadcrumb, Button, Empty, Grid, Menu, Space, Spin, Tooltip} from "antd";
+import { CSSProperties, FunctionComponent, HTMLAttributes, ReactNode, useEffect, useRef, useState } from "react";
+import { Breadcrumb, Button, Dropdown, Empty, Flex, Grid, Spin, Tooltip } from "antd";
+import ChevronDownIcon from "@zrlog/ui/icons/chevron-down";
+import FolderIcon from "@zrlog/ui/icons/folder";
+import HelpIcon from "@zrlog/ui/icons/help";
 
-import {FileEntry, getShortcutIcon} from "./shared";
-import SidebarNavItem from "../common/SidebarNavItem";
+import SearchIcon from "@zrlog/ui/icons/search";
+import { FileEntry, getShortcutIcon, isImage } from "./shared";
 
-const {useBreakpoint} = Grid;
+const { useBreakpoint } = Grid;
 const SEARCH_DEBOUNCE_MS = 500;
-const GRID_ITEM_MIN_WIDTH = 168;
-const GRID_ITEM_MIN_WIDTH_MOBILE = 112;
 
 export type FileManagerViewProps = {
     style?: CSSProperties;
     screens: ReturnType<typeof useBreakpoint>;
     token: any;
-    themeVars: any;
-    res: any;
+    emptyUpload?: ReactNode;
     shortcuts: FileEntry[];
     activeRoot?: FileEntry;
     breadcrumbItems: any[];
@@ -31,9 +32,7 @@ export type FileManagerViewProps = {
     onSearchChange?: (value: string) => void;
     toolbarActions?: ReactNode;
     filterActions?: ReactNode;
-    categoryActions?: ReactNode;
     contentNotice?: ReactNode;
-    detailPanel?: ReactNode;
     overlays?: ReactNode;
     loading?: boolean;
     contentKeyboardProps?: Omit<HTMLAttributes<HTMLDivElement>, "ref">;
@@ -47,10 +46,10 @@ type FileManagerSearchInputProps = {
 };
 
 const FileManagerSearchInput: FunctionComponent<FileManagerSearchInputProps> = ({
-                                                                                    value = "",
-                                                                                    placeholder,
-                                                                                    onChange,
-                                                                                }) => {
+    value = "",
+    placeholder,
+    onChange,
+}) => {
     const [draft, setDraft] = useState(value);
     const onChangeRef = useRef(onChange);
     const timerRef = useRef<number | null>(null);
@@ -101,13 +100,17 @@ const FileManagerSearchInput: FunctionComponent<FileManagerSearchInputProps> = (
     };
 
     return (
-        <Input.Search
+        <Input
+            prefix={<SearchIcon style={{ color: "currentColor", opacity: 0.65, fontSize: 16 }} />}
+            aria-label={placeholder}
             allowClear
             value={draft}
             placeholder={placeholder}
             onChange={(e) => scheduleCommit(e.target.value)}
-            onSearch={commit}
-            style={{width: "100%"}}
+            onPressEnter={(event) => {
+                if (!composingRef.current) commit(event.currentTarget.value);
+            }}
+            style={{ width: "100%", borderRadius: 10 }}
             onCompositionStart={() => {
                 composingRef.current = true;
                 clearTimer();
@@ -121,247 +124,204 @@ const FileManagerSearchInput: FunctionComponent<FileManagerSearchInputProps> = (
 };
 
 const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
-                                                                      style,
-                                                                      screens,
-                                                                      token,
-                                                                      themeVars,
-                                                                      res,
-                                                                      shortcuts,
-                                                                      activeRoot,
-                                                                      breadcrumbItems,
-                                                                      viewMode,
-                                                                      visibleEntries,
-                                                                      renderGridItem,
-                                                                      renderListItem,
-                                                                      setCurrentPath,
-                                                                      setViewMode,
-                                                                      searchValue,
-                                                                      onSearchChange,
-                                                                      toolbarActions,
-                                                                      filterActions,
-                                                                      categoryActions,
-                                                                      contentNotice,
-                                                                      detailPanel,
-                                                                      overlays,
-                                                                      loading = false,
-                                                                      contentKeyboardProps,
-                                                                      contentKeyboardRef,
-                                                                  }) => {
+    style,
+    screens,
+    token,
+    emptyUpload,
+    shortcuts,
+    activeRoot,
+    breadcrumbItems,
+    viewMode,
+    visibleEntries,
+    renderGridItem,
+    renderListItem,
+    setCurrentPath,
+    setViewMode,
+    searchValue,
+    onSearchChange,
+    toolbarActions,
+    filterActions,
+    contentNotice,
+    overlays,
+    loading = false,
+    contentKeyboardProps,
+    contentKeyboardRef,
+}) => {
+    const res = getRes().fileManager;
     const mobileMode = screens.sm !== true;
     const searchInput = onSearchChange ? (
-        <FileManagerSearchInput value={searchValue} placeholder={res.searchPlaceholder} onChange={onSearchChange}/>
+        <FileManagerSearchInput value={searchValue} placeholder={res.searchPlaceholder} onChange={onSearchChange} />
     ) : null;
-    const gridItemMinWidth = mobileMode ? GRID_ITEM_MIN_WIDTH_MOBILE : GRID_ITEM_MIN_WIDTH;
-    const gridTemplateColumns = `repeat(auto-fill, minmax(${gridItemMinWidth}px, 1fr))`;
-    const borderSecondary = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
-    const sidebarBackground = token.colorFillQuaternary;
-    const workspaceBackground = token.colorBgLayout;
-    const sidebarMenuStyle = {
-        borderInlineEnd: "none",
-        background: "transparent",
+    const count = visibleEntries.length;
+    const total = (count && visibleEntries.every(isImage) ? res.imageTotal : res.total).replace(
+        "{count}",
+        String(count)
+    );
+    const directories = visibleEntries.filter((entry) => entry.type === "directory");
+    const files = visibleEntries.filter((entry) => entry.type !== "directory");
+    const gap = mobileMode ? 10 : 20;
+    const grid: CSSProperties = {
+        display: "grid",
+        gap,
+        gridTemplateColumns: mobileMode ? "repeat(2,minmax(0,1fr))" : "repeat(auto-fill,minmax(min(100%, 288px),1fr))",
     };
-    const sidebarMenuItemStyle: CSSProperties = {
-        height: token.controlHeight,
-        marginInline: 0,
-        paddingLeft: token.paddingSM,
-        width: "100%",
-    };
-
     return (
         <>
             <div
                 style={{
                     display: "flex",
-                    boxSizing: "border-box",
+                    flexDirection: "column",
+                    gap: mobileMode ? 12 : 18,
                     minHeight: 0,
-                    height: "100%",
-                    border: borderSecondary,
-                    borderRadius: themeVars.borderRadiusLG,
-                    overflow: "hidden",
-                    background: token.colorBgContainer,
+                    overflow: "auto",
                     ...style,
                 }}
             >
-                {screens.md && (
-                    <div
-                        style={{
-                            width: 248,
-                            flexShrink: 0,
-                            background: sidebarBackground,
-                            borderRight: borderSecondary,
-                            padding: token.padding,
-                            overflow: "auto",
-                        }}
-                    >
-                        {loading && shortcuts.length === 0 ? (
-                            <div
-                                style={{
-                                    minHeight: 120,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                }}
-                            >
-                                <Spin/>
-                            </div>
-                        ) : (
-                            <>
-                                {categoryActions}
-                                {categoryActions ? <div style={{height: token.marginSM}}/> : null}
-
-                                <Menu
-                                    mode="inline"
-                                    selectable
-                                    inlineIndent={0}
-                                    selectedKeys={activeRoot?.path ? [activeRoot.path] : [""]}
-                                    style={sidebarMenuStyle}
-                                    items={shortcuts.map((root) => ({
-                                        key: root.path,
-                                        label: (
-                                            <SidebarNavItem
-                                                icon={getShortcutIcon(root, activeRoot?.path === root.path)}
-                                                label={root.name}
-                                                active={activeRoot?.path === root.path}
-                                            />
-                                        ),
-                                        style: sidebarMenuItemStyle,
-                                    }))}
-                                    onClick={({key}) => setCurrentPath(String(key))}
-                                />
-                            </>
-                        )}
-                    </div>
-                )}
-                <div style={{display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0}}>
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: mobileMode ? "stretch" : "center",
-                            flexWrap: "wrap",
-                            gap: token.marginSM,
-                            padding: token.padding,
-                            borderBottom: borderSecondary,
-                            background: token.colorBgContainer,
-                        }}
-                    >
-                        <div
-                            style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 8,
-                                flex: mobileMode ? "1 1 100%" : "1 1 280px",
-                                minWidth: 0,
+                <Flex align="center" justify="space-between" wrap gap={8}>
+                    <Flex align="center" gap={8}>
+                        <h1 style={{ fontSize: mobileMode ? 20 : 24, margin: 0, lineHeight: 1.4, fontWeight: 600 }}>
+                            {res.title}
+                        </h1>
+                        <Dropdown
+                            trigger={["click"]}
+                            disabled={!shortcuts.length}
+                            menu={{
+                                selectable: true,
+                                selectedKeys: [activeRoot?.path || ""],
+                                items: shortcuts.map((root) => ({
+                                    key: root.path,
+                                    label: root.name,
+                                    icon: getShortcutIcon(root, activeRoot?.path === root.path),
+                                })),
+                                onClick: ({ key }) => setCurrentPath(key),
                             }}
                         >
-                            <div
-                                style={{
-                                    flex: mobileMode ? "1 1 100%" : "0 0 320px",
-                                    width: mobileMode ? "100%" : 320,
-                                    minWidth: 0,
-                                    maxWidth: mobileMode ? "100%" : 320,
-                                }}
-                            >
-                                {searchInput}
-                            </div>
-                        </div>
-                        <Space wrap size={8}>
-                            {filterActions}
-                            {toolbarActions}
                             <Button
-                                icon={viewMode === "grid" ? <ListIcon/> : <AppsIcon/>}
-                                onClick={() => setViewMode(viewMode === "grid" ? "list" : "grid")}
+                                type="text"
+                                size="small"
+                                aria-label={res.switchDirectory}
+                                title={res.switchDirectory}
+                                style={{ color: token.colorTextSecondary }}
+                                icon={<FolderIcon size={18} />}
                             >
-                                {viewMode === "grid" ? res.view.list : res.view.grid}
+                                {!mobileMode && activeRoot?.path && activeRoot.name}
+                                <ChevronDownIcon />
                             </Button>
-                        </Space>
+                        </Dropdown>
+                    </Flex>
+                    <Flex wrap align="center" gap={8}>
+                        {toolbarActions}
+                    </Flex>
+                </Flex>
+                <Flex align="center" gap={8} wrap>
+                    <div style={{ flex: "1 1 170px", maxWidth: mobileMode ? undefined : 224, minWidth: 0 }}>
+                        {searchInput}
                     </div>
-                    <div
-                        style={{
-                            padding: `${token.paddingSM}px ${token.padding}px`,
-                            borderBottom: borderSecondary,
-                            background: token.colorBgContainer,
-                            minWidth: 0,
-                        }}
+                    <span style={{ color: token.colorTextSecondary, fontSize: 13, whiteSpace: "nowrap" }}>{total}</span>
+                    <Flex
+                        align="center"
+                        gap={4}
+                        wrap
+                        style={{ marginInlineStart: mobileMode ? 0 : "auto", width: mobileMode ? "100%" : undefined }}
                     >
-                        <Tooltip title={res.title}>
-                            <div style={{minWidth: 0, overflow: "hidden", paddingLeft: token.padding}}>
-                                <Breadcrumb items={breadcrumbItems}/>
-                            </div>
-                        </Tooltip>
-                    </div>
-                    <div
-                        style={{
-                            flex: 1,
-                            minHeight: 0,
-                            padding: token.padding,
-                            display: "flex",
-                            flexDirection: "column",
-                            overflow: "hidden",
-                            background: workspaceBackground,
-                        }}
-                    >
-                        {contentNotice ? <div style={{marginBottom: token.marginSM}}>{contentNotice}</div> : null}
-                        <div
-                            ref={contentKeyboardRef}
+                        {filterActions}
+                        <Flex
                             style={{
-                                flex: 1,
-                                minHeight: 0,
-                                overflow: "auto",
-                                overscrollBehaviorY: "contain",
-                                WebkitOverflowScrolling: "touch",
+                                marginInlineStart: "auto",
+                                background: token.colorFillQuaternary,
+                                borderRadius: token.borderRadius,
+                                padding: 3,
                             }}
-                            {...contentKeyboardProps}
+                            gap={2}
                         >
-                            {loading && (
-                                <div
-                                    style={{
-                                        height: "100%",
-                                        minHeight: 160,
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                    }}
-                                >
-                                    <Spin/>
-                                </div>
-                            )}
-                            {!loading && visibleEntries.length === 0 && (
-                                <Empty
-                                    description={searchValue ? res.searchEmpty : res.empty}
-                                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            {(["grid", "list"] as const).map((mode) => (
+                                <Tooltip key={mode} title={res.view[mode]}>
+                                    <Button
+                                        size="small"
+                                        type="text"
+                                        aria-label={res.view[mode]}
+                                        aria-pressed={viewMode === mode}
+                                        style={{
+                                            width: 34,
+                                            height: 32,
+                                            ...(viewMode === mode
+                                                ? {
+                                                      background: token.colorBgContainer,
+                                                      color: token.colorPrimary,
+                                                      boxShadow: token.boxShadowTertiary,
+                                                  }
+                                                : { color: token.colorTextSecondary }),
+                                        }}
+                                        onClick={() => {
+                                            if (mode !== viewMode) setViewMode(mode);
+                                        }}
+                                        icon={mode === "grid" ? <AppsIcon size={18} /> : <ListIcon size={18} />}
+                                    />
+                                </Tooltip>
+                            ))}
+                        </Flex>
+                        {screens.xl && (
+                            <Tooltip title={res.keyboardTip} trigger={["hover", "focus"]}>
+                                <Button
+                                    type="text"
+                                    size="small"
+                                    aria-label={res.keyboardTip}
+                                    icon={<HelpIcon style={{ color: token.colorTextSecondary, fontSize: 16 }} />}
                                 />
-                            )}
-                            {!loading && viewMode === "grid" ? (
-                                <div
-                                    style={{
-                                        display: "grid",
-                                        gridTemplateColumns,
-                                        gap: token.marginSM,
-                                        alignItems: "start",
-                                    }}
-                                >
-                                    {visibleEntries.map(renderGridItem)}
-                                </div>
-                            ) : null}
-                            {!loading && viewMode === "list" ? <div>{visibleEntries.map(renderListItem)}</div> : null}
-                        </div>
-                    </div>
-                </div>
-                {detailPanel && screens.xl && (
-                    <div
-                        style={{
-                            width: 320,
-                            flexShrink: 0,
-                            borderLeft: borderSecondary,
-                            background: token.colorBgContainer,
-                            overflow: "auto",
-                            minHeight: 0,
-                        }}
-                    >
-                        {detailPanel}
+                            </Tooltip>
+                        )}
+                    </Flex>
+                </Flex>
+                {!!breadcrumbItems.length && (
+                    <div style={{ overflowWrap: "anywhere" }}>
+                        <Breadcrumb items={breadcrumbItems} />
                     </div>
                 )}
+                {contentNotice && (
+                    <div style={{ color: token.colorTextSecondary, fontSize: token.fontSizeSM }}>{contentNotice}</div>
+                )}
+                <div
+                    ref={contentKeyboardRef}
+                    style={{ flex: 1, minHeight: 160, overflow: "auto", padding: 2, overscrollBehaviorY: "contain" }}
+                    {...contentKeyboardProps}
+                >
+                    {loading ? (
+                        <Spin />
+                    ) : !count ? (
+                        emptyUpload || (
+                            <Empty
+                                description={searchValue ? res.searchEmpty : res.empty}
+                                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                            />
+                        )
+                    ) : viewMode === "list" ? (
+                        <div
+                            style={{
+                                background: token.colorBgContainer,
+                                borderRadius: token.borderRadiusLG,
+                                paddingInline: mobileMode ? 8 : 16,
+                            }}
+                        >
+                            {visibleEntries.map(renderListItem)}
+                        </div>
+                    ) : (
+                        <>
+                            {!!directories.length && (
+                                <div
+                                    style={{
+                                        ...grid,
+                                        gap: 12,
+                                        gridTemplateColumns: "repeat(auto-fill,minmax(min(100%, 222px),1fr))",
+                                        marginBottom: gap,
+                                    }}
+                                >
+                                    {directories.map(renderGridItem)}
+                                </div>
+                            )}
+                            {!!files.length && <div style={grid}>{files.map(renderGridItem)}</div>}
+                        </>
+                    )}
+                </div>
             </div>
             {overlays}
         </>

@@ -1,7 +1,6 @@
 import type { AdminDashboardRouteIconKey } from "../components/admin-dashboard-routes";
-import { getAccountPage, USER_ROUTES } from "../utils/account-page-routes";
+import { USER_ROUTES } from "../utils/account-page-routes";
 import { getRes } from "../utils/constants";
-import { getAdminSettingsItems } from "../utils/settings-navigation";
 
 export const isSettingsRoute = (pathname: string) => {
     const path = pathname
@@ -55,13 +54,10 @@ export const getNavigationPath = (pathname: string) => {
     return path.startsWith("/template") ? "/template" : path || "/index";
 };
 
-export const getSettingsBreadcrumb = (pathname: string) => {
-    const path = getNavigationPath(pathname).replace(/^\/website\/upgrade$/, "/system/upgrade");
-    const res = getRes();
-    const personal = path === USER_ROUTES.profile || path.startsWith(USER_ROUTES.profile + "/");
-    const group = personal ? res.common.personalCenter : res.common.settings;
-    if (path === "/upgrade") return { group, title: res.upgrade.wizard };
-    if (path === "/system/version" || path === "/website/version") return { group, title: res.system.version.title };
-    const title = getAccountPage(path)?.title(res) || getAdminSettingsItems().find((item) => item.path === path)?.text;
-    return { group, title };
+export const getSettingsSection = (pathname: string) => {
+    const path = getNavigationPath(pathname);
+    const { common } = getRes();
+    return path === USER_ROUTES.profile || path.startsWith(USER_ROUTES.profile + "/")
+        ? common.personalCenter
+        : common.settings;
 };

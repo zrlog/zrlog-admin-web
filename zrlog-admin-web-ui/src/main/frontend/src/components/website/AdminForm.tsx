@@ -1,3 +1,5 @@
+import SettingItem from "../common/SettingItem";
+import { useSettingsDraft } from "../common/use-settings-draft";
 import Input from "@zrlog/ui/antd/Input";
 import InputNumber from "@zrlog/ui/antd/InputNumber";
 import Form from "antd/es/form";
@@ -5,7 +7,7 @@ import { useTheme } from "antd-style";
 
 import { getRes } from "../../utils/constants";
 import Select from "antd/es/select";
-import { useEffect, useState } from "react";
+import { useId, useEffect, useState } from "react";
 import { Typography } from "antd";
 import { Admin } from "./index";
 import FaviconUpload from "./FaviconUpload";
@@ -40,6 +42,21 @@ const BlogForm = ({
 }) => {
     const [state, setState] = useState<Admin>(data);
     const [form] = Form.useForm();
+    const formId = useId();
+    const draft = useSettingsDraft(
+        form,
+        {
+            ...data,
+            admin_theme: data.admin_theme ?? "default",
+            backend_server_url: data.backend_server_url ?? "",
+        },
+        () => {
+            setState(data);
+            restore();
+        },
+        (state.favicon_png_pwa_192_base64 ?? "") !== (data.favicon_png_pwa_192_base64 ?? "") ||
+            (state.favicon_png_pwa_512_base64 ?? "") !== (data.favicon_png_pwa_512_base64 ?? "")
+    );
     const { formLayout } = useResponsiveFormLayout(layout);
     const theme = useTheme();
     const { preview, restore } = useAppearancePreview();
@@ -84,9 +101,10 @@ const BlogForm = ({
 
     return (
         <Form
+            id={formId}
             {...formLayout}
             form={form}
-            disabled={offline || offlineData}
+            disabled={offline || offlineData || loading}
             initialValues={data}
             onValuesChange={(nv) => {
                 onValueChange(nv);
@@ -98,13 +116,15 @@ const BlogForm = ({
             >
                 {getRes().websiteAdmin.basicSettings}
             </div>
-            <Form.Item
+            <SettingItem
+                stacked
                 name="backend_server_url"
                 label={getRes().websiteAdmin.backendServer.label}
-                tooltip={
+                description={
                     <>
-                        <div>{getRes().websiteAdmin.backendServer.help}</div>
-                        <div>{getRes().websiteAdmin.backendServer.changeHelp}</div>
+                        {getRes().websiteAdmin.backendServer.help}
+                        <br />
+                        {getRes().websiteAdmin.backendServer.changeHelp}
                     </>
                 }
                 normalize={(value: string) => value.trim()}
@@ -143,34 +163,30 @@ const BlogForm = ({
                     },
                 ]}
             >
-                <Input
-                    allowClear
-                    style={{ maxWidth: 440 }}
-                    placeholder={getRes().websiteAdmin.backendServer.placeholder}
-                />
-            </Form.Item>
-            <Form.Item
+                <Input allowClear placeholder={getRes().websiteAdmin.backendServer.placeholder} />
+            </SettingItem>
+            <SettingItem
+                stacked
                 name="admin_static_resource_base_url"
                 label={getRes().websiteAdmin.staticResource.url}
-                tooltip={getRes().websiteAdmin.staticResource.urlHelp}
+                description={getRes().websiteAdmin.staticResource.urlHelp}
             >
-                <Input style={{ maxWidth: 300 }} placeholder={getRes().websiteAdmin.staticResource.urlTips} />
-            </Form.Item>
-            <Form.Item
+                <Input placeholder={getRes().websiteAdmin.staticResource.urlTips} />
+            </SettingItem>
+            <SettingItem
                 name="session_timeout"
                 label={getRes().websiteAdmin.session.timeout}
-                tooltip={getRes().websiteAdmin.session.timeoutHelp}
+                description={getRes().websiteAdmin.session.timeoutHelp}
                 rules={[{ required: true }]}
             >
                 <InputNumber
                     suffix={getRes().websiteAdmin.session.timeoutUnit}
-                    style={{ minWidth: 120 }}
                     max={99999}
                     type={"number"}
                     min={6}
                     placeholder=""
                 />
-            </Form.Item>
+            </SettingItem>
             <AdminAppearanceFields
                 names={{
                     language: "language",
@@ -186,13 +202,8 @@ const BlogForm = ({
             >
                 {getRes().websiteAdmin.moreSettings}
             </div>
-            <Form.Item
-                name="admin_article_page_size"
-                label={getRes().websiteAdmin.article.pageSize}
-                tooltip={getRes().websiteAdmin.article.pageSizeTip}
-            >
+            <SettingItem name="admin_article_page_size" label={getRes().websiteAdmin.article.pageSize}>
                 <Select
-                    style={{ maxWidth: 120 }}
                     options={[
                         {
                             value: 10,
@@ -212,40 +223,40 @@ const BlogForm = ({
                         },
                     ]}
                 />
-            </Form.Item>
+            </SettingItem>
             <div
                 style={{ color: theme.colorText, fontSize: theme.fontSizeLG, fontWeight: 600, margin: "24px 0 16px 0" }}
             >
                 {getRes().websiteAdmin.pwa.title}
             </div>
-            <Form.Item
+            <SettingItem
                 name="favicon_png_pwa_192_base64"
                 label={getRes().websiteAdmin.pwa.icon192}
-                tooltip={getRes().websiteAdmin.pwa.icon192Help}
+                description={getRes().websiteAdmin.pwa.icon192Help}
             >
                 <FaviconUpload
-                    disabled={offline || offlineData}
+                    disabled={offline || offlineData || loading}
                     url={state.favicon_png_pwa_192_base64}
                     onChange={(e) => {
                         setState({ ...state, favicon_png_pwa_192_base64: e ? e : "" });
                     }}
                 />
-            </Form.Item>
-            <Form.Item
+            </SettingItem>
+            <SettingItem
                 name="favicon_png_pwa_512_base64"
                 label={getRes().websiteAdmin.pwa.icon512}
-                tooltip={getRes().websiteAdmin.pwa.icon512Help}
+                description={getRes().websiteAdmin.pwa.icon512Help}
             >
                 <FaviconUpload
-                    disabled={offline || offlineData}
+                    disabled={offline || offlineData || loading}
                     url={state.favicon_png_pwa_512_base64}
                     onChange={(e) => {
                         setState({ ...state, favicon_png_pwa_512_base64: e ? e : "" });
                     }}
                 />
-            </Form.Item>
+            </SettingItem>
 
-            <WebsiteSubmitBar loading={loading} disabled={offline || offlineData} />
+            <WebsiteSubmitBar {...draft} formId={formId} loading={loading} disabled={offline || offlineData} />
         </Form>
     );
 };

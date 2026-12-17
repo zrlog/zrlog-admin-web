@@ -1,18 +1,18 @@
 import Typography from "@zrlog/ui/antd/Typography";
-import {Space} from "antd";
+import { Space } from "antd";
 import TimeAgo from "@zrlog/editor/dist/editor/TimeAgo";
-import {getLabelValueSeparator, getRes} from "../../utils/constants";
-import {formatDateTime} from "../../utils/date-time";
-import {FileEntry, formatSize} from "./shared";
+import { getLabelValueSeparator, getRes } from "../../utils/constants";
+import { formatDateTime } from "../../utils/date-time";
+import { FileEntry, formatSize } from "./shared";
 
-const {Text} = Typography;
+const { Text } = Typography;
 
-const FileDetailMetadata = ({entry}: {entry: FileEntry}) => {
+const FileDetailMetadata = ({ entry }: { entry: FileEntry }) => {
     const res = getRes().fileManager;
     const uploadedAt = entry.type === "file" ? entry.uploadedAt ?? 0 : 0;
 
     return (
-        <Space direction="vertical" size={4} style={{width: "100%", overflowWrap: "anywhere"}}>
+        <Space orientation="vertical" size={4} style={{ width: "100%", overflowWrap: "anywhere" }}>
             {entry.type === "file" && entry.originalName && (
                 <Text type="secondary">
                     {res.originalName}
@@ -38,7 +38,7 @@ const FileDetailMetadata = ({entry}: {entry: FileEntry}) => {
                 {uploadedAt > 0 ? (
                     <time dateTime={new Date(uploadedAt).toISOString()}>{formatDateTime(uploadedAt)}</time>
                 ) : entry.lastModified > 0 ? (
-                    <TimeAgo timestamp={entry.lastModified}/>
+                    <TimeAgo timestamp={entry.lastModified} />
                 ) : (
                     "-"
                 )}
