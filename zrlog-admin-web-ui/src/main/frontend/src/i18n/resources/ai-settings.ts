@@ -39,12 +39,11 @@ export const zhCN = {
         aiBaseUrlInvalid: "请输入完整的 HTTP(S) Base URL",
         aiMaxCompletionTokens: "最大输出 token 数",
         aiMaxCompletionTokensPlaceholder: "使用提供方默认值",
-        aiMaxCompletionTokensTip: "限制单次文本回复最多生成的 token 数。留空时使用所选提供方的默认值",
+        aiMaxCompletionTokensTip: "限制每次文本回复的长度，留空使用服务商的默认值",
         aiReasoningEnabled: "推理过程",
         aiEnabled: "启用 AI 助手",
-        aiEnabledTip: "关闭后保留连接设置，停止新的文字和图片生成请求。已发送的请求仍可能完成。",
-        aiReasoningEnabledTip:
-            "开启后会请求并展示模型提供的推理内容，OpenAI 返回推理摘要；关闭后不会保存或展示这些内容",
+        aiEnabledTip: "停用会保留连接设置并停止新的文本和图片请求，已发出的请求仍可能完成",
+        aiReasoningEnabledTip: "请求并显示模型提供的推理内容。OpenAI 提供摘要。停用后不保存或显示这些内容。",
         imageModel: "图片模型",
         globalSettings: "通用设置",
         globalPrompt: "默认提示词",
@@ -56,7 +55,7 @@ export const zhCN = {
         editAiPrompt: "编辑提示词",
         optimizeAiPrompt: "生成提示词建议",
         aiPromptOptimizeSuccess: "已生成提示词建议，请确认后应用",
-        aiPromptTip: "作为默认提示词参与请求，用于约束输出风格、语气和格式",
+        aiPromptTip: "指定默认的写作风格、语气和格式",
     },
 } as const;
 
@@ -101,13 +100,11 @@ export const enUS: I18nShape<typeof zhCN> = {
         aiBaseUrlInvalid: "Enter a complete HTTP(S) Base URL",
         aiMaxCompletionTokens: "Max Output Tokens",
         aiMaxCompletionTokensPlaceholder: "Use provider default",
-        aiMaxCompletionTokensTip:
-            "Limits the maximum tokens generated for each text response. Leave blank to use the selected provider default",
+        aiMaxCompletionTokensTip: "Limit the length of each text response. Leave blank for the provider default.",
         aiReasoningEnabled: "Reasoning Process",
         aiEnabled: "Enable AI assistant",
-        aiEnabledTip: "Turning this off keeps your connections and stops new text and image requests. Requests already sent may finish.",
-        aiReasoningEnabledTip:
-            "When enabled, requests and shows reasoning provided by the model. OpenAI returns reasoning summaries. When disabled, this content is not stored or shown",
+        aiEnabledTip: "Disabling AI keeps your connections and stops new text and image requests. Pending requests may still finish.",
+        aiReasoningEnabledTip: "Request and show reasoning from the model. OpenAI provides summaries. When off, reasoning is neither stored nor shown.",
         imageModel: "Image Model",
         globalSettings: "General settings",
         globalPrompt: "Default Prompt",
@@ -122,6 +119,6 @@ export const enUS: I18nShape<typeof zhCN> = {
         editAiPrompt: "Edit Prompt",
         optimizeAiPrompt: "Generate Prompt Suggestion",
         aiPromptOptimizeSuccess: "A prompt suggestion was generated. Review it before applying",
-        aiPromptTip: "Used as the default prompt context to constrain output style, tone, and format",
+        aiPromptTip: "Set the default writing style, tone and format",
     },
 };

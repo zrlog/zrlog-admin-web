@@ -1,6 +1,7 @@
-import type {ReactNode} from "react";
-import {useId} from "react";
-import {theme as antdTheme} from "antd";
+import { adminType } from "../../base/admin-metrics";
+import type { ReactNode } from "react";
+import { useId } from "react";
+import { theme as antdTheme } from "antd";
 
 type SettingsSectionProps = {
     title?: ReactNode;
@@ -9,8 +10,8 @@ type SettingsSectionProps = {
     children: ReactNode;
 };
 
-const SettingsSection = ({title, extra, divided = false, children}: SettingsSectionProps) => {
-    const {token: theme} = antdTheme.useToken();
+const SettingsSection = ({ title, extra, divided = false, children }: SettingsSectionProps) => {
+    const { token: theme } = antdTheme.useToken();
     const titleId = useId();
     return (
         <section
@@ -39,9 +40,8 @@ const SettingsSection = ({title, extra, divided = false, children}: SettingsSect
                             id={titleId}
                             style={{
                                 margin: 0,
-                                fontSize: theme.fontSizeHeading5,
-                                lineHeight: theme.lineHeightHeading5,
-                                fontWeight: theme.fontWeightStrong,
+                                ...adminType.section,
+                                color: theme.colorTextHeading,
                             }}
                         >
                             {title}

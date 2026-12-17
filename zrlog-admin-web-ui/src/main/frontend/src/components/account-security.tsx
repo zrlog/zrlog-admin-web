@@ -1,3 +1,4 @@
+import SettingItem from "./common/SettingItem";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import UserSettingsLayout from "./common/UserSettingsLayout";
@@ -23,9 +24,6 @@ const layout = {
 };
 
 const accountSecurityApiBase = "/api/admin/account-security";
-const passwordInputStyle = {
-    maxWidth: 320,
-};
 
 type AccountSecurityData = {
     mfaEnabled?: boolean;
@@ -49,7 +47,6 @@ const AccountSecurity = ({ offline, offlineData, data, updateCache }: AdminCommo
     const mfaCode = Form.useWatch("code", mfaForm) as string | undefined;
     const lastAutoSubmittedMfaCodeRef = useRef("");
     const { formLayout, narrow } = useResponsiveFormLayout(layout);
-    const passwordStyle = narrow ? { width: "100%" } : passwordInputStyle;
     const securitySurface = {
         contentSpace: {
             width: "100%",
@@ -162,20 +159,20 @@ const AccountSecurity = ({ offline, offlineData, data, updateCache }: AdminCommo
             <div style={{ display: "flex", flexDirection: "column", gap: theme.marginLG }}>
                 <SettingsSection title={getRes().accountSecurity.passwordTitle}>
                     <Form {...formLayout} disabled={disabled} onFinish={(value) => onFinish(value)}>
-                        <Form.Item
+                        <SettingItem
                             name="oldPassword"
                             label={getRes().accountSecurity.oldPassword}
                             rules={[{ required: true }]}
                         >
-                            <Input.Password style={passwordStyle} />
-                        </Form.Item>
-                        <Form.Item
+                            <Input.Password />
+                        </SettingItem>
+                        <SettingItem
                             name="newPassword"
                             label={getRes().accountSecurity.newPassword}
                             rules={[{ required: true }]}
                         >
-                            <Input.Password style={passwordStyle} />
-                        </Form.Item>
+                            <Input.Password />
+                        </SettingItem>
 
                         <SettingsSubmitBar disabled={disabled} />
                     </Form>

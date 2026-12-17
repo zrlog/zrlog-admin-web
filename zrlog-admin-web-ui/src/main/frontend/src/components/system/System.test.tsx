@@ -1,3 +1,4 @@
+import { SettingsHeader, SettingsSaveTarget } from "../../layout/settings-header";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Link, MemoryRouter, NavigateFunction, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -7,10 +8,19 @@ import System from "./index";
 import Version from "./Version";
 import { markdownToHtmlSyncWithCallback } from "@zrlog/editor/dist/editor/utils/marked-utils";
 import AdminSettingsLayout from "../common/AdminSettingsLayout";
+import SettingsSubmitBar from "../common/SettingsSubmitBar";
+import UserSettingsLayout from "../common/UserSettingsLayout";
 import { SystemData } from "../../type";
 import SliderMenu from "../../layout/slider";
+import { SidebarExpanded, useSidebarPreference } from "../../layout/sidebar-state";
+import UserInfo from "../../layout/user-info";
+import { getSettingsPageTitle, getSettingsSection, isSettingsRoute } from "../../layout/admin-navigation-model";
 import SystemSettingsRedirect from "../website/system-settings-redirect";
 
+jest.mock("@zrlog/ui/icons/settings", () => () => null);
+jest.mock("@zrlog/ui/icons/logout", () => () => null);
+jest.mock("@zrlog/ui/icons/user", () => () => null);
+jest.mock("../../common/BackendImage", () => ({ resolveBackendImageSrc: () => undefined }));
 jest.mock("@zrlog/ui/icons/dashboard", () => () => null);
 jest.mock("@zrlog/ui/icons/container", () => () => null);
 jest.mock("@zrlog/ui/icons/info", () => () => null);
@@ -67,6 +77,8 @@ jest.mock("../../utils/account-access", () => {
 jest.mock("../../utils/constants", () => ({
     getRes: () => require("../../i18n/admin").getAdminI18n(mockLang),
     isServerDevelopmentMode: () => mockDevMode,
+    isStaticPage: () => mockStatic,
+    getBackendServerUrl: () => "/blog/",
     getRealRouteUrl: (path: string) => {
         const [pathname, query] = path.split("?");
         return `/blog/admin${pathname}${mockStatic ? ".html" : ""}${query ? `?${query}` : ""}`;
@@ -496,44 +508,272 @@ test("build details render markdown once per document and ignore replaced docume
 });
 
 test.each([false, true])(
-    "global navigation selects Settings for site and system pages (expanded=%s)",
+    "primary navigation has no settings group and links directly to each page (expanded=%s)",
     async (expanded) => {
-        for (const path of [
-            "/system",
-            "/website/admin",
-            "/system/upgrade.html",
-            "/system/proxy",
-            "/dev.html",
-            "/system/version",
-            "/upgrade",
-            "/upgrade.html",
-        ]) {
-            await act(async () =>
-                root.render(
-                    <MemoryRouter
-                        key={path}
-                        initialEntries={[path]}
-                        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-                    >
-                        <SliderMenu expanded={expanded} />
-                    </MemoryRouter>
-                )
-            );
-            expect(container.querySelector(".ant-menu-item-selected a")?.getAttribute("href")).toBe(
-                "/blog/admin/website"
-            );
-            expect(container.querySelector('a[href="/blog/admin/system"]')).toBeNull();
-            expect(container.querySelector('a[href="/blog/admin/upgrade"]')).toBeNull();
-        }
-        mockConfigure = false;
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter
+                    initialEntries={["/template-config.html"]}
+                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+                >
                     <SliderMenu expanded={expanded} />
                 </MemoryRouter>
             )
         );
-        expect(container.querySelector('a[href="/blog/admin/system"]')).not.toBeNull();
-        expect(container.querySelector('a[href="/blog/admin/website"]')).toBeNull();
+        expect(container.querySelector("nav a[aria-current=page]")?.getAttribute("href")).toBe("/blog/admin/template");
+        for (const page of ["website", "system", "upgrade", "user"]) {
+            expect(container.querySelector(`nav a[href^="/blog/admin/${page}"]`)).toBeNull();
+        }
+        for (const page of ["article", "article-type", "tag", "file-manager", "nav", "link", "plugin", "template"]) {
+            expect(
+                container.querySelector(`nav a[href="/blog/admin/${page}"]`)?.getAttribute("aria-label")
+            ).toBeTruthy();
+        }
+        if (expanded) {
+            const headings = container.querySelectorAll<HTMLButtonElement>("nav button");
+            await act(async () => headings[0].click());
+            expect(container.querySelector('nav a[href="/blog/admin/tag"]')).toBeNull();
+            expect(container.querySelector('nav a[href="/blog/admin/nav"]')).not.toBeNull();
+            expect(headings[0].getAttribute("aria-expanded")).toBe("false");
+        }
     }
 );
+
+test.each([true, false])(
+    "all three sidebars use the same menu icon size and labels (expanded=%s)",
+    async (expanded) => {
+        await act(async () =>
+            root.render(
+                <MemoryRouter
+                    initialEntries={["/index"]}
+                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+                >
+                    <SidebarExpanded.Provider value={expanded}>
+                        <SliderMenu expanded={expanded} />
+                        <UserSettingsLayout activeKey="profile">Profile</UserSettingsLayout>
+                        <AdminSettingsLayout activeKey="basic">Settings</AdminSettingsLayout>
+                    </SidebarExpanded.Provider>
+                </MemoryRouter>
+            )
+        );
+        const menus = container.querySelectorAll("nav");
+        expect(menus).toHaveLength(3);
+        menus.forEach((menu) => {
+            expect(menu.querySelectorAll('a[aria-current="page"]')).toHaveLength(1);
+            menu.querySelectorAll("a").forEach((link) => {
+                const icon = link.querySelector<HTMLElement>(".admin-nav-icon");
+                expect(icon?.style.fontSize).toBe(expanded ? "18px" : "20px");
+                expect(link.getAttribute("aria-label")).toBeTruthy();
+                expect(link.textContent).toBe(expanded ? link.getAttribute("aria-label") : "");
+            });
+        });
+    }
+);
+
+test("only routes with secondary navigation replace the primary shell", () => {
+    for (const path of [
+        "/system",
+        "/website/admin",
+        "/system/upgrade.html",
+        "/system/proxy",
+        "/dev.html",
+        "/system/version",
+        "/upgrade",
+        "/upgrade.html",
+        "/user/security",
+        "/user/preferences/session.html",
+    ]) {
+        expect(isSettingsRoute(path)).toBe(true);
+    }
+    for (const path of [
+        "/user/applications/authorize.html",
+        "/dev/ui",
+        "/article",
+        "/website/template",
+        "/template-config",
+    ]) {
+        expect(isSettingsRoute(path)).toBe(false);
+    }
+});
+
+test.each([
+    { configure: true, manage: true, offline: false, expected: "/website" },
+    { configure: false, manage: true, offline: true, expected: "/system" },
+    { configure: false, manage: false, offline: false, expected: undefined },
+])(
+    "account menu selects the permitted settings entry and respects offline mode %j",
+    async ({ configure, manage, offline, expected }) => {
+        mockConfigure = configure;
+        mockManage = manage;
+        mockStatic = true;
+        mockLang = "zh_CN";
+        await act(async () =>
+            root.render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <UserInfo data={{ userName: "Demo", key: "demo", header: "" }} offline={offline} expanded={false} />
+                </MemoryRouter>
+            )
+        );
+        await act(async () => container.querySelector("button")!.click());
+        const href = (text: string) =>
+            Array.from(document.querySelectorAll("a"))
+                .find((item) => item.textContent === text)
+                ?.getAttribute("href");
+        expect(href("个人中心")).toBe(manage ? "/blog/admin/user.html" : undefined);
+        expect(href("系统设置")).toBe(expected ? "/blog/admin" + expected + ".html" : undefined);
+        expect(href("退出")).toBe(offline ? undefined : "/blog/admin/logout?sp=true");
+    }
+);
+
+test.each([false, true])(
+    "secondary navigation preserves the entry URL and has a direct-visit fallback (static=%s)",
+    async (staticPage) => {
+        mockStatic = staticPage;
+        const suffix = staticPage ? ".html" : "";
+        const origin = `/article${suffix}?q=one%2Btwo&page=3#latest`;
+        const settings = `/blog/admin/website${suffix}`;
+        for (const from of [undefined, origin, "//other.example", "/system"]) {
+            await act(async () =>
+                root.render(
+                    <MemoryRouter
+                        key={String(from)}
+                        initialEntries={[{ pathname: settings, state: { settingsReturnTo: from } }]}
+                        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+                    >
+                        <AdminSettingsLayout activeKey="basic">Content</AdminSettingsLayout>
+                    </MemoryRouter>
+                )
+            );
+            await act(async () =>
+                container.querySelector<HTMLAnchorElement>(`nav a[href="/blog/admin/system${suffix}"]`)!.click()
+            );
+            expect(container.querySelector(".settings-back")?.getAttribute("href")).toBe(
+                from === origin ? origin : "/blog/admin/index" + suffix
+            );
+        }
+    }
+);
+
+test("the loading header already names the current settings page", () => {
+    mockLang = "zh_CN";
+    expect(getSettingsPageTitle("/website")).toBe("基础设置");
+    expect(getSettingsPageTitle("/website.html?tab=basic")).toBe("基础设置");
+    expect(getSettingsPageTitle("/website/blog")).toBe("博客设置");
+    expect(getSettingsPageTitle("/user/preferences/writing")).toBe("文章编辑");
+    expect(getSettingsPageTitle("/website/upgrade.html")).toBe("更新设置");
+});
+
+test("the global header identifies the section without repeating the settings page title", () => {
+    mockLang = "zh_CN";
+    expect(getSettingsSection("/user.html")).toBe("个人中心");
+    expect(getSettingsSection("/user/security")).toBe("个人中心");
+    for (const path of ["/website", "/website/members.html", "/system/upgrade", "/website/upgrade.html"]) {
+        expect(getSettingsSection(path)).toBe("系统设置");
+    }
+});
+
+test.each([true, false])("the header save button submits only its associated form (desktop=%s)", async (desktop) => {
+    jest.mocked(Grid.useBreakpoint).mockReturnValue({ md: desktop, sm: desktop });
+    const save = jest.fn();
+    await act(async () =>
+        root.render(
+            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <AdminSettingsLayout activeKey="basic">
+                    <form id="unrelated" />
+                    <form
+                        id="settings"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            save();
+                        }}
+                    >
+                        <SettingsSubmitBar formId="settings" />
+                    </form>
+                </AdminSettingsLayout>
+            </MemoryRouter>
+        )
+    );
+    const header = desktop ? ".settings-page-header" : ".settings-mobile-nav";
+    const button = container.querySelector<HTMLButtonElement>(header + ' button[type="submit"]')!;
+    expect(container.querySelectorAll('button[type="submit"]')).toHaveLength(1);
+    expect(button.form?.id).toBe("settings");
+    await act(async () => button.click());
+    expect(save).toHaveBeenCalledTimes(1);
+});
+
+test("secondary navigation shares the saved sidebar state without remounting the form", async () => {
+    const Shell = ({ user }: { user: number }) => {
+        const { collapsed, toggleSidebar } = useSidebarPreference("/blog/", user);
+        return (
+            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <button id="toggle" onClick={toggleSidebar} />
+                <SidebarExpanded.Provider value={!collapsed}>
+                    <AdminSettingsLayout activeKey="basic">
+                        <input id="draft" />
+                    </AdminSettingsLayout>
+                </SidebarExpanded.Provider>
+            </MemoryRouter>
+        );
+    };
+    const renderShell = async (user: number, key: string) => {
+        await act(async () => root.render(<Shell key={key} user={user} />));
+    };
+    const sidebar = () => container.querySelector(".settings-sidebar")!;
+    const toggle = async () => {
+        await act(async () => container.querySelector<HTMLButtonElement>("#toggle")!.click());
+    };
+    await renderShell(7, "initial");
+    const links = Array.from(sidebar().querySelectorAll("a"), (a) => [a.getAttribute("href"), a.textContent]);
+    const input = container.querySelector<HTMLInputElement>("#draft")!;
+    input.value = "unsaved";
+    await toggle();
+    expect(sidebar().getAttribute("data-expanded")).toBe("false");
+    expect(sidebar().textContent).toBe("");
+    expect(
+        Array.from(sidebar().querySelectorAll("a"), (a) => [a.getAttribute("href"), a.getAttribute("aria-label")])
+    ).toEqual(links);
+    expect(container.querySelector<HTMLInputElement>("#draft")!.value).toBe("unsaved");
+    await renderShell(7, "reload");
+    expect(sidebar().getAttribute("data-expanded")).toBe("false");
+    await renderShell(8, "reload");
+    expect(sidebar().getAttribute("data-expanded")).toBe("true");
+    await renderShell(7, "reload");
+    expect(sidebar().getAttribute("data-expanded")).toBe("false");
+    await toggle();
+    expect(sidebar().getAttribute("data-expanded")).toBe("true");
+    localStorage.removeItem("zrlog:admin:sidebar-collapsed:/blog/:7");
+});
+
+test("independent actions stay in the top bar when save and undo appear", async () => {
+    jest.mocked(Grid.useBreakpoint).mockReturnValue({ md: true, xl: true });
+    const title = document.createElement("div");
+    const saveTarget = document.createElement("div");
+    const show = (dirty: boolean) =>
+        act(async () =>
+            root.render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <SettingsHeader.Provider value={title}>
+                        <SettingsSaveTarget.Provider value={saveTarget}>
+                            <AdminSettingsLayout activeKey="basic" title="Site details">
+                                <SettingsSubmitBar
+                                    formId="settings"
+                                    dirty={dirty}
+                                    onUndo={jest.fn()}
+                                    actions={<button>Test</button>}
+                                />
+                            </AdminSettingsLayout>
+                        </SettingsSaveTarget.Provider>
+                    </SettingsHeader.Provider>
+                </MemoryRouter>
+            )
+        );
+    await show(false);
+    expect(title.textContent).toBe("Site details");
+    expect(container.querySelector(".settings-page-header h2")).toBeNull();
+    expect(saveTarget.textContent).toBe("Test");
+    await show(true);
+    expect(saveTarget.querySelectorAll("button")).toHaveLength(3);
+    expect(container.querySelector(".settings-page-header button")).toBeNull();
+    await show(false);
+    expect(saveTarget.textContent).toBe("Test");
+});

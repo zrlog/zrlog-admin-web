@@ -40,6 +40,7 @@ jest.mock("./AppInit", () => ({
     default: () => {
         const React = require("react");
         const { token } = require("antd").theme.useToken();
+        const { dropdown } = React.useContext(require("antd").ConfigProvider.ConfigContext);
         const [draft, setDraft] = React.useState("");
         React.useLayoutEffect(() => {
             mockInitialAppearances.push({ ...require("./ConfigProviderApp").getAppState() });
@@ -51,6 +52,7 @@ jest.mock("./AppInit", () => ({
             "aria-label": "draft",
             value: draft,
             "data-primary": token.colorPrimary,
+            "data-menu-icon": JSON.stringify(dropdown?.styles?.itemIcon),
             "data-lang": require("../utils/constants").getRes().lang,
             onChange: (event: any) => setDraft(event.target.value),
         });
@@ -121,6 +123,9 @@ describe("global appearance updates", () => {
                 )
             );
             expect(mockInitialAppearances).toHaveLength(1);
+            expect(container.querySelector("input")!.dataset.menuIcon).toBe(
+                JSON.stringify({ fontSize: 16, marginInlineEnd: 8 })
+            );
             expect(mockInitialAppearances[0]).toMatchObject({
                 lang: "en_US",
                 theme,

@@ -9,14 +9,12 @@ type StyledIndexLayoutProps = {
     lineWidth: number;
     lineType: string;
     colorBgContainer: string;
-    colorBgElevated: string;
     colorBorderSecondary: string;
     colorError: string;
     colorFillQuaternary: string;
     colorFillSecondary: string;
     textColor: string;
     textSecondaryColor: string;
-    textTertiaryColor: string;
 };
 
 const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
@@ -33,10 +31,6 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
     .settings-select-popup-list {
         max-height: min(320px, calc(100dvh - 168px));
         overflow-y: auto;
-    }
-
-    .ant-layout-header {
-        background: ${(props) => props.colorBgElevated} !important;
     }
 
     .admin-header-icon-entry {
@@ -316,35 +310,6 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
         box-shadow: none;
     }
 
-    .header-title-block {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 1px;
-    }
-
-    .header-title-eyebrow,
-    .header-title-main {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .header-title-eyebrow {
-        font-size: 11px;
-        line-height: 1.1;
-        font-weight: 600;
-        color: ${(props) => props.textTertiaryColor};
-    }
-
-    .header-title-main {
-        font-size: 16px;
-        line-height: 1.2;
-        font-weight: 600;
-    }
-
     .ant-menu .menu-title {
         margin-left: 0 !important;
         line-height: 1.2;
@@ -442,322 +407,315 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
         }
     }
 
+    .admin-header-start,
+    .admin-site,
+    .admin-site-link,
+    .admin-nav-item,
+    .admin-nav-heading,
+    .admin-account-button,
+    .settings-back,
+    .settings-mobile-nav {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        color: ${(props) => props.textColor};
+        line-height: 1.5;
+    }
+
+    .admin-site {
+        box-sizing: border-box;
+        justify-content: space-between;
+        padding: 0 10px 0 16px;
+    }
+
+    .admin-site[data-expanded="false"] {
+        padding: 0;
+        gap: 12px;
+    }
+
+    .admin-site[data-expanded="false"] .admin-site-link {
+        width: var(--admin-navigation-size);
+        justify-content: center;
+    }
+
+    .admin-site-link {
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .admin-site-icon {
+        display: grid;
+        place-items: center;
+        flex: 0 0 36px;
+        height: 36px;
+        font-size: 20px;
+        border-radius: ${(props) => props.borderRadius}px;
+        background: ${(props) => props.colorPrimary};
+        color: white;
+    }
+
+    .admin-site-name,
+    .admin-breadcrumb,
+    .admin-account-info strong,
+    .admin-account-info small {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .admin-navigation-trigger.ant-btn {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        color: ${(props) => props.textSecondaryColor};
+    }
+
+    .admin-site[data-expanded="false"] + .admin-breadcrumb {
+        padding-inline-start: 4px;
+    }
+
+    .admin-breadcrumb {
+        padding-inline-start: 14px;
+        font-size: 14px;
+    }
+
+    .admin-breadcrumb span {
+        color: ${(props) => props.textSecondaryColor};
+        margin-right: 6px;
+    }
+
+    .admin-breadcrumb strong {
+        font-size: 18px;
+        font-weight: 600;
+    }
+
+    @media (max-width: 991px) {
+        .admin-site {
+            padding-inline-start: 0;
+            gap: 4px;
+        }
+        .admin-site-link {
+            font-size: 15px;
+        }
+    }
+
     .sidebar-shell {
         display: flex;
         flex-direction: column;
+        min-height: 0;
         height: 100%;
-        min-height: 0;
-    }
-
-    .admin-navigation-drawer .ant-drawer-header {
-        padding: 8px 10px 0;
-    }
-
-    .admin-navigation-drawer .ant-drawer-header-title {
-        width: 100%;
-    }
-
-    .admin-navigation-drawer .ant-drawer-title {
-        display: block;
-        width: 100%;
-    }
-
-    .admin-navigation-drawer .ant-drawer-content {
-        border-top-right-radius: ${(props) => props.borderRadiusLG}px;
-        border-bottom-right-radius: ${(props) => props.borderRadiusLG}px;
-        overflow: hidden;
-    }
-
-    .sidebar-drawer-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    .sidebar-drawer-close.ant-btn {
-        width: 36px;
-        height: 36px;
-        flex-shrink: 0;
-        border-radius: ${(props) => props.borderRadius}px;
-        color: ${(props) => props.textSecondaryColor};
-    }
-
-    .sidebar-drawer-close.ant-btn:hover {
-        background: ${(props) => props.colorFillSecondary};
-        color: ${(props) => props.textColor};
-    }
-
-    .sidebar-brand-drawer {
-        margin: 0;
-        width: 100%;
-        min-width: 0;
-        flex: 1;
-    }
-
-    .sidebar-brand {
-        display: flex;
-        align-items: center;
-        text-decoration: none;
-        color: ${(props) => props.textColor};
-        margin: 10px 10px 8px;
-        border-radius: ${(props) => props.borderRadiusLG}px;
-        width: calc(100% - 20px);
-        min-height: ${(props) => (props.compactMode ? 50 : 56)}px;
-        transition: background-color 0.2s ease, border-color 0.2s ease;
-    }
-
-    .sidebar-drawer-header .sidebar-brand {
-        min-height: 42px;
-    }
-
-    .sidebar-brand:hover {
-        background: ${(props) => props.colorFillSecondary};
-    }
-
-    .sidebar-brand-collapsed {
-        justify-content: center;
-        padding: 0;
-    }
-
-    .sidebar-brand-expanded {
-        justify-content: flex-start;
-        gap: 9px;
-    }
-
-    .sidebar-brand-expanded .sidebar-brand-mark {
-        margin-left: 4px;
-    }
-
-    .sidebar-brand-mark {
-        width: 34px;
-        height: 34px;
-        border-radius: ${(props) => props.borderRadius}px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: ${(props) => colorToRgba(props.colorPrimary, 0.12)};
-        color: ${(props) => props.colorPrimary};
-        font-size: 18px;
-        flex-shrink: 0;
-    }
-
-    .dark .sidebar-brand-mark {
-        background: ${(props) => colorToRgba(props.colorPrimary, 0.2)};
-    }
-
-    .sidebar-brand-copy {
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-        padding-right: 4px;
-    }
-
-    .sidebar-brand-title {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .sidebar-brand-title {
-        font-size: 13px;
-        line-height: 1.15;
-        font-weight: 600;
-        color: ${(props) => props.textColor};
-    }
-
-    .sidebar-rail.ant-menu {
-        text-align: center;
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-item,
-    .sidebar-rail.ant-menu .ant-menu-item-selected {
-        margin: 0 10px 6px;
-        width: calc(100% - 20px);
-        height: ${(props) => (props.compactMode ? 60 : 66)}px;
-        border-radius: ${(props) => props.borderRadiusLG}px;
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-title-content > a {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        height: 100%;
-    }
-
-    .sidebar-rail.ant-menu .menu-title {
-        font-size: 11px;
-        line-height: 1.1;
-        font-weight: 500;
-        margin-top: 0;
-        color: ${(props) => props.textSecondaryColor};
-        width: 100%;
-        max-width: 58px;
-        overflow: hidden;
-        text-align: center;
-        white-space: normal;
-        word-break: keep-all;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-title-content > a {
-        color: ${(props) => props.textColor} !important;
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-item-selected .menu-title {
-        color: ${(props) => props.colorPrimary};
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-item-selected > .ant-menu-title-content > a {
-        color: ${(props) => props.colorPrimary};
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-item-selected .anticon {
-        color: ${(props) => props.colorPrimary};
-    }
-
-    .sidebar-panel-layout {
-        display: flex;
-        flex: 1;
-        flex-direction: column;
-        min-height: 0;
-    }
-
-    .sidebar-panel.ant-menu {
-        text-align: left;
-        padding: 2px 10px 0;
-    }
-
-    .sidebar-panel-main.ant-menu {
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior-y: contain;
-        padding-bottom: 10px;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    .sidebar-panel-footer.ant-menu {
-        flex-shrink: 0;
-        padding-top: 8px;
-        padding-bottom: calc(12px + env(safe-area-inset-bottom));
         background: ${(props) => props.colorBgContainer};
-        border-top: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
     }
 
-    .sidebar-panel.ant-menu .ant-menu-item-group {
-        margin-bottom: 0;
+    .admin-nav {
+        flex: 1;
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        padding: 16px 10px;
     }
 
-    .sidebar-panel-main.ant-menu .ant-menu-item-group + .ant-menu-item-group {
-        margin-top: 10px;
+    :where(button).admin-nav-heading,
+    .admin-account-button {
+        background: transparent;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+        border: 0;
+        width: 100%;
     }
 
-    .sidebar-panel-main.ant-menu .ant-menu-item-group + .ant-menu-item-group::before {
+    .admin-nav-item,
+    .admin-nav-heading,
+    .admin-account-button,
+    .settings-back {
+        border-radius: ${(props) => Math.min(10, props.borderRadiusLG)}px;
+        padding: 0 14px;
+        min-height: ${(props) => (props.compactMode ? 36 : 42)}px;
+        font-weight: 500;
+    }
+
+    .admin-nav-group:not(:first-child) {
+        margin-top: 14px;
+    }
+
+    .admin-nav-item {
+        font-weight: 400;
+    }
+
+    /* Labels appear before the sidebar finishes expanding. Keep row heights stable. */
+    .admin-nav-item,
+    .settings-back,
+    .admin-nav-heading {
+        white-space: nowrap;
+        overflow: clip;
+    }
+
+    .admin-nav-icon {
+        display: inline-flex;
+        flex-shrink: 0;
+    }
+
+    .admin-nav-heading {
+        justify-content: space-between;
+        min-height: 32px;
+        font-size: 12px;
+        color: ${(props) => props.textSecondaryColor};
+    }
+
+    button.admin-nav-heading::after {
         content: "";
-        display: block;
-        border-top: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
-        margin: 0 8px 10px;
+        width: 6px;
+        height: 6px;
+        border: solid currentColor;
+        border-width: 0 1px 1px 0;
+        transform: rotate(45deg);
     }
 
-    .sidebar-panel.ant-menu .ant-menu-item-group-list {
+    .admin-nav-heading[aria-expanded="false"]::after {
+        transform: rotate(-45deg);
+    }
+
+    .admin-nav-item:hover,
+    button.admin-nav-heading:hover,
+    .admin-account-button:hover,
+    .admin-account-button.ant-dropdown-open,
+    .settings-back:hover {
+        color: ${(props) => props.textColor};
+        background: ${(props) => props.colorFillQuaternary};
+    }
+
+    .admin-nav-item[aria-current="page"] {
+        background: ${(props) => colorToRgba(props.colorPrimary, 0.11)};
+        color: ${(props) => props.colorPrimary};
+        font-weight: 600;
+    }
+
+    .admin-nav .admin-nav-write {
+        justify-content: center;
+        background: ${(props) => props.colorPrimary};
+        color: white;
+        font-weight: 600;
+        margin-bottom: 14px;
+    }
+
+    .admin-nav-write:hover {
+        filter: brightness(1.08);
+    }
+
+    .admin-nav[data-expanded="false"] .admin-nav-item,
+    .settings-sidebar[data-expanded="false"] .settings-back {
+        padding: 0;
+        justify-content: center;
+    }
+
+    .admin-nav[data-expanded="false"] .admin-nav-group:not(:first-child) {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
+    }
+
+    .admin-account {
+        margin: 0 8px;
+        border-top: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        box-sizing: border-box;
+        height: calc(var(--admin-navigation-size) + env(safe-area-inset-bottom));
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .admin-account-button {
+        justify-content: center;
+        min-height: 44px;
+        padding: 0 8px;
+        line-height: 1.3;
+    }
+
+    .admin-nav[data-expanded="false"] + .admin-account .admin-account-button {
         padding: 0;
     }
 
-    .sidebar-panel.ant-menu .ant-menu-item-group-title {
-        padding: 0 12px 6px;
-        font-size: 11px;
-        font-weight: 600;
-        color: ${(props) => props.textTertiaryColor};
-    }
-
-    .sidebar-panel.ant-menu .ant-menu-item {
-        box-sizing: border-box;
-        margin: 0 8px 2px;
-        width: auto;
-        height: 40px !important;
-        min-height: 40px;
-        line-height: 40px !important;
-        padding-inline: 0 !important;
-        border-radius: ${(props) => props.borderRadius}px;
-    }
-
-    .sidebar-panel.ant-menu .sidebar-panel-standalone-head {
-        margin-bottom: 4px;
-    }
-
-    .sidebar-panel.ant-menu .sidebar-panel-head-divider {
-        margin: 8px 8px 12px;
-        border-color: ${(props) => props.colorBorderSecondary};
-    }
-
-    .sidebar-panel.ant-menu .ant-menu-title-content > a {
+    .admin-account-info {
         display: flex;
-        flex-direction: row;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .admin-account-info small {
+        color: ${(props) => props.textSecondaryColor};
+        font-size: 12px;
+    }
+
+    .settings-sidebar {
+        width: var(--admin-panel-width);
+        transition: width var(--admin-sidebar-duration);
+        overflow: hidden;
+        box-sizing: border-box;
+        flex: none;
+        border-right: ${(props) => `${props.lineWidth}px ${props.lineType} ${props.colorBorderSecondary}`};
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .settings-sidebar {
+            transition: none;
+        }
+    }
+
+    .settings-search {
+        display: flex;
+        flex: none;
+        justify-content: center;
+        padding: 0 10px;
+        overflow: hidden;
+    }
+
+    .settings-return {
+        margin: 0 10px;
+        min-height: 64px;
+        display: grid;
         align-items: center;
-        justify-content: flex-start;
-        gap: 11px;
-        height: 100%;
-        padding: 0 13px;
     }
 
-    .sidebar-panel.ant-menu .menu-title {
-        margin-top: 0;
-        font-size: 14px;
-        line-height: 1.2;
-        font-weight: 500;
-        color: ${(props) => props.textSecondaryColor} !important;
+    .settings-page-header {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        flex: none;
     }
 
-    .sidebar-panel.ant-menu .ant-menu-title-content > a {
-        color: ${(props) => props.textColor} !important;
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-item,
-    .sidebar-panel.ant-menu .ant-menu-item {
-        color: ${(props) => props.textColor};
-    }
-
-    .sidebar-panel.ant-menu .ant-menu-item-selected .menu-title {
-        color: ${(props) => props.colorPrimary};
-    }
-
-    .sidebar-panel.ant-menu .ant-menu-item-selected > .ant-menu-title-content > a {
-        color: ${(props) => props.colorPrimary};
-    }
-
-    .sidebar-panel.ant-menu .ant-menu-item-selected .anticon {
-        color: ${(props) => props.colorPrimary};
-    }
-
-    .sidebar-rail.ant-menu .ant-menu-item::before,
-    .sidebar-panel.ant-menu .ant-menu-item::before {
+    .settings-header-title:not(:empty) + strong,
+    .settings-header-title:empty,
+    .settings-submit-slot:empty {
         display: none;
     }
 
-    .sidebar-rail.ant-menu .ant-menu-item:hover,
-    .sidebar-panel.ant-menu .ant-menu-item:hover {
-        box-shadow: none;
+    @media (max-width: 359px) {
+        .settings-mobile-nav.settings-mobile-nav {
+            padding-inline: 2px 8px;
+            gap: 4px;
+        }
+
+        .settings-mobile-nav .ant-select {
+            padding-inline: 6px;
+        }
     }
 
-    .sidebar-rail.ant-menu .ant-menu-item-selected,
-    .sidebar-panel.ant-menu .ant-menu-item-selected {
-        background: ${(props) => colorToRgba(props.colorPrimary, 0.1)} !important;
+    .settings-mobile-nav .settings-back {
+        flex: none;
+        padding-inline: 8px;
     }
 
-    .sidebar-rail.ant-menu .ant-menu-item:hover {
-        background: ${(props) => props.colorFillSecondary} !important;
-    }
-
-    .sidebar-panel.ant-menu .ant-menu-item:hover {
-        background: ${(props) => props.colorFillSecondary} !important;
+    .settings-mobile-nav {
+        gap: 6px;
+        flex-shrink: 0;
+        padding: 8px 16px 8px 4px;
     }
 `;
 

@@ -1,3 +1,4 @@
+import SearchField from "../components/common/SearchField";
 import Tag from "@zrlog/ui/antd/Tag";
 import Input from "@zrlog/ui/antd/Input";
 import SearchIcon from "@zrlog/ui/icons/search";
@@ -331,7 +332,6 @@ const SpotlightSearch = ({
         }
     }, [activeIndex, open]);
 
-    const isMac = typeof window !== "undefined" && /macintosh|mac os x/i.test(navigator.userAgent);
     const screens = useBreakpoint();
     const isMobile = screens.xs;
     const compactModal = screens.md !== true;
@@ -351,33 +351,15 @@ const SpotlightSearch = ({
                     <SearchIcon style={{ fontSize: 20 }} />
                 </Button>
             ) : (
-                <Input
+                <SearchField
                     onClick={() => setOpen(true)}
                     onMouseDown={(e) => e.preventDefault()}
-                    prefix={<SearchIcon style={{ fontSize: 20, color: theme.colorTextTertiary }} />}
-                    suffix={
-                        <div
-                            style={{
-                                fontSize: 12,
-                                border,
-                                borderRadius: theme.borderRadiusSM,
-                                padding: "0 4px",
-                                backgroundColor: theme.colorFillQuaternary,
-                                color: theme.colorTextTertiary,
-                                lineHeight: "18px",
-                                userSelect: "none",
-                            }}
-                        >
-                            {isMac ? "⌘ K" : "Ctrl K"}
-                        </div>
-                    }
                     placeholder={getRes().globalSearchTip}
                     readOnly
                     style={{
                         width: compact ? 200 : 220,
                         cursor: "pointer",
                         caretColor: "transparent",
-                        borderRadius: theme.borderRadiusLG,
                     }}
                 />
             )}

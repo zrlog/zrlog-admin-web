@@ -118,7 +118,7 @@ describe("personal access tokens", () => {
     const open = () => act(() => button(getRes().oauth.personalTokens.create).click());
     const name = () =>
         act(() =>
-            Simulate.change(document.querySelector<HTMLInputElement>("input[placeholder]")!, {
+            Simulate.change(document.querySelector<HTMLInputElement>("form input[placeholder]")!, {
                 target: { value: "Desktop assistant" },
             } as any)
         );
@@ -207,7 +207,7 @@ describe("personal access tokens", () => {
         name();
         mockPost.mockResolvedValueOnce({ data: { error: 1, message: "Rejected" } });
         await submit();
-        expect(document.querySelector<HTMLInputElement>("input[placeholder]")!.value).toBe("Desktop assistant");
+        expect(document.querySelector<HTMLInputElement>("form input[placeholder]")!.value).toBe("Desktop assistant");
         expect(document.body.textContent).not.toContain(getRes().oauth.personalTokens.once);
         act(() => document.querySelector<HTMLButtonElement>(".ant-drawer-close")!.click());
         render(permissions, [info]);

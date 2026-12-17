@@ -1,3 +1,4 @@
+import { adminType } from "../../base/admin-metrics";
 import ServerIcon from "@zrlog/ui/icons/server";
 import CommentIcon from "@zrlog/ui/icons/comment";
 import EyeIcon from "@zrlog/ui/icons/eye";
@@ -81,14 +82,14 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
         <div
             style={{
                 ...tileStyle,
-                padding: 16,
+                padding: 12,
             }}
         >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                 <span style={{ color: accentColor }}>{icon}</span>
                 <Typography.Text type="secondary">{title}</Typography.Text>
             </div>
-            <Typography.Text style={{ display: "block", fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
+            <Typography.Text style={{ display: "block", ...adminType.page, fontVariantNumeric: "tabular-nums" }}>
                 {value}
             </Typography.Text>
             {subtitle && (
@@ -112,9 +113,9 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
                     whiteSpace: "nowrap",
                 }}
             >
-                <span style={{ color: accentColor, fontSize: 22, lineHeight: 1 }}>{icon}</span>
+                <span style={{ color: accentColor, fontSize: 18, lineHeight: 1 }}>{icon}</span>
                 <Typography.Text
-                    style={{ color: theme.colorTextHeading, fontSize: 24, fontWeight: 600, lineHeight: 1.5 }}
+                    style={{ color: theme.colorTextHeading, ...adminType.page, fontVariantNumeric: "tabular-nums" }}
                     ellipsis={true}
                 >
                     {text}
@@ -136,7 +137,7 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
             <div
                 style={{
                     ...tileStyle,
-                    padding: 18,
+                    padding: 12,
                     display: "flex",
                     flexDirection: "column",
                     justifyContent: "space-between",
@@ -156,10 +157,7 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
                     }
                 }}
             >
-                <Typography.Text
-                    type="secondary"
-                    style={{ fontSize: 14, fontWeight: 500, marginBottom: 16, display: "block" }}
-                >
+                <Typography.Text type="secondary" style={{ ...adminType.note, marginBottom: 12, display: "block" }}>
                     {title}
                 </Typography.Text>
                 <div>{valueRender()}</div>
@@ -180,7 +178,6 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
         <Card
             bordered={false}
             className="dashboard-card"
-            styles={{ body: { padding: theme.paddingLG } }}
             title={
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <ChartIcon />
@@ -188,7 +185,7 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
                 </div>
             }
         >
-            <Row gutter={[16, 16]}>
+            <Row gutter={[12, 12]}>
                 <Col xs={12} sm={12} md={6}>
                     <StatCard
                         title={getRes().index.statisticsCard.todayComment}
@@ -216,22 +213,24 @@ const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
                     />
                 </Col>
             </Row>
-            <div style={{ height: theme.marginLG }} />
-            <Row gutter={[16, 16]}>
+            <div style={{ height: theme.marginSM }} />
+            <Row gutter={[12, 12]}>
                 <Col xs={24} md={12}>
                     <div
                         style={{
                             ...tileStyle,
-                            padding: 16,
+                            padding: 12,
                         }}
                     >
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                             <span style={{ color: accentColor }}>
                                 <FileTextIcon />
                             </span>
                             <Typography.Text type="secondary">{getRes().index.status}</Typography.Text>
                         </div>
-                        <Typography.Text style={{ display: "block", fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
+                        <Typography.Text
+                            style={{ display: "block", ...adminType.page, fontVariantNumeric: "tabular-nums" }}
+                        >
                             {`${data.publishedCount}/${totalArticles}`}
                         </Typography.Text>
                         <div

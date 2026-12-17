@@ -33,69 +33,6 @@ body.light .sidebar-shell {
               border-right: ${token.lineWidth}px ${token.lineType} ${token.colorBorder};
               box-shadow: inset -1px 0 0 rgba(23, 32, 51, 0.04);
             }
-body.light .sidebar-brand {
-              background: rgba(255, 253, 248, 0.78);
-              border: ${token.lineWidth}px ${token.lineType} ${token.colorBorder};
-              border-radius: ${token.borderRadiusSM}px;
-              box-shadow: 3px 3px 0 rgba(23, 32, 51, 0.05);
-              margin: 10px 8px 12px;
-              width: calc(100% - 16px);
-            }
-body.light .sidebar-brand:hover {
-              background: ${token.colorBgContainer};
-              border-color: ${token.colorPrimaryBorder};
-            }
-body.light .sidebar-brand-mark {
-              background: ${token.colorText};
-              border-radius: ${token.borderRadiusSM}px;
-              color: ${token.colorWhite};
-              box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-            }
-body.light .sidebar-rail.ant-menu {
-              padding-top: 4px;
-            }
-body.light .sidebar-rail.ant-menu .ant-menu-item,
-            body.light .sidebar-panel.ant-menu .ant-menu-item {
-              border: ${token.lineWidth}px ${token.lineType} transparent;
-              border-radius: ${token.borderRadiusSM}px !important;
-            }
-body.light .sidebar-rail.ant-menu .ant-menu-item:hover,
-            body.light .sidebar-panel.ant-menu .ant-menu-item:hover {
-              background: rgba(255, 253, 248, 0.88) !important;
-              border-color: ${token.colorBorder};
-            }
-body.light .sidebar-rail.ant-menu .ant-menu-item-selected,
-            body.light .sidebar-rail.ant-menu .ant-menu-item-selected:hover {
-              background: ${token.colorText} !important;
-              border-color: ${token.colorText};
-              box-shadow: 4px 4px 0 rgba(23, 32, 51, 0.09);
-            }
-body.light .sidebar-rail.ant-menu .ant-menu-item-selected .anticon,
-            body.light .sidebar-rail.ant-menu .ant-menu-item-selected .menu-title,
-            body.light .sidebar-rail.ant-menu .ant-menu-item-selected > .ant-menu-title-content > a {
-              color: ${token.colorWhite} !important;
-            }
-body.light .sidebar-panel.ant-menu {
-              background: rgba(255, 253, 248, 0.42);
-            }
-body.light .sidebar-panel-main.ant-menu .ant-menu-item-group + .ant-menu-item-group::before {
-              border-top-style: dashed;
-            }
-body.light .sidebar-panel.ant-menu .ant-menu-item-selected,
-            body.light .sidebar-panel.ant-menu .ant-menu-item-selected:hover {
-              background: rgba(23, 32, 51, 0.08) !important;
-              border-color: ${token.colorText};
-              box-shadow: inset 3px 0 0 ${token.colorText};
-            }
-body.light .sidebar-panel.ant-menu .ant-menu-item-selected .anticon,
-            body.light .sidebar-panel.ant-menu .ant-menu-item-selected .menu-title,
-            body.light .sidebar-panel.ant-menu .ant-menu-item-selected > .ant-menu-title-content > a {
-              color: ${token.colorText} !important;
-            }
-body.light .sidebar-panel-footer.ant-menu {
-              background: rgba(255, 253, 248, 0.92);
-              border-top-color: ${token.colorBorder};
-            }
 body.light .article-desk-list-toolbar {
               background: rgba(255, 253, 248, 0.76);
               border: ${token.lineWidth}px ${token.lineType} ${token.colorBorder};

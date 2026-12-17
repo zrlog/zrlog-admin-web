@@ -1,3 +1,5 @@
+import SettingItem from "./common/SettingItem";
+import { useSettingsDraft } from "./common/use-settings-draft";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import UserSettingsLayout from "./common/UserSettingsLayout";
@@ -7,7 +9,7 @@ import type { UserApplicationPage, UserPreferencePage } from "../utils/account-p
 import type { UserPreferencesResponse } from "../utils/user-preferences";
 import type { AdminCommonProps } from "../type";
 import UserPreferencesForm from "./user-preferences";
-import { useEffect, useState } from "react";
+import { useId, useEffect, useState } from "react";
 import Form from "antd/es/form";
 import { theme } from "antd";
 import Row from "antd/es/grid/row";
@@ -43,6 +45,7 @@ const UserProfile = ({
     offline: boolean;
     offlineData?: boolean;
 }) => {
+    const [saved, setSaved] = useState(data);
     const [userInfo, setUserInfo] = useState<BasicUserInfo>(data);
     const [cropOpen, setCropOpen] = useState(false);
     const [cropImageUrl, setCropImageUrl] = useState("");
@@ -50,10 +53,13 @@ const UserProfile = ({
     const disabled = offline || offlineData || submitting;
     const [form] = Form.useForm();
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 3 });
+    const formId = useId();
+    const draft = useSettingsDraft(form, saved, () => setUserInfo(saved), userInfo.header !== saved.header);
     const { formLayout } = useResponsiveFormLayout(layout);
     const { token } = theme.useToken();
 
     useEffect(() => {
+        setSaved(data);
         setUserInfo(data);
         form.setFieldsValue(data);
     }, [data, form]);
@@ -118,6 +124,7 @@ const UserProfile = ({
                 if (data.error) {
                     await messageApi.error(data.message);
                 } else if (data.error === 0) {
+                    setSaved(userInfo);
                     if (!streaming) refreshAccount();
                     await messageApi.success(data.message);
                 }
@@ -132,22 +139,23 @@ const UserProfile = ({
                 <Row>
                     <Col style={surface.formColumn} xs={24}>
                         <Form
+                            id={formId}
                             form={form}
                             disabled={disabled}
                             onFinish={() => onFinish()}
-                            initialValues={userInfo}
+                            initialValues={saved}
                             onValuesChange={(_k, v) => setValue(v)}
                             {...formLayout}
                         >
-                            <Form.Item label={getRes().user.userName} name="userName" rules={[{ required: true }]}>
+                            <SettingItem label={getRes().user.userName} name="userName" rules={[{ required: true }]}>
                                 <Input />
-                            </Form.Item>
+                            </SettingItem>
 
-                            <Form.Item name="email" label={getRes().user.email}>
+                            <SettingItem name="email" label={getRes().user.email}>
                                 <Input type={"email"} />
-                            </Form.Item>
+                            </SettingItem>
 
-                            <Form.Item label={getRes().user.headPortrait} rules={[{ required: true }]}>
+                            <SettingItem label={getRes().user.headPortrait} rules={[{ required: true }]}>
                                 <ResourceDragger
                                     disabled={disabled}
                                     axiosInstance={axiosInstance}
@@ -175,8 +183,8 @@ const UserProfile = ({
                                         src={userInfo.header}
                                     />
                                 </ResourceDragger>
-                            </Form.Item>
-                            <SettingsSubmitBar disabled={disabled} loading={submitting} />
+                            </SettingItem>
+                            <SettingsSubmitBar {...draft} formId={formId} disabled={disabled} loading={submitting} />
                         </Form>
                     </Col>
                 </Row>
@@ -218,7 +226,7 @@ const User = (props: UserProps & { offlineData?: boolean }) => {
             administrator={props.activeKey === "applications" ? props.data.administrator : undefined}
         >
             {props.activeKey === "preferences" ? (
-                <UserPreferencesForm {...props} />
+                <UserPreferencesForm key={props.activePage} {...props} />
             ) : props.activeKey === "applications" ? (
                 <UserApplications {...props} />
             ) : (

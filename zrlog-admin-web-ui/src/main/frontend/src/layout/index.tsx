@@ -1,4 +1,6 @@
-import { Alert, Col, FloatButton, Layout, Row, Typography } from "antd";
+import { adminGutter } from "../base/admin-metrics";
+import { SettingsHeader, ExpandSettingsSidebar, SettingsSaveTarget } from "./settings-header";
+import { Alert, FloatButton, Layout } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
 import HomeIcon from "@zrlog/ui/icons/home";
 import { getAccountPage } from "../utils/account-page-routes";
@@ -18,7 +20,7 @@ import { useAxiosBaseInstance } from "../base/AppBase";
 import { getAppState } from "../base/ConfigProviderApp";
 import { useTheme } from "antd-style";
 import SpotlightSearch from "./spotlight-search";
-import { useLocation } from "react-router-dom";
+import { createPath, useLocation } from "react-router-dom";
 import MessageCenter from "../components/message-center";
 import NavigationTriggerButton from "./navigation-trigger-button";
 import AdminNavigationDrawer from "./admin-navigation-drawer";
@@ -26,7 +28,10 @@ import AssistantEntry from "./assistant-entry";
 import { isAssistantPage } from "../utils/assistant-page-routes";
 import { useAssistantNotices } from "./use-assistant-notices";
 import { syncMessageCenterNotices } from "../utils/message-center-notice-sync";
-import { getAdminNavigationGroup, getAdminNavigationGroupLabel } from "./admin-navigation-model";
+import { getNavigation, getNavigationPath, getSettingsPageTitle, isSettingsRoute } from "./admin-navigation-model";
+import { SettingsOrigin } from "./settings-return";
+import { SidebarExpanded, useSidebarPreference } from "./sidebar-state";
+import { getContextPath } from "../utils/helpers";
 import {
     getMessageCenterStatus,
     MessageCenterStatus,
@@ -34,7 +39,7 @@ import {
 } from "../utils/message-center-status";
 
 const { Header, Content, Sider } = Layout;
-const { Text } = Typography;
+const NAVIGATION_SIZE = 64;
 const MESSAGE_CENTER_REFRESH_INTERVAL = 30 * 1000;
 
 type AdminManageLayoutProps = PropsWithChildren & {
@@ -62,7 +67,15 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const borderSecondary = `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorderSecondary}`;
     const location = useLocation();
     const axiosInstance = useAxiosBaseInstance();
-    const [navigationOpen, setNavigationOpen] = useState(false);
+    const [saveTarget, setSaveTarget] = useState<HTMLDivElement | null>(null);
+    const [settingsTitle, setSettingsTitle] = useState<HTMLDivElement | null>(null);
+    const [drawerOpen, setDrawerOpen] = useState(false);
+    const { collapsed, toggleSidebar } = useSidebarPreference(getContextPath(), basicUserInfo.userId);
+    const secondary = isSettingsRoute(location.pathname);
+    const hidePrimaryNavigation = fullScreen || secondary;
+    const showSidebar = secondary ? screens.md === true : screens.lg === true;
+    const drawerMode = !secondary && !showSidebar;
+    const previousPage = useRef<string>();
     const [messageCenterLoading, setMessageCenterLoading] = useState(false);
     const [messageCenterStatus, setMessageCenterStatus] = useState(messageCenter || getMessageCenterStatus());
     const messageCenterRefreshPendingRef = useRef(false);
@@ -74,8 +87,9 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const assistantNotices = useAssistantNotices(basicUserInfo.key, !offline && hasAction("account.session"));
 
     useEffect(() => {
-        setNavigationOpen(false);
-    }, [location.pathname, location.search, mobileMode]);
+        setDrawerOpen(false);
+        if (!secondary) previousPage.current = createPath(location);
+    }, [location, secondary, drawerMode]);
 
     const refreshMessageCenter = useCallback(
         (force = false) => {
@@ -137,229 +151,72 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
         return <></>;
     }
 
-    const getMainHeight = () => {
-        return fullScreen ? "100dvh" : `calc(100dvh - ${getHeaderHeight()}px)`;
+    const compact = getAppState().compactMode;
+    const headerHeight = fullScreen ? 0 : compact || mobileMode ? 54 : NAVIGATION_SIZE;
+    const mainHeight = `calc(100dvh - ${headerHeight}px)`;
+    const panelWidth = 240;
+    const siderWidth = collapsed ? NAVIGATION_SIZE : panelWidth;
+    const expanded = !showSidebar || !collapsed;
+    const res = getRes();
+    const { primary, groups } = getNavigation();
+    const path = getNavigationPath(location.pathname);
+    const settings = secondary ? getSettingsPageTitle(path) : undefined;
+    const group = groups.find(({ entries }) => entries.some((entry) => entry.path === path));
+    const page = (group?.entries || primary).find((entry) => entry.path === path);
+    const sectionTitle = group?.label;
+    const getPageTitle = () => {
+        if (settings) return settings;
+        if (isAssistantPage(path)) return res.assistant.title;
+        if (location.pathname.startsWith("/template-center")) return res.templateCenter.title;
+        if (location.pathname.startsWith("/template-config")) return res.templateConfig.title;
+        return page?.text || getAccountPage(path)?.title(res) || res.common.management;
     };
-
-    const getHeaderHeight = () => {
-        return getAppState().compactMode ? 54 : 64;
-    };
-
-    const getSiderWidth = () => {
-        return getAppState().compactMode ? 72 : 80;
-    };
-
-    const getPanelWidth = () => {
-        return getAppState().compactMode ? 228 : 248;
-    };
-
     const toggleNavigation = () => {
-        setNavigationOpen((open) => !open);
+        if (drawerMode) setDrawerOpen((open) => !open);
+        else toggleSidebar();
     };
-
-    const getHeaderMeta = () => {
-        const pathname = location.pathname.split(".")[0];
-
-        if (pathname === "" || pathname === "/" || pathname === "/index") {
-            return { title: getRes().index.title, subtitle: getRes().common.management };
-        }
-        if (isAssistantPage(pathname)) {
-            return { title: getRes().assistant.title, subtitle: getRes().websiteTitle };
-        }
-        const navigationGroup = getAdminNavigationGroup(pathname);
-        const navigationSubtitle = navigationGroup ? getAdminNavigationGroupLabel(navigationGroup) : undefined;
-        const accountPage = getAccountPage(pathname);
-        if (accountPage) return { title: accountPage.title(getRes()), subtitle: navigationSubtitle };
-        if (pathname.startsWith("/article-edit")) {
-            return { title: getRes().articleEdit.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/article-type")) {
-            return { title: getRes().articleType.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/article")) {
-            return { title: getRes().article.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/tag")) {
-            return { title: getRes().tagManage.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/nav")) {
-            return { title: getRes().nav.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/link")) {
-            return { title: getRes().link.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/comment")) {
-            return { title: getRes().comment.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/plugin")) {
-            return { title: getRes().plugin.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/template-center")) {
-            return { title: getRes().templateCenter.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/template-config")) {
-            return { title: getRes().templateConfig.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/template")) {
-            return { title: getRes().websiteTemplate.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/system/proxy")) {
-            return { title: getRes().system.proxy.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/system/version")) {
-            return { title: getRes().system.version.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/system/upgrade")) {
-            return { title: getRes().websiteUpgrade.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/system/audit")) {
-            return { title: getRes().system.audit.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/system")) {
-            return { title: getRes().system.title, subtitle: navigationSubtitle };
-        }
-        if (pathname === "/dev" || pathname === "/dev.html") {
-            return { title: getRes().dev.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/template")) {
-            return { title: getRes().websiteTemplate.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/version")) {
-            return { title: getRes().system.version.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/upgrade")) {
-            return { title: getRes().upgrade.wizard, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/upgrade")) {
-            return { title: getRes().websiteUpgrade.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/assistant")) {
-            return { title: getRes().websiteAssistant.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/ai")) {
-            return { title: getRes().websiteAi.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/webhook")) {
-            return { title: getRes().websiteWebhook.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/article-edit")) {
-            return { title: getRes().websiteArticleEdit.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/content-protector")) {
-            return { title: getRes().websiteContentProtector.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/lab")) {
-            return { title: getRes().websiteLab.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/privacy")) {
-            return { title: getRes().websitePrivacy.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/other")) {
-            return { title: getRes().websiteOther.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/blog")) {
-            return { title: getRes().websiteBlog.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website/admin")) {
-            return { title: getRes().websiteAdmin.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/file-manager")) {
-            return { title: getRes().fileManager.title, subtitle: navigationSubtitle };
-        }
-        if (pathname.startsWith("/website")) {
-            return { title: getRes().website.title, subtitle: navigationSubtitle };
-        }
-        return { title: getRes().common.management, subtitle: getRes().websiteTitle };
-    };
-
-    const headerMeta = getHeaderMeta();
-
-    const getSidebarBrand = (showLabel: boolean, extraClassName?: string) => {
-        return (
-            <a
-                href={getRes().homeUrl + "?spm=admin&buildId=" + getRes().buildId}
-                className={`sidebar-brand ${showLabel ? "sidebar-brand-expanded" : "sidebar-brand-collapsed"}${
-                    extraClassName ? ` ${extraClassName}` : ""
-                }`}
-                target="_blank"
-                title={getRes().websiteTitle}
-                rel="noopener noreferrer"
-            >
-                <span className="sidebar-brand-mark">
-                    <HomeIcon />
-                </span>
-                {showLabel && (
-                    <span className="sidebar-brand-copy">
-                        <span className="sidebar-brand-title">{getRes().websiteTitle}</span>
-                    </span>
-                )}
-            </a>
-        );
-    };
-
-    const getMainButton = () => {
-        return (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", minWidth: 0 }}>
-                <NavigationTriggerButton
-                    active={drawerOpen}
-                    dark={getAppState().dark}
-                    siderWidth={getSiderWidth()}
-                    onClick={toggleNavigation}
-                />
-                <div className="header-title-block">
-                    {headerMeta.subtitle ? (
-                        <Text type="secondary" className="header-title-eyebrow">
-                            {headerMeta.subtitle}
-                        </Text>
-                    ) : null}
-                    <Text strong className="header-title-main" ellipsis>
-                        {headerMeta.title}
-                    </Text>
-                </div>
-            </div>
-        );
-    };
-
-    const drawerOpen = !fullScreen && navigationOpen;
-
-    const closeDrawer = () => {
-        setNavigationOpen(false);
-    };
+    const navigation = (
+        <div className="sidebar-shell">
+            <SliderMenu expanded={expanded} />
+            <UserInfo offline={offline} data={basicUserInfo} expanded={expanded} />
+        </div>
+    );
 
     const isPlugin = location.pathname.endsWith("/plugin") || location.pathname.endsWith("/plugin.html");
     const isTemplateCenter =
         location.pathname.endsWith("/template-center") || location.pathname.endsWith("/template-center.html");
 
     const contentPadding = (): number => {
-        if (isPlugin || isTemplateCenter || fullScreen) {
+        if (isPlugin || isTemplateCenter || hidePrimaryNavigation) {
             return 0;
         }
-        if (getAppState().theme === "default") {
-            return mobileMode ? theme.paddingSM : theme.paddingLG;
-        }
-        return 12;
+        return adminGutter(mobileMode, getAppState().compactMode);
     };
 
     return (
         <PWAHandler>
             <StyledIndexLayout
                 className={getAppState().theme === "default" ? "admin-material-shell" : undefined}
-                data-compact-mode={getAppState().compactMode}
-                compactMode={getAppState().compactMode}
+                style={
+                    {
+                        "--admin-panel-width": siderWidth + "px",
+                        "--admin-sidebar-duration": theme.motionDurationMid,
+                        "--admin-navigation-size": NAVIGATION_SIZE + "px",
+                    } as CSSProperties
+                }
+                compactMode={compact}
                 colorPrimary={theme.colorPrimary}
                 borderRadius={theme.borderRadius}
                 borderRadiusLG={theme.borderRadiusLG}
                 lineWidth={theme.lineWidth}
                 lineType={theme.lineType}
                 colorBgContainer={theme.colorBgContainer}
-                colorBgElevated={theme.colorBgElevated}
                 colorBorderSecondary={theme.colorBorderSecondary}
                 colorError={theme.colorError}
                 colorFillQuaternary={theme.colorFillQuaternary}
                 colorFillSecondary={theme.colorFillSecondary}
                 textColor={theme.colorText}
                 textSecondaryColor={theme.colorTextSecondary}
-                textTertiaryColor={theme.colorTextTertiary}
             >
                 {systemNotification && systemNotification.length > 0 && (
                     <Alert
@@ -380,19 +237,56 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                 )}
                 <Header
                     style={{
-                        height: getHeaderHeight(),
+                        height: headerHeight,
+                        position: "sticky",
+                        top: 0,
+                        zIndex: 10,
                         display: fullScreen ? "none" : "flex",
                         justifyContent: "space-between",
                         alignItems: "center",
-                        backgroundColor: theme.colorBgElevated,
+                        backgroundColor: theme.colorBgContainer,
                         backdropFilter: "blur(20px) saturate(180%)",
                         WebkitBackdropFilter: "blur(20px) saturate(180%)",
-                        paddingLeft: 0,
+                        padding: mobileMode ? "0 8px 0 14px" : !showSidebar ? "0 20px" : "0 20px 0 0",
                         boxSizing: "border-box",
                         borderBottom: borderSecondary,
                     }}
                 >
-                    {getMainButton()}
+                    <div className="admin-header-start">
+                        <div
+                            className="admin-site"
+                            data-expanded={expanded}
+                            style={{ width: showSidebar && expanded ? panelWidth : undefined }}
+                        >
+                            <a
+                                className="admin-site-link"
+                                href={res.homeUrl + "?spm=admin&buildId=" + res.buildId}
+                                title={res.websiteTitle}
+                                aria-label={res.websiteTitle}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <span className="admin-site-icon">
+                                    <HomeIcon />
+                                </span>
+                                {expanded && <span className="admin-site-name">{res.websiteTitle}</span>}
+                            </a>
+                            {(drawerMode || showSidebar) && (
+                                <NavigationTriggerButton
+                                    drawerMode={drawerMode}
+                                    expanded={drawerMode ? drawerOpen : expanded}
+                                    onClick={toggleNavigation}
+                                />
+                            )}
+                        </div>
+                        {showSidebar && (
+                            <div className="admin-breadcrumb">
+                                {sectionTitle && <span>{sectionTitle} / </span>}
+                                {secondary && <div ref={setSettingsTitle} className="settings-header-title" />}
+                                <strong aria-current="page">{getPageTitle()}</strong>
+                            </div>
+                        )}
+                    </div>
                     <div
                         style={{
                             display: "flex",
@@ -401,9 +295,10 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                             flexShrink: 0,
                         }}
                     >
-                        <SpotlightSearch compact />
-                        {hasAction("account.session") && <AssistantEntry />}
-                        {hasAction("account.session") && (
+                        {secondary && <div className="settings-save-slot" ref={setSaveTarget} />}
+                        {!secondary && <SpotlightSearch compact iconOnly={!screens.md} />}
+                        {!secondary && hasAction("account.session") && <AssistantEntry />}
+                        {!secondary && hasAction("account.session") && (
                             <MessageCenter
                                 compact
                                 showSiteNotices={hasAction("site.configure")}
@@ -438,76 +333,55 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                                 {getRes().offline.short}
                             </Tag>
                         )}
-                        <UserInfo offline={offline} data={basicUserInfo} />
                     </div>
                 </Header>
 
-                <Row
-                    style={{
-                        minHeight: getMainHeight(),
-                    }}
-                >
-                    {!mobileMode && !fullScreen && (
+                <Layout hasSider style={{ minHeight: mainHeight }}>
+                    {!hidePrimaryNavigation && !drawerMode && (
                         <Sider
-                            width={getSiderWidth()}
+                            width={siderWidth}
                             style={{
-                                position: "absolute",
-                                zIndex: 1000,
-                                top: getHeaderHeight(),
-                                left: 0,
-                                height: `calc(100% - ${getHeaderHeight()}px)`,
-                                backgroundColor: theme.colorBgElevated,
-                                backdropFilter: "blur(18px) saturate(160%)",
-                                WebkitBackdropFilter: "blur(18px) saturate(160%)",
+                                position: "sticky",
+                                top: headerHeight,
+                                height: mainHeight,
+                                backgroundColor: theme.colorBgContainer,
                                 borderRight: borderSecondary,
                                 overflow: "hidden",
                             }}
                         >
-                            <div className="sidebar-shell">
-                                {getSidebarBrand(false)}
-                                <SliderMenu expanded={false} />
-                            </div>
+                            {navigation}
                         </Sider>
                     )}
-
-                    <Col
-                        style={{
-                            flex: 1,
-                            minWidth: 0,
-                            width: fullScreen || mobileMode ? "100%" : `calc(100% - ${getSiderWidth()}px)`,
-                            minHeight: fullScreen ? 0 : 1,
-                            marginLeft: fullScreen ? 0 : mobileMode ? 0 : getSiderWidth(),
-                            transition: "margin-left 0.2s cubic-bezier(0.2, 0, 0, 1)",
-                        }}
-                    >
-                        <Layout style={{ minHeight: getMainHeight(), overflow: fullScreen ? "hidden" : "auto" }}>
-                            <Content
-                                style={
-                                    {
-                                        position: "relative",
-                                        padding: contentPadding(),
-                                        "--admin-content-height": `calc(100dvh - ${
-                                            (fullScreen ? 0 : getHeaderHeight()) + 2 * contentPadding()
-                                        }px)`,
-                                    } as CSSProperties
-                                }
-                            >
-                                {loading && <MyLoadingComponent mode="delayed" />}
-                                {children}
-                            </Content>
-                        </Layout>
-                    </Col>
-                </Row>
-                <AdminNavigationDrawer
-                    open={drawerOpen}
-                    width={getPanelWidth()}
-                    dark={getAppState().dark}
-                    closeLabel={getRes().common.close}
-                    brand={getSidebarBrand(true, "sidebar-brand-drawer")}
-                    onClose={closeDrawer}
-                >
-                    <SliderMenu expanded={true} />
-                </AdminNavigationDrawer>
+                    <Layout style={{ minWidth: 0, minHeight: mainHeight, overflow: fullScreen ? "hidden" : "auto" }}>
+                        <Content
+                            style={
+                                {
+                                    position: "relative",
+                                    padding: contentPadding(),
+                                    "--admin-content-height": `calc(100dvh - ${headerHeight + 2 * contentPadding()}px)`,
+                                } as CSSProperties
+                            }
+                        >
+                            {loading && <MyLoadingComponent mode="delayed" />}
+                            <SidebarExpanded.Provider value={expanded}>
+                                <SettingsOrigin.Provider value={previousPage.current}>
+                                    <SettingsHeader.Provider value={settingsTitle}>
+                                        <ExpandSettingsSidebar.Provider value={toggleSidebar}>
+                                            <SettingsSaveTarget.Provider value={saveTarget}>
+                                                {children}
+                                            </SettingsSaveTarget.Provider>
+                                        </ExpandSettingsSidebar.Provider>
+                                    </SettingsHeader.Provider>
+                                </SettingsOrigin.Provider>
+                            </SidebarExpanded.Provider>
+                        </Content>
+                    </Layout>
+                </Layout>
+                {!hidePrimaryNavigation && drawerMode && (
+                    <AdminNavigationDrawer open={drawerOpen} width={panelWidth} onClose={() => setDrawerOpen(false)}>
+                        {navigation}
+                    </AdminNavigationDrawer>
+                )}
 
                 {(syncStaticSite || !mobileMode) && (
                     <FloatButton.Group>

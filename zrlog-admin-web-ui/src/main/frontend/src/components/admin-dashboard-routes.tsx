@@ -130,73 +130,68 @@ export type AdminDashboardRouteIconKey =
     | "user"
     | "webhook";
 
-export const renderAdminDashboardRouteIcon = (
-    iconKey: AdminDashboardRouteIconKey,
-    selected = false,
-    fontSize?: number
-): ReactNode => {
-    const style = fontSize ? { fontSize } : undefined;
+export const renderAdminDashboardRouteIcon = (iconKey: AdminDashboardRouteIconKey, selected = false): ReactNode => {
     switch (iconKey) {
         case "api":
-            return <ApiIcon selected={selected} style={style} />;
+            return <ApiIcon selected={selected} />;
         case "appstore":
-            return <AppsIcon selected={selected} style={style} />;
+            return <AppsIcon selected={selected} />;
         case "bars":
-            return <ListIcon selected={selected} style={style} />;
+            return <ListIcon selected={selected} />;
         case "comment":
-            return <MessageIcon selected={selected} style={style} />;
+            return <MessageIcon selected={selected} />;
         case "container":
-            return <ContainerIcon selected={selected} style={style} />;
+            return <ContainerIcon selected={selected} />;
         case "copyright":
-            return <CopyrightIcon selected={selected} style={style} />;
+            return <CopyrightIcon selected={selected} />;
         case "dashboard":
-            return <DashboardIcon selected={selected} style={style} />;
+            return <DashboardIcon selected={selected} />;
         case "database":
-            return <DatabaseIcon selected={selected} style={style} />;
+            return <DatabaseIcon selected={selected} />;
         case "edit":
-            return <EditIcon selected={selected} style={style} />;
+            return <EditIcon selected={selected} />;
         case "experiment":
-            return <ExperimentIcon selected={selected} style={style} />;
+            return <ExperimentIcon selected={selected} />;
         case "file-text":
-            return <FileTextIcon selected={selected} style={style} />;
+            return <FileTextIcon selected={selected} />;
         case "folder":
-            return <FolderIcon selected={selected} style={style} />;
+            return <FolderIcon selected={selected} />;
         case "home":
-            return <HomeIcon selected={selected} style={style} />;
+            return <HomeIcon selected={selected} />;
         case "info":
-            return <InfoIcon selected={selected} style={style} />;
+            return <InfoIcon selected={selected} />;
         case "history":
-            return <HistoryIcon selected={selected} style={style} />;
+            return <HistoryIcon selected={selected} />;
         case "link":
-            return <LinkIcon selected={selected} style={style} />;
+            return <LinkIcon selected={selected} />;
         case "lock":
-            return <LockIcon selected={selected} style={style} />;
+            return <LockIcon selected={selected} />;
         case "read":
-            return <ReadIcon selected={selected} style={style} />;
+            return <ReadIcon selected={selected} />;
         case "cpu":
-            return <CpuIcon selected={selected} style={style} />;
+            return <CpuIcon selected={selected} />;
         case "robot":
-            return <RobotIcon selected={selected} style={style} />;
+            return <RobotIcon selected={selected} />;
         case "ai":
-            return <AiIcon selected={selected} style={style} />;
+            return <AiIcon selected={selected} />;
         case "safety-certificate":
-            return <SecurityIcon selected={selected} style={style} />;
+            return <SecurityIcon selected={selected} />;
         case "search":
-            return <SearchIcon selected={selected} style={style} />;
+            return <SearchIcon selected={selected} />;
         case "setting":
-            return <SettingsIcon selected={selected} style={style} />;
+            return <SettingsIcon selected={selected} />;
         case "skin":
-            return <AppearanceIcon selected={selected} style={style} />;
+            return <AppearanceIcon selected={selected} />;
         case "sliders":
-            return <SlidersIcon selected={selected} style={style} />;
+            return <SlidersIcon selected={selected} />;
         case "sync":
-            return <SyncIcon selected={selected} style={style} />;
+            return <SyncIcon selected={selected} />;
         case "tags":
-            return <TagsIcon selected={selected} style={style} />;
+            return <TagsIcon selected={selected} />;
         case "user":
-            return <UserIcon selected={selected} style={style} />;
+            return <UserIcon selected={selected} />;
         case "webhook":
-            return <WebhookIcon selected={selected} style={style} />;
+            return <WebhookIcon selected={selected} />;
     }
 };
 

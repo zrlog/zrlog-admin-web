@@ -1,27 +1,28 @@
+import SettingItem from "../common/SettingItem";
+import { useSettingsDraft } from "../common/use-settings-draft";
 import Switch from "@zrlog/ui/antd/Switch";
 import Input from "@zrlog/ui/antd/Input";
 import Form from "antd/es/form";
 
-
-import {getRes} from "../../utils/constants";
-import {useEffect, useState} from "react";
-import {Blog} from "./index";
+import { getRes } from "../../utils/constants";
+import { useId, useEffect, useState } from "react";
+import { Blog } from "./index";
 import TextArea from "antd/es/input/TextArea";
-import {useResponsiveFormLayout} from "../../utils/responsive-form";
+import { useResponsiveFormLayout } from "../../utils/responsive-form";
 import WebsiteSubmitBar from "./WebsiteSubmitBar";
 
 const layout = {
-    labelCol: {span: 8},
-    wrapperCol: {span: 16},
+    labelCol: { span: 8 },
+    wrapperCol: { span: 16 },
 };
 
 const BlogForm = ({
-                      data,
-                      offlineData,
-                      offline,
-                      onSubmit,
-                      loading,
-                  }: {
+    data,
+    offlineData,
+    offline,
+    onSubmit,
+    loading,
+}: {
     data: Blog;
     offlineData: boolean;
     offline?: boolean;
@@ -30,7 +31,9 @@ const BlogForm = ({
 }) => {
     const [state, setState] = useState<Blog>(data);
     const [form] = Form.useForm();
-    const {formLayout} = useResponsiveFormLayout(layout);
+    const formId = useId();
+    const draft = useSettingsDraft(form, data, () => setState(data));
+    const { formLayout } = useResponsiveFormLayout(layout);
 
     useEffect(() => {
         setState(data);
@@ -39,44 +42,41 @@ const BlogForm = ({
 
     return (
         <Form
+            id={formId}
             form={form}
             {...formLayout}
             initialValues={data}
-            disabled={offline || offlineData}
-            onValuesChange={(_k, v) => setState({...state, ...v})}
-            onFinish={(nv) => onSubmit({...state, ...nv})}
+            disabled={offline || offlineData || loading}
+            onValuesChange={(_k, v) => setState({ ...state, ...v })}
+            onFinish={(nv) => onSubmit({ ...state, ...nv })}
         >
-            <Form.Item name="host" label={getRes().websiteBlog.host} tooltip={getRes().websiteBlog.hostTip}>
-                <Input style={{maxWidth: 300}} placeholder=""/>
-            </Form.Item>
-            <Form.Item
-                valuePropName="checked"
-                name="generator_html_status"
-                label={getRes().websiteBlog.staticPages}
-                tooltip={getRes().websiteBlog.staticPagesTip}
-            >
-                <Switch/>
-            </Form.Item>
-            <Form.Item
+            <SettingItem name="host" label={getRes().websiteBlog.host} description={getRes().websiteBlog.hostTip}>
+                <Input placeholder="" />
+            </SettingItem>
+            <SettingItem valuePropName="checked" name="generator_html_status" label={getRes().websiteBlog.staticPages}>
+                <Switch />
+            </SettingItem>
+            <SettingItem
                 valuePropName="checked"
                 name="disable_comment_status"
                 label={getRes().websiteBlog.commentDisabled}
-                tooltip={getRes().websiteBlog.commentDisabledTip}
+                description={getRes().websiteBlog.commentDisabledTip}
             >
-                <Switch/>
-            </Form.Item>
-            <Form.Item valuePropName="checked" name="article_thumbnail_status" label={getRes().websiteBlog.cover}>
-                <Switch/>
-            </Form.Item>
-            <Form.Item
+                <Switch />
+            </SettingItem>
+            <SettingItem valuePropName="checked" name="article_thumbnail_status" label={getRes().websiteBlog.cover}>
+                <Switch />
+            </SettingItem>
+            <SettingItem
+                stacked
                 name="system_notification"
                 label={getRes().websiteBlog.systemNotify}
-                tooltip={getRes().websiteBlog.systemNotifyTip}
+                description={getRes().websiteBlog.systemNotifyTip}
             >
-                <TextArea/>
-            </Form.Item>
+                <TextArea />
+            </SettingItem>
 
-            <WebsiteSubmitBar loading={loading} disabled={offline || offlineData}/>
+            <WebsiteSubmitBar {...draft} formId={formId} loading={loading} disabled={offline || offlineData} />
         </Form>
     );
 };

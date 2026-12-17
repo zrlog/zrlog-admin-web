@@ -1,3 +1,5 @@
+import SettingItem from "../common/SettingItem";
+import { useSettingsDraft } from "../common/use-settings-draft";
 import { Alert } from "antd";
 import Switch from "@zrlog/ui/antd/Switch";
 import Input from "@zrlog/ui/antd/Input";
@@ -9,7 +11,7 @@ import Form from "antd/es/form";
 import Button from "antd/es/button";
 import Modal from "antd/es/modal";
 import { useTheme } from "antd-style";
-import { useEffect, useState } from "react";
+import { useId, useEffect, useState } from "react";
 import Editor from "@zrlog/editor/core";
 import HtmlPreviewPanel from "@zrlog/editor/core/editor/html-preview-panel";
 import { Locale } from "@zrlog/editor/dist/editor/lang/editor-lang";
@@ -67,6 +69,13 @@ const AIForm = ({
     const axiosInstance = useAxiosBaseInstance();
     const theme = useTheme();
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 3 });
+    const formId = useId();
+    const draft = useSettingsDraft(form, {
+        ai_enabled: enabled,
+        ai_prompt: savedPrompt,
+        ai_max_completion_tokens: savedTokenLimit,
+        ai_reasoning_enabled: savedReasoning,
+    });
     const { formLayout, narrow } = useResponsiveFormLayout(layout);
 
     useEffect(() => {
@@ -134,6 +143,7 @@ const AIForm = ({
             <AIConnections data={data} disabled={disabled} pending={loading} onChange={onConnectionChange} />
 
             <Form
+                id={formId}
                 form={form}
                 {...formLayout}
                 disabled={disabled || loading}
@@ -162,30 +172,31 @@ const AIForm = ({
                 >
                     {res.globalSettings}
                 </h3>
-                <Form.Item name="ai_enabled" valuePropName="checked" label={res.aiEnabled} tooltip={res.aiEnabledTip}>
+                <SettingItem
+                    name="ai_enabled"
+                    valuePropName="checked"
+                    label={res.aiEnabled}
+                    description={res.aiEnabledTip}
+                >
                     <Switch aria-label={res.aiEnabled} />
-                </Form.Item>
-                <Form.Item
+                </SettingItem>
+                <SettingItem
+                    wideControl
                     name="ai_max_completion_tokens"
                     label={res.aiMaxCompletionTokens}
-                    tooltip={res.aiMaxCompletionTokensTip}
+                    description={res.aiMaxCompletionTokensTip}
                 >
-                    <InputNumber
-                        min={1}
-                        precision={0}
-                        style={{ width: 200, maxWidth: "100%" }}
-                        placeholder={res.aiMaxCompletionTokensPlaceholder}
-                    />
-                </Form.Item>
-                <Form.Item
+                    <InputNumber min={1} precision={0} placeholder={res.aiMaxCompletionTokensPlaceholder} />
+                </SettingItem>
+                <SettingItem
                     valuePropName="checked"
                     name="ai_reasoning_enabled"
                     label={res.aiReasoningEnabled}
-                    tooltip={res.aiReasoningEnabledTip}
+                    description={res.aiReasoningEnabledTip}
                 >
                     <Switch />
-                </Form.Item>
-                <Form.Item label={res.globalPrompt} tooltip={res.aiPromptTip}>
+                </SettingItem>
+                <SettingItem stacked label={res.globalPrompt} description={res.aiPromptTip}>
                     <Form.Item name="ai_prompt" hidden noStyle>
                         <Input />
                     </Form.Item>
@@ -220,8 +231,8 @@ const AIForm = ({
                     >
                         {res.editAiPrompt}
                     </Button>
-                </Form.Item>
-                <WebsiteSubmitBar loading={loading} disabled={disabled} label={getRes().common.save} />
+                </SettingItem>
+                <WebsiteSubmitBar {...draft} formId={formId} loading={loading} disabled={disabled} />
             </Form>
             <Modal
                 title={res.editAiPrompt}

@@ -11,7 +11,8 @@ import { colorPickerBgColors } from "../../utils/helpers";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import ResourceDragger from "../../common/ResourceDragger";
 import BackendImage from "../../common/BackendImage";
-import { useResponsiveFormLayout } from "../../utils/responsive-form";
+import SettingItem from "../common/SettingItem";
+import { SettingsFields } from "../common/SettingsFields";
 import PreviewConfig from "./preview-config";
 import { ConfigParam, ConfigValues, hasConfigFields, TemplateConfigData } from "./template-config-model";
 
@@ -32,7 +33,6 @@ const TemplateConfigForm = ({ data, values, onChange, onSubmit, formId, disabled
     const theme = useTheme();
     const imagePreviewSize = 128 - theme.padding * 2;
     const axiosInstance = useAxiosBaseInstance();
-    const { formLayout } = useResponsiveFormLayout();
     useEffect(() => form.setFieldsValue(values), [form, values]);
 
     const getInput = (key: string, param: ConfigParam) => {
@@ -79,7 +79,7 @@ const TemplateConfigForm = ({ data, values, onChange, onSubmit, formId, disabled
         if (param.htmlElementType === "textarea" || param.htmlElementType === "large-textarea") {
             return (
                 <Input.TextArea
-                    rows={param.htmlElementType === "large-textarea" ? 20 : 5}
+                    autoSize={{ minRows: param.htmlElementType === "large-textarea" ? 5 : 3, maxRows: 12 }}
                     placeholder={param.placeholder}
                 />
             );
@@ -98,54 +98,62 @@ const TemplateConfigForm = ({ data, values, onChange, onSubmit, formId, disabled
     };
 
     return (
-        <Form
-            id={formId}
-            form={form}
-            disabled={disabled}
-            initialValues={values}
-            onFinish={onSubmit}
-            onValuesChange={onChange}
-            {...formLayout}
-        >
-            {!hasConfigFields(data) && <Empty description={getRes().templateConfig.empty} />}
-            {Object.entries(data.config).map(([key, param]) =>
-                param.type === "yml" ? (
-                    <Card
-                        key={key}
-                        title={param.label}
-                        styles={{ body: { padding: 0 } }}
-                        style={{ overflow: "hidden" }}
-                    >
-                        <Suspense fallback={<Spin style={{ display: "block", padding: theme.paddingLG }} />}>
-                            <TemplateConfigYaml
-                                value={String(values[key] ?? "")}
-                                onChange={(value) => onChange({ [key]: value })}
-                                disabled={disabled}
-                            />
-                        </Suspense>
-                    </Card>
-                ) : (
-                    <Fragment key={key}>
-                        <Form.Item
-                            label={param.label}
-                            name={key}
-                            hidden={param.type === "hidden"}
-                            valuePropName={param.htmlElementType === "switch" ? "checked" : "value"}
-                            getValueFromEvent={
-                                param.htmlElementType === "colorPicker" ? (color) => color.toHexString() : undefined
-                            }
+        <SettingsFields $borderColor={theme.colorBorderSecondary}>
+            <Form
+                id={formId}
+                form={form}
+                disabled={disabled}
+                initialValues={values}
+                onFinish={onSubmit}
+                onValuesChange={onChange}
+                layout="vertical"
+            >
+                {!hasConfigFields(data) && <Empty description={getRes().templateConfig.empty} />}
+                {Object.entries(data.config).map(([key, param]) =>
+                    param.type === "yml" ? (
+                        <Card
+                            key={key}
+                            title={param.label}
+                            styles={{ body: { padding: 0 } }}
+                            style={{ overflow: "hidden" }}
                         >
-                            {getInput(key, param)}
-                        </Form.Item>
-                        <PreviewConfig
-                            contentType={param.contentType}
-                            value={String(values[key] ?? "")}
-                            initPreviewValue={param.previewValue}
-                        />
-                    </Fragment>
-                )
-            )}
-        </Form>
+                            <Suspense fallback={<Spin style={{ display: "block", padding: theme.paddingLG }} />}>
+                                <TemplateConfigYaml
+                                    value={String(values[key] ?? "")}
+                                    onChange={(value) => onChange({ [key]: value })}
+                                    disabled={disabled}
+                                />
+                            </Suspense>
+                        </Card>
+                    ) : (
+                        <Fragment key={key}>
+                            <SettingItem
+                                stacked={
+                                    param.htmlElementType === "textarea" ||
+                                    param.htmlElementType === "large-textarea" ||
+                                    param.type === "file"
+                                }
+                                label={param.label}
+                                name={key}
+                                hidden={param.type === "hidden"}
+                                valuePropName={param.htmlElementType === "switch" ? "checked" : "value"}
+                                getValueFromEvent={
+                                    param.htmlElementType === "colorPicker" ? (color) => color.toHexString() : undefined
+                                }
+                            >
+                                {getInput(key, param)}
+                            </SettingItem>
+                            <PreviewConfig
+                                stacked
+                                contentType={param.contentType}
+                                value={String(values[key] ?? "")}
+                                initPreviewValue={param.previewValue}
+                            />
+                        </Fragment>
+                    )
+                )}
+            </Form>
+        </SettingsFields>
     );
 };
 

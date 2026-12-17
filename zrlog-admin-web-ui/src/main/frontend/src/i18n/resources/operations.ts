@@ -154,7 +154,6 @@ export const zhCN = {
             manualSetup: "手动配置",
             disabled: "未在此处设置代理",
             readOnly: "配置文件或目录不可写，无法在此保存；请联系服务器管理员检查权限",
-            save: "保存配置",
             test: "测试连接",
             testHint: "测试能否连接 ZrLog 官网，不会保存或启用设置",
         },
@@ -389,7 +388,6 @@ export const enUS: I18nShape<typeof zhCN> = {
             disabled: "No proxy set here",
             readOnly:
                 "The settings file or directory is read-only; ask your server administrator to check write permissions",
-            save: "Save configuration",
             test: "Test connection",
             testHint: "Checks access to the ZrLog website without saving or applying settings",
         },

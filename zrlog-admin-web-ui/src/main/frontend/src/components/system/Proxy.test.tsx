@@ -80,7 +80,7 @@ test("blocks editing, saving and connection tests until page data is ready", asy
     await render(data, true);
     expect((container.querySelector("#url") as HTMLInputElement).disabled).toBe(true);
     expect((container.querySelector("#noProxy") as HTMLInputElement).disabled).toBe(true);
-    expect(button("Save configuration").disabled).toBe(true);
+    expect(button("Save changes").disabled).toBe(true);
     expect(button("Test connection").disabled).toBe(true);
     await act(async () => Simulate.submit(container.querySelector("form")!));
     await act(async () => Simulate.click(button("Test connection")));
@@ -89,7 +89,7 @@ test("blocks editing, saving and connection tests until page data is ready", asy
     await render({ ...data, url: "http://new-proxy:8080" });
     expect((container.querySelector("#url") as HTMLInputElement).value).toBe("http://new-proxy:8080");
     expect((container.querySelector("#url") as HTMLInputElement).disabled).toBe(false);
-    expect(button("Save configuration").disabled).toBe(false);
+    expect(button("Save changes").disabled).toBe(true);
     expect(button("Test connection").disabled).toBe(false);
 });
 
@@ -99,7 +99,7 @@ test("file settings remain editable while environment priority is explained", as
     expect((container.querySelector("#noProxy") as HTMLInputElement).disabled).toBe(false);
     expect(container.textContent).toContain("HTTP_PROXY overrides this setting");
     expect(container.textContent).toContain("Remove it and restart ZrLog");
-    expect(button("Save configuration").disabled).toBe(false);
+    expect(button("Save changes").disabled).toBe(true);
     await render({
         ...data,
         source: "environment",
@@ -107,7 +107,7 @@ test("file settings remain editable while environment priority is explained", as
         httpVariable: "http_proxy",
         noProxyVariable: "no_proxy",
     });
-    expect(button("Save configuration").disabled).toBe(false);
+    expect(button("Save changes").disabled).toBe(true);
     expect(container.textContent).toContain("no_proxy overrides this setting");
 });
 
@@ -158,7 +158,7 @@ test("server validation failures remain visible without replacing the explanatio
 
 test("read-only storage prevents saving but permits a connection test", async () => {
     await render({ ...data, writable: false });
-    expect(button("Save configuration").disabled).toBe(true);
+    expect(button("Save changes").disabled).toBe(true);
     expect(button("Test connection").disabled).toBe(false);
     expect(container.textContent).toContain("read-only");
     await act(async () => Simulate.submit(container.querySelector("form")!));
