@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { SettingsHeader, ExpandSettingsSidebar, SettingsSaveTarget } from "../../layout/settings-header";
 import { confirmSettingsLeave } from "./settings-leave";
 import { ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { Button, Card, Grid, Select, theme, Tooltip } from "antd";
+import { Button, Grid, Select, theme, Tooltip } from "antd";
 import ArrowLeftIcon from "@zrlog/ui/icons/arrow-left";
 import { Link, useNavigate } from "react-router-dom";
 import { SidebarExpanded } from "../../layout/sidebar-state";
@@ -106,32 +106,18 @@ const SettingsLayout = ({
     }));
     const description = summary && <div style={{ ...adminType.body, color: token.colorTextSecondary }}>{summary}</div>;
     return (
-        <Card
-            variant="borderless"
+        <div
             style={{
-                border: 0,
-                borderRadius: 0,
-                boxShadow: "none",
+                display: "flex",
+                flexDirection: compact ? "column" : "row",
                 height,
-                maxHeight: height,
                 minHeight: 0,
                 width: "100%",
                 overflow: "hidden",
-                boxSizing: "border-box",
-            }}
-            styles={{
-                body: {
-                    display: "flex",
-                    flexDirection: compact ? "column" : "row",
-                    height: "100%",
-                    minHeight: 0,
-                    padding: 0,
-                    overflow: "hidden",
-                },
             }}
         >
             {compact ? (
-                <div className="settings-mobile-nav">
+                <div className="settings-mobile-nav" style={{ background: token.colorBgContainer }}>
                     {back}
                     <Select
                         aria-label={title}
@@ -253,7 +239,7 @@ const SettingsLayout = ({
                     </div>
                 )}
             </div>
-        </Card>
+        </div>
     );
 };
 
