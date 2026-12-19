@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
+import { PreviewFrame } from "../preview-frame";
 import TemplateActions from "./template-actions";
 import type { TemplateEntry } from "./template-model";
 
@@ -83,12 +84,22 @@ const click = async (title: string) => {
     await act(async () => button!.click());
 };
 
+it("keeps scripts disabled for article previews", async () => {
+    await act(async () => root.render(<PreviewFrame html="<script>test()</script>" width={390} />));
+    const frame = host.querySelector("iframe")!;
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.srcdoc).toContain("default-src 'none'");
+    expect(frame.srcdoc).not.toContain("script-src");
+});
+
 it("shows Lambda HTML in the sandbox without switching the public site", async () => {
     mockPost.mockResolvedValueOnce({ data: { error: 0, data: "<h1>Margin</h1>" } });
     await click("Preview");
     expect(mockPost.mock.calls[0][0]).toBe("/api/admin/template/preview?shortTemplate=template-margin");
     const frame = host.querySelector("iframe")!;
-    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.srcdoc).toContain("script-src-elem 'unsafe-inline' " + location.origin + "/blog/include/templates/");
+    expect(frame.srcdoc).toContain("form-action 'none'");
     expect(frame.srcdoc).toContain("<h1>Margin</h1>");
     expect(frame.srcdoc).toContain("default-src 'none'");
     expect(frame.style.width).toBe("1280px");

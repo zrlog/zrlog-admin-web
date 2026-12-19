@@ -160,7 +160,7 @@ public class TemplateController extends BaseController {
         }
         var values = templateService.previewSettings(template, settings);
         return new ApiStandardResponse<>(
-                com.zrlog.admin.util.PreviewHtml.sanitize(
+                com.zrlog.admin.util.PreviewHtml.themeHomepage(
                         blog.renderHome(request, template, values)));
     }
 

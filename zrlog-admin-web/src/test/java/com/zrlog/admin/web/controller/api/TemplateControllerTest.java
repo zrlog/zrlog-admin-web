@@ -177,7 +177,7 @@ public class TemplateControllerTest {
                 (request, template, settings) -> {
                     assertEquals(Constants.getDefaultTemplatePath(), template);
                     assertTrue(settings.isEmpty());
-                    return "<h1>Test theme</h1><script>alert(1)</script>";
+                    return "<h1>Test theme</h1><script>document.title='ready'</script><iframe></iframe>";
                 };
         var preview =
                 test.controller(
@@ -191,7 +191,9 @@ public class TemplateControllerTest {
         assertEquals(0, preview.getError());
         String html = String.valueOf(preview.getData());
         assertTrue(html.contains("<h1>Test theme</h1>"));
-        assertFalse(html.contains("<script"));
+        assertTrue(html.contains("<script>document.title='ready'</script>"));
+        assertFalse(html.contains("<iframe"));
+        assertFalse(com.zrlog.admin.util.PreviewHtml.sanitize(html).contains("<script"));
         assertEquals("private, no-store", response.headers.get("Cache-Control"));
         assertEquals("nosniff", response.headers.get("X-Content-Type-Options"));
         assertNull(response.cookie);

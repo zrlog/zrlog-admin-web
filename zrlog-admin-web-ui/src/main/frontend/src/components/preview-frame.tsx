@@ -1,11 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { resolveApplicationServerUrl } from "../utils/application-server-url";
 import { getRes } from "../utils/constants";
 
-export const previewDocument = (html: string, backend: string) => {
+const previewDocument = (html: string, themeHomepage: boolean) => {
+    const backend = resolveApplicationServerUrl(undefined, "");
     const base = new URL(backend || "/", location.origin);
     base.pathname = base.pathname.replace(/\/*$/, "/");
     const policy = [
         "default-src 'none'",
+        // Script elements may run only in the opaque-origin homepage sandbox.
+        ...(themeHomepage ? ["script-src-elem 'unsafe-inline' " + new URL("include/templates/", base).href] : []),
         "form-action 'none'",
         "base-uri " + base.origin,
         "style-src 'unsafe-inline' " + base.origin,
@@ -22,7 +26,15 @@ export const previewDocument = (html: string, backend: string) => {
     );
 };
 
-export function PreviewFrame({ html, width }: { html: string; width: number }) {
+export function PreviewFrame({
+    html,
+    width,
+    themeHomepage = false,
+}: {
+    html: string;
+    width: number;
+    themeHomepage?: boolean;
+}) {
     const host = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(1);
     useLayoutEffect(() => {
@@ -37,9 +49,9 @@ export function PreviewFrame({ html, width }: { html: string; width: number }) {
     return (
         <div ref={host} style={{ height: "100%", overflow: "hidden", maxWidth: width, marginInline: "auto" }}>
             <iframe
-                sandbox=""
+                sandbox={themeHomepage ? "allow-scripts" : ""}
                 referrerPolicy="no-referrer"
-                srcDoc={html}
+                srcDoc={previewDocument(html, themeHomepage)}
                 title={getRes().articleEdit.publishReview.siteTheme}
                 style={{
                     border: 0,
