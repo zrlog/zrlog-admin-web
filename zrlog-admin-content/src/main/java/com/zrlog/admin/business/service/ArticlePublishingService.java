@@ -1,9 +1,9 @@
 package com.zrlog.admin.business.service;
 
 import com.hibegin.common.util.LoggerUtil;
-import com.hibegin.common.util.StringUtils;
 import com.hibegin.http.server.api.HttpRequest;
 import com.zrlog.admin.business.audit.AdminAuditContext;
+import com.zrlog.admin.business.exception.ArticleMarkdownRenderException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.business.rest.response.AdminPageDataResponse;
@@ -148,15 +148,41 @@ public class ArticlePublishingService {
         }
     }
 
-    public void prepareRequest(CreateArticleRequest request) {
-        if ("markdown".equals(request.getEditorType())
-                && StringUtils.isEmpty(request.getContent())
-                && StringUtils.isNotEmpty(request.getMarkdown())) {
-            String content = markdownRenderer.render(request.getMarkdown());
-            if (content != null) {
-                request.setContent(content);
+    public void prepareEditorRequest(AccountAccess actor, CreateArticleRequest request)
+            throws SQLException {
+        if (request instanceof UpdateArticleRequest && blank(request.getEditorType())) {
+            Integer id = ((UpdateArticleRequest) request).getLogId();
+            if (id != null && id > 0) {
+                request.setEditorType(articleService.storedEditorType(actor, id));
             }
         }
+        prepareRequest(request);
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    static void inferEditorType(CreateArticleRequest request) {
+        if (blank(request.getEditorType()) && !blank(request.getMarkdown())) {
+            request.setEditorType("markdown");
+        }
+    }
+
+    public void prepareRequest(CreateArticleRequest request) {
+        inferEditorType(request);
+        if (!"markdown".equals(request.getEditorType())
+                || !blank(request.getContent())
+                || blank(request.getMarkdown())) return;
+        String content;
+        try {
+            content = markdownRenderer.render(request.getMarkdown());
+        } catch (RuntimeException | LinkageError failure) {
+            LOGGER.log(Level.WARNING, "Markdown rendering failed", failure);
+            throw new ArticleMarkdownRenderException();
+        }
+        if (blank(content)) throw new ArticleMarkdownRenderException();
+        request.setContent(content);
     }
 
     public DeleteResponse deleteArticles(AccountAccess actor, String ids, AdminAuditContext audit)

@@ -406,7 +406,10 @@ public class ArticleQueryService {
         if (log == null) {
             throw new NotFindDbEntryException();
         }
-        permissionService.readArticle(access, log.getLogId());
-        return toResponse(log, request);
+        var row = permissionService.article(access, log.getLogId(), false);
+        var response = toResponse(log, request);
+        response.setEditorType(row.getEditorType());
+        ArticlePublishingService.inferEditorType(response);
+        return response;
     }
 }

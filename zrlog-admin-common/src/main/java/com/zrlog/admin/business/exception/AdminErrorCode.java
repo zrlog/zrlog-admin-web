@@ -55,6 +55,8 @@ public enum AdminErrorCode {
             9094, "ADMIN_ARTICLE_UPDATE_EXPIRED", "admin.article.error.updateExpired"),
     ARTICLE_PINNING_NOT_ALLOWED(
             9095, "ADMIN_ARTICLE_PINNING_NOT_ALLOWED", "admin.article.error.pinningNotAllowed"),
+    ARTICLE_MARKDOWN_RENDER_FAILED(
+            9097, "ADMIN_ARTICLE_MARKDOWN_RENDER_FAILED", "admin.article.validation.htmlRequired"),
     ARTICLE_NOT_PINNED(9096, "ADMIN_ARTICLE_NOT_PINNED", "admin.article.error.notPinned");
 
     private final int legacyCode;

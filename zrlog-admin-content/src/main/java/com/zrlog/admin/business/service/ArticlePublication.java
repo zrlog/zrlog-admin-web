@@ -175,11 +175,15 @@ public final class ArticlePublication {
         body.doValid();
         body.doClean();
         requireCategory(body.getTypeId());
-        publishing.prepareRequest(body);
+        try {
+            publishing.prepareRequest(body);
+        } catch (com.zrlog.admin.business.exception.ArticleMarkdownRenderException failure) {
+            throw new ValidationException("admin.article.validation.htmlRequired");
+        }
         if (body.getMarkdown() != null
                 && !body.getMarkdown().isBlank()
                 && (body.getContent() == null || body.getContent().isBlank())) {
-            throw new ValidationException("admin.mcp.validation.htmlRequired");
+            throw new ValidationException("admin.article.validation.htmlRequired");
         }
         CreateOrUpdateArticleResponse saved =
                 old == null

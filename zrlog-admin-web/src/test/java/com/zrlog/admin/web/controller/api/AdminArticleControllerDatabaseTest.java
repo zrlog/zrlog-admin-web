@@ -12,6 +12,7 @@ import com.zrlog.admin.business.ai.service.AIPublishCheckService.PublishCheckPer
 import com.zrlog.admin.business.ai.service.AIPublishCheckService.PublishCheckTask;
 import com.zrlog.admin.business.content.ArticleConversationBindings;
 import com.zrlog.admin.business.content.ArticleEditorDecorator;
+import com.zrlog.admin.business.exception.ArticleMarkdownRenderException;
 import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.response.*;
@@ -627,14 +628,14 @@ public class AdminArticleControllerDatabaseTest {
                                     .get(markdown);
             String markdownOnly =
                     "{"
-                            + "\"title\":\"Rendered Draft\","
+                            + "\"title\":\"Rendered Article\","
                             + "\"alias\":\"rendered-draft\","
                             + "\"markdown\":\"# Rendered\\n\\nfirst line\\nsecond line\","
                             + "\"typeId\":1,"
                             + "\"canComment\":true,"
                             + "\"recommended\":false,"
                             + "\"privacy\":false,"
-                            + "\"rubbish\":true,"
+                            + "\"rubbish\":false,"
                             + "\"transparentPublish\":false,"
                             + "\"editorType\":\"markdown\""
                             + "}";
@@ -661,6 +662,7 @@ public class AdminArticleControllerDatabaseTest {
                     db.queryOne("select markdown from log where logId=?", renderedId)
                             .get("markdown"));
 
+            assertEquals("markdown", rendered.getData().getArticle().getEditorType());
             String markdownUpdate =
                     "{"
                             + "\"logId\":"
@@ -675,14 +677,36 @@ public class AdminArticleControllerDatabaseTest {
                             + "\"canComment\":true,"
                             + "\"recommended\":false,"
                             + "\"privacy\":false,"
-                            + "\"rubbish\":true,"
+                            + "\"rubbish\":false,"
                             + "\"transparentPublish\":false,"
                             + "\"editorType\":\"markdown\""
                             + "}";
+            String legacyUpdate = markdownUpdate.replace(",\"editorType\":\"markdown\"", "");
+            db.execute("update log set editor_type=null where logId=?", renderedId);
+            var before =
+                    db.queryOne(
+                            "select version, content, markdown, editor_type from log where logId=?",
+                            renderedId);
+            org.junit.Assert.assertThrows(
+                    ArticleMarkdownRenderException.class,
+                    () ->
+                            controller(
+                                            db.cacheService(),
+                                            Map.of(),
+                                            legacyUpdate,
+                                            new ResponseRecorder(),
+                                            source -> null,
+                                            db.dataSource())
+                                    .update());
+            assertEquals(
+                    before,
+                    db.queryOne(
+                            "select version, content, markdown, editor_type from log where logId=?",
+                            renderedId));
             controller(
                             db.cacheService(),
                             Map.of(),
-                            markdownUpdate,
+                            legacyUpdate,
                             new ResponseRecorder(),
                             renderer,
                             db.dataSource())
@@ -695,6 +719,11 @@ public class AdminArticleControllerDatabaseTest {
                     "## Updated\n\nnew body",
                     db.queryOne("select markdown from log where logId=?", renderedId)
                             .get("markdown"));
+
+            assertEquals(
+                    "markdown",
+                    db.queryOne("select editor_type from log where logId=?", renderedId)
+                            .get("editor_type"));
 
             ResponseRecorder explicitResponse = new ResponseRecorder();
             controller(

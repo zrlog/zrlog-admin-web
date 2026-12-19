@@ -3,6 +3,7 @@ package com.zrlog.admin.business.service;
 import static org.junit.Assert.*;
 
 import com.hibegin.http.server.config.ServerConfig;
+import com.zrlog.admin.business.exception.ArticleMarkdownRenderException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
@@ -40,7 +41,7 @@ public class ArticlePublishingRuntimeTest {
             CreateArticleRequest body = new CreateArticleRequest();
             body.setEditorType("markdown");
             body.setMarkdown("# Title");
-            service.prepareRequest(body);
+            assertThrows(ArticleMarkdownRenderException.class, () -> service.prepareRequest(body));
             assertNull(body.getContent());
             body.setContent("<h1>Title</h1>");
             service.prepareRequest(body);

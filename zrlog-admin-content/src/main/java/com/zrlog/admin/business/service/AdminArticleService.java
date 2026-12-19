@@ -328,6 +328,10 @@ public class AdminArticleService {
         }
     }
 
+    String storedEditorType(AccountAccess actor, int id) throws SQLException {
+        return permissionService.article(actor, id, false).getEditorType();
+    }
+
     public boolean delete(AccountAccess actor, Long logId) throws SQLException {
         boolean deleted;
         Lock lock = lockForWrite(Math.toIntExact(logId));

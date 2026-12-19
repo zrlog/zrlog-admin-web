@@ -114,8 +114,8 @@ public class AdminArticleController extends BaseController {
     }
 
     private void save(CreateArticleRequest body) throws SQLException, IOException {
-        publishingService.prepareRequest(body);
         var actor = requestIdentity.current();
+        publishingService.prepareEditorRequest(actor, body);
         var audit = AdminAuditContexts.from(request, actor.getUserId());
         if (publishingService.shouldUseTransparentPublishStream(body)) {
             writeTransparentPublishStream(
