@@ -78,7 +78,11 @@ const Template = ({ data, offline = false }: { data: TemplateEntry[]; offline?: 
             >
                 <Space direction="vertical" size="small">
                     <Space wrap>
-                        <Typography.Title level={4} style={{ ...adminType.page, margin: 0 }}>
+                        <Typography.Title
+                            className="admin-local-page-title"
+                            level={4}
+                            style={{ ...adminType.page, margin: 0 }}
+                        >
                             {res.title}
                         </Typography.Title>
                         <Tag>

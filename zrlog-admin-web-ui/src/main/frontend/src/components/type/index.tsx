@@ -3,7 +3,7 @@ import EditIcon from "@zrlog/ui/icons/edit";
 import { getLabelValueSeparator, getRes } from "../../utils/constants";
 import BaseTable, { PageDataSource } from "../../common/BaseTable";
 
-import { Button, Grid, Space, theme, Typography } from "antd";
+import { Button, Space, theme, Typography } from "antd";
 import CreateOrEditType from "./create_or_edit_type";
 
 const { Text } = Typography;
@@ -18,8 +18,6 @@ const Type = ({
     offlineData?: boolean;
 }) => {
     const disabled = offline || offlineData;
-    const screens = Grid.useBreakpoint();
-    const compactTypeTable = screens.md !== true;
     const { token } = theme.useToken();
     const surface = {
         compactWrap: {
@@ -43,15 +41,12 @@ const Type = ({
         },
     };
 
-    const renderTypeName = (name: string, record: Record<string, any>, compact: boolean) => {
+    const renderTypeName = (name: string, record: Record<string, any>) => {
         const title = (
             <a rel="noopener noreferrer" target={"_blank"} href={record.url}>
                 {name}
             </a>
         );
-        if (!compact) {
-            return title;
-        }
         return (
             <div style={surface.compactWrap}>
                 {title}
@@ -87,59 +82,12 @@ const Type = ({
         return getRes().articleType.deleteBlocked.replace("{count}", `${amount}`);
     };
 
-    const getColumns = () => {
-        if (compactTypeTable) {
-            return [
-                {
-                    title: getRes().articleType.title,
-                    dataIndex: "typeName",
-                    key: "typeName",
-                    width: 280,
-                    render: (e: string, r: Record<string, any>) => renderTypeName(e, r, true),
-                },
-            ];
-        }
-
-        return [
-            {
-                title: getRes().articleType.title,
-                dataIndex: "typeName",
-                key: "typeName",
-                width: 240,
-                render: (e: string, r: Record<string, any>) => renderTypeName(e, r, false),
-            },
-            {
-                title: getRes().alias,
-                dataIndex: "alias",
-                key: "alias",
-                width: 120,
-            },
-            {
-                title: getRes().introduction,
-                key: "remark",
-                dataIndex: "remark",
-                width: 240,
-                render: (e: string) => {
-                    return <span dangerouslySetInnerHTML={{ __html: e }} />;
-                },
-            },
-            {
-                title: getRes().articleType.size,
-                dataIndex: "amount",
-                key: "amount",
-                width: 80,
-            },
-        ];
-    };
-
     return (
         <>
             <BaseTable
                 defaultPageSize={10}
                 offline={disabled}
-                hideId={true}
-                columns={getColumns()}
-                actionColumnWidth={compactTypeTable ? 88 : undefined}
+                renderItem={(record) => renderTypeName(record.typeName, record)}
                 addBtnRender={(addSuccessCall) => {
                     return (
                         <CreateOrEditType
@@ -158,7 +106,7 @@ const Type = ({
                         <Button
                             type="text"
                             disabled={disabled}
-                            size="small"
+                            size="middle"
                             title={getRes().edit}
                             icon={<EditIcon style={surface.editIcon} />}
                         />

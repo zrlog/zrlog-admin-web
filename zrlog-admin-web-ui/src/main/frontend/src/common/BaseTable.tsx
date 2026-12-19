@@ -2,8 +2,9 @@ import Popconfirm from "@zrlog/ui/antd/Popconfirm";
 import Table from "@zrlog/ui/antd/Table";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import DeleteIcon from "@zrlog/ui/icons/delete";
-import { Button, Grid, PaginationProps, Space, TableColumnsType } from "antd";
-import { FunctionComponent, useEffect, useState } from "react";
+import Pagination from "@zrlog/ui/antd/Pagination";
+import { Button, Empty, theme, Grid, PaginationProps, Space, TableColumnsType } from "antd";
+import { ReactNode, FunctionComponent, useEffect, useState } from "react";
 import { mapToQueryString } from "../utils/helpers";
 
 import { cacheIgnoreReloadTime, getRealRouteUrl, getRes } from "../utils/constants";
@@ -13,15 +14,16 @@ import { useLocation } from "react-router";
 import { SorterResult } from "antd/es/table/interface";
 import { postRefreshCacheSse } from "../utils/sse-utils";
 
-type BaseTableProps = {
+type ManagementListProps = {
     deleteApi: string;
     canDelete?: boolean;
     deleteSuccessCallback?: (id: number) => void;
-    columns: TableColumnsType<any>;
+    columns?: TableColumnsType<any>;
+    renderItem: (record: any) => ReactNode;
     actionColumnWidth?: number;
     datasource?: PageDataSource;
     searchKey?: string;
-    hideId?: boolean;
+
     offline: boolean;
     defaultPageSize: number;
     addBtnRender?: (addSuccessCall: () => void) => any;
@@ -66,25 +68,26 @@ export type MyPagination = {
     sort: string[];
 };
 
-const BaseTable: FunctionComponent<BaseTableProps> = ({
+const ManagementList: FunctionComponent<ManagementListProps> = ({
     deleteApi,
     canDelete = true,
     editBtnRender,
     addBtnRender,
     columns,
+    renderItem,
     datasource,
     defaultPageSize,
     actionColumnWidth,
     searchKey,
     deleteSuccessCallback,
-    hideId,
+
     offline,
     deleteDisabledTip,
 }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const screens = Grid.useBreakpoint();
-    const pinnedColumns = screens.xl === true;
+    const { token } = theme.useToken();
     const compactTable = screens.md !== true;
 
     const buildJumpUrl = (page: number, size: number, searchKey: string | undefined, sorter: string[]) => {
@@ -110,7 +113,8 @@ const BaseTable: FunctionComponent<BaseTableProps> = ({
             //暂时支持一个属性进行排序
             queryParam["sort"] = sort[0];
         }
-        // 保留当前 URL 中的 status 参数
+        const types = new URLSearchParams(location.search).get("types");
+        if (types) queryParam.types = types;
         const currentStatus = new URLSearchParams(location.search).get("status");
         if (currentStatus !== null) {
             queryParam["status"] = currentStatus;
@@ -195,73 +199,72 @@ const BaseTable: FunctionComponent<BaseTableProps> = ({
         });
     }, [datasource]);
 
+    const renderActions = (text: number, record: any) => {
+        const disabledDeleteTip = deleteDisabledTip?.(record);
+        const deleteDisabled = offline || Boolean(disabledDeleteTip);
+        return text ? (
+            <Space size={0} wrap={false} style={{ whiteSpace: "nowrap" }}>
+                {editBtnRender
+                    ? editBtnRender(text, record, () => {
+                          fetchDataWithReload(
+                              tableDataState.pagination.page,
+                              tableDataState.pagination.size,
+                              tableDataState.query,
+                              tableDataState.pagination.sort
+                          );
+                      })
+                    : null}
+                {canDelete && (
+                    <Popconfirm
+                        disabled={deleteDisabled}
+                        title={getRes().deleteTips}
+                        okText={getRes().common.delete}
+                        cancelText={getRes().common.cancel}
+                        onConfirm={async () => {
+                            const success = await handleDelete(tableDataState.pagination, deleteApi, record.id);
+                            if (success) {
+                                if (deleteSuccessCallback) {
+                                    deleteSuccessCallback(record.id);
+                                }
+                            }
+                        }}
+                    >
+                        <Button
+                            disabled={deleteDisabled}
+                            danger
+                            type="text"
+                            size={columns ? "small" : "middle"}
+                            title={disabledDeleteTip || getRes().deleteTips}
+                            icon={<DeleteIcon />}
+                        />
+                    </Popconfirm>
+                )}
+            </Space>
+        ) : null;
+    };
     const getActionedColumns = () => {
         const c: TableColumnsType<any> = [];
-        if (hideId === null || hideId === undefined || !hideId) {
-            c.push({
-                title: getRes().id,
-                dataIndex: "id",
-                key: "id",
-                fixed: pinnedColumns ? "left" : undefined,
-                width: 64,
-                render: (text: string) => {
-                    return <span style={{ maxWidth: 64 }}>{text}</span>;
-                },
-            });
-        }
-        columns.forEach((e) => {
+        c.push({
+            title: getRes().id,
+            dataIndex: "id",
+            key: "id",
+            fixed: "left",
+            width: 64,
+            render: (text: string) => {
+                return <span style={{ maxWidth: 64 }}>{text}</span>;
+            },
+        });
+        columns?.forEach((e) => {
             c.push(e);
         });
         c.push({
             title: getRes().actions,
             dataIndex: "id",
             key: "action",
-            fixed: pinnedColumns ? "right" : undefined,
+            fixed: "right",
             width: actionColumnWidth || 96,
             align: "center",
-            render: (text: any, record: any) => {
-                const disabledDeleteTip = deleteDisabledTip?.(record);
-                const deleteDisabled = offline || Boolean(disabledDeleteTip);
-                return text ? (
-                    <Space size={0} wrap={false} style={{ whiteSpace: "nowrap" }}>
-                        {editBtnRender
-                            ? editBtnRender(text, record, () => {
-                                  fetchDataWithReload(
-                                      tableDataState.pagination.page,
-                                      tableDataState.pagination.size,
-                                      tableDataState.query,
-                                      tableDataState.pagination.sort
-                                  );
-                              })
-                            : null}
-                        {canDelete && (
-                            <Popconfirm
-                                disabled={deleteDisabled}
-                                title={getRes().deleteTips}
-                                okText={getRes().common.delete}
-                                cancelText={getRes().common.cancel}
-                                onConfirm={async () => {
-                                    const success = await handleDelete(tableDataState.pagination, deleteApi, record.id);
-                                    if (success) {
-                                        if (deleteSuccessCallback) {
-                                            deleteSuccessCallback(record.id);
-                                        }
-                                    }
-                                }}
-                            >
-                                <Button
-                                    disabled={deleteDisabled}
-                                    danger
-                                    type="text"
-                                    size="small"
-                                    title={disabledDeleteTip || getRes().deleteTips}
-                                    icon={<DeleteIcon />}
-                                />
-                            </Popconfirm>
-                        )}
-                    </Space>
-                ) : null;
-            },
+            render: renderActions,
         });
         return c;
     };
@@ -277,7 +280,7 @@ const BaseTable: FunctionComponent<BaseTableProps> = ({
         return 160;
     };
 
-    const tableColumns = getActionedColumns();
+    const tableColumns = columns ? getActionedColumns() : [];
     const scrollX = tableColumns.reduce((total, column) => total + getColumnWidth(column.width), 0);
 
     return (
@@ -293,60 +296,108 @@ const BaseTable: FunctionComponent<BaseTableProps> = ({
                       );
                   })
                 : undefined}
-            <Table
-                onChange={(pagination, _filter, sorter) => {
-                    const sort =
-                        (sorter as SorterResult) && (sorter as SorterResult).field
-                            ? [
-                                  (sorter as SorterResult).field +
-                                      "," +
-                                      ((sorter as SorterResult).order === "descend" ? "DESC" : "ASC"),
-                              ]
-                            : [];
-                    if (sort.length > 0) {
-                        setTableDataState({
-                            ...tableDataState,
-                            pagination: {
-                                ...tableDataState.pagination,
-                                sort: sort,
-                            },
-                        });
-                    }
-                    fetchData(
-                        pagination.current ? pagination.current : 1,
-                        pagination.pageSize ? pagination.pageSize : 10,
-                        tableDataState.query,
-                        sort
-                    );
-                }}
-                style={{ minHeight: compactTable ? 360 : 512 }}
-                columns={tableColumns}
-                pagination={{
-                    hideOnSinglePage: true,
-                    simple: compactTable,
-                    ...tableDataState.tablePagination,
-                    itemRender: (page, _type, e) => {
-                        return (
-                            <Link
-                                key={page}
-                                to={buildJumpUrl(
-                                    page,
-                                    datasource?.size ? datasource.size : 10,
-                                    tableDataState.query,
-                                    datasource?.sort ? datasource.sort : []
-                                )}
-                            >
-                                {e}
-                            </Link>
+            {!columns ? (
+                <>
+                    {tableDataState.rows.length ? (
+                        <ul
+                            className="management-list"
+                            style={{
+                                listStyle: "none",
+                                padding: 0,
+                                margin: 0,
+                                background: token.colorBgContainer,
+                                borderRadius: token.borderRadiusLG,
+                            }}
+                        >
+                            {tableDataState.rows.map((record: any, i) => (
+                                <li
+                                    key={record.id}
+                                    style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        flexWrap: "wrap",
+                                        gap: token.marginXS,
+                                        padding: token.paddingSM,
+                                        borderTop: i ? "1px solid " + token.colorBorderSecondary : undefined,
+                                    }}
+                                >
+                                    <div style={{ minWidth: 0, flex: "1 1 192px", overflowWrap: "anywhere" }}>
+                                        {renderItem(record)}
+                                    </div>
+                                    <div style={{ marginInlineStart: "auto" }}>{renderActions(record.id, record)}</div>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ paddingBlock: token.paddingXL }} />
+                    )}
+                    <Pagination
+                        {...tableDataState.tablePagination}
+                        hideOnSinglePage
+                        simple={compactTable}
+                        align="end"
+                        style={{ marginTop: token.margin }}
+                        onChange={(page, size) =>
+                            fetchData(page, size, tableDataState.query, tableDataState.pagination.sort)
+                        }
+                    />
+                </>
+            ) : (
+                <Table
+                    onChange={(pagination, _filter, sorter) => {
+                        const sort =
+                            (sorter as SorterResult) && (sorter as SorterResult).field
+                                ? [
+                                      (sorter as SorterResult).field +
+                                          "," +
+                                          ((sorter as SorterResult).order === "descend" ? "DESC" : "ASC"),
+                                  ]
+                                : [];
+                        if (sort.length > 0) {
+                            setTableDataState({
+                                ...tableDataState,
+                                pagination: {
+                                    ...tableDataState.pagination,
+                                    sort: sort,
+                                },
+                            });
+                        }
+                        fetchData(
+                            pagination.current ? pagination.current : 1,
+                            pagination.pageSize ? pagination.pageSize : 10,
+                            tableDataState.query,
+                            sort
                         );
-                    },
-                }}
-                dataSource={tableDataState.rows}
-                scroll={{ x: scrollX }}
-                size={compactTable ? "small" : undefined}
-            ></Table>
+                    }}
+                    style={{ minHeight: compactTable ? 360 : 512 }}
+                    columns={tableColumns}
+                    pagination={{
+                        hideOnSinglePage: true,
+                        simple: compactTable,
+                        ...tableDataState.tablePagination,
+                        itemRender: (page, _type, e) => {
+                            return (
+                                <Link
+                                    key={page}
+                                    to={buildJumpUrl(
+                                        page,
+                                        datasource?.size ? datasource.size : 10,
+                                        tableDataState.query,
+                                        datasource?.sort ? datasource.sort : []
+                                    )}
+                                >
+                                    {e}
+                                </Link>
+                            );
+                        },
+                    }}
+                    dataSource={tableDataState.rows}
+                    scroll={{ x: scrollX }}
+                    size={compactTable ? "small" : undefined}
+                />
+            )}
         </>
     );
 };
 
-export default BaseTable;
+export default ManagementList;

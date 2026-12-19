@@ -1,9 +1,9 @@
-import type {sharedEditorIcons} from "./AdminEditorIconProvider";
-import type {ZrLogEditorProps} from "@zrlog/editor/core";
+import type { sharedEditorIcons } from "./AdminEditorIconProvider";
+import type { ZrLogEditorProps } from "@zrlog/editor/core";
 import Editor from "@zrlog/editor/core";
-import type {EditorIconComponent, EditorIconMap} from "@zrlog/editor/icons";
-import {EditorIconProvider} from "@zrlog/editor/icons";
-import {useUiIconSet} from "@zrlog/ui/icons";
+import type { EditorIconComponent, EditorIconMap } from "@zrlog/editor/icons";
+import { EditorIconProvider } from "@zrlog/editor/icons";
+import { useUiIconSet } from "@zrlog/ui/icons";
 import Materialbold from "@zrlog/ui/material-icons/bold";
 import Legacybold from "@zrlog/editor/default-icons/bold";
 import Materialstrikethrough from "@zrlog/ui/material-icons/strikethrough";
@@ -53,24 +53,37 @@ import LegacyalignCenter from "@zrlog/editor/default-icons/alignCenter";
 import MaterialalignRight from "@zrlog/ui/material-icons/align-right";
 import LegacyalignRight from "@zrlog/editor/default-icons/alignRight";
 
+import { getRes } from "../../utils/constants";
+
 // Choose only the explicitly used glyphs. This adapter loads with editor pages.
-const themed = (Material: EditorIconComponent, Legacy: EditorIconComponent): EditorIconComponent => {
+const themed = (
+    Material: EditorIconComponent,
+    Legacy: EditorIconComponent,
+    label?: () => string
+): EditorIconComponent => {
     return function ThemedEditorIcon(props) {
         const Icon = useUiIconSet() === "material-symbols-rounded" ? Material : Legacy;
-        return <Icon {...props}/>;
+        // The editor button takes its accessible name from the supplied glyph.
+        return label ? (
+            <span role="img" aria-label={label()} style={{ display: "inline-flex" }}>
+                <Icon {...props} />
+            </span>
+        ) : (
+            <Icon {...props} />
+        );
     };
 };
-const icons = {
-    bold: themed(Materialbold, Legacybold),
-    strikethrough: themed(Materialstrikethrough, Legacystrikethrough),
-    italic: themed(Materialitalic, Legacyitalic),
-    quote: themed(Materialquote, Legacyquote),
-    heading2: themed(Materialheading2, Legacyheading2),
-    heading3: themed(Materialheading3, Legacyheading3),
-    heading4: themed(Materialheading4, Legacyheading4),
-    unorderedList: themed(MaterialunorderedList, LegacyunorderedList),
-    orderedList: themed(MaterialorderedList, LegacyorderedList),
-    horizontalRule: themed(MaterialhorizontalRule, LegacyhorizontalRule),
+const icons: Pick<EditorIconMap, Exclude<keyof EditorIconMap, keyof typeof sharedEditorIcons>> = {
+    bold: themed(Materialbold, Legacybold, () => getRes().editorTools.bold),
+    strikethrough: themed(Materialstrikethrough, Legacystrikethrough, () => getRes().editorTools.strikethrough),
+    italic: themed(Materialitalic, Legacyitalic, () => getRes().editorTools.italic),
+    quote: themed(Materialquote, Legacyquote, () => getRes().editorTools.quote),
+    heading2: themed(Materialheading2, Legacyheading2, () => getRes().editorTools.heading2),
+    heading3: themed(Materialheading3, Legacyheading3, () => getRes().editorTools.heading3),
+    heading4: themed(Materialheading4, Legacyheading4, () => getRes().editorTools.heading4),
+    unorderedList: themed(MaterialunorderedList, LegacyunorderedList, () => getRes().editorTools.unorderedList),
+    orderedList: themed(MaterialorderedList, LegacyorderedList, () => getRes().editorTools.orderedList),
+    horizontalRule: themed(MaterialhorizontalRule, LegacyhorizontalRule, () => getRes().editorTools.horizontalRule),
     link: themed(Materiallink, Legacylink),
     image: themed(Materialimage, Legacyimage),
     video: themed(Materialvideo, Legacyvideo),
@@ -85,9 +98,13 @@ const icons = {
     alignLeft: themed(MaterialalignLeft, LegacyalignLeft),
     alignCenter: themed(MaterialalignCenter, LegacyalignCenter),
     alignRight: themed(MaterialalignRight, LegacyalignRight),
-} satisfies Pick<EditorIconMap, Exclude<keyof EditorIconMap, keyof typeof sharedEditorIcons>>;
+};
 
-export {insertTextAtCursor} from "@zrlog/editor/core";
+export { insertTextAtCursor } from "@zrlog/editor/core";
 export default function AdminEditor(props: ZrLogEditorProps) {
-    return <EditorIconProvider icons={icons}><Editor {...props}/></EditorIconProvider>;
+    return (
+        <EditorIconProvider icons={icons}>
+            <Editor {...props} />
+        </EditorIconProvider>
+    );
 }

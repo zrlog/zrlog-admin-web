@@ -12,7 +12,7 @@ import { hasAction } from "../../utils/account-access";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import PublicationNotices from "../articleEdit/publication-notices";
 
-import { Button, Grid, Segmented, Space, TableColumnsType, theme, Tooltip, Typography } from "antd";
+import { Button, Grid, Select, Segmented, Space, TableColumnsType, theme, Tooltip, Typography } from "antd";
 import Divider from "antd/es/divider";
 import { getLabelValueSeparator, getRealRouteUrl, getRes } from "../../utils/constants";
 import type * as React from "react";
@@ -142,7 +142,7 @@ const StyledArticleList = styled.div<{ $gap: number }>`
 const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataSource>) => {
     const api = useAxiosBaseInstance();
     const screens = useBreakpoint();
-    const compactArticleTable = screens.md !== true;
+    const listMode = !screens.xl;
     const location = useLocation();
     const navigate = useNavigate();
     const { message } = useUiApp();
@@ -406,18 +406,6 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
             sorterMap[field] = order.toUpperCase() === "DESC" ? "descend" : "ascend";
         }
 
-        if (compactArticleTable) {
-            return [
-                {
-                    title: getRes().title,
-                    key: "title",
-                    dataIndex: "title",
-                    width: 220,
-                    render: (text: string, record: any) => renderArticleTitle(text, record, true),
-                },
-            ];
-        }
-
         const columns: TableColumnsType<any> = [
             {
                 title: getRes().title,
@@ -426,7 +414,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 ellipsis: {
                     showTitle: false,
                 },
-                width: 400,
+                width: 288,
                 render: (text: string, record: any) => renderArticleTitle(text, record, false),
             },
             {
@@ -516,6 +504,15 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
         );
     };
 
+    const changeListFilter = (field: string, value?: string) => {
+        const params = new URLSearchParams(location.search);
+        if (value) params.set(field, value);
+        else params.delete(field);
+        params.delete("page");
+        navigate(getRealRouteUrl(location.pathname + "?" + params.toString()));
+    };
+    const query = new URLSearchParams(location.search);
+    const pref = getRes().user.preferences;
     const onSearch = (key: string) => {
         setSearchKey(key);
     };
@@ -532,12 +529,22 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
             <div className="article-desk-list-toolbar">
                 <div className="article-desk-list-toolbar-controls">
                     <div className="article-status-filter">
-                        <Segmented
-                            className="article-status-segmented"
-                            options={statusOptions}
-                            value={currentStatus}
-                            onChange={handleStatusChange}
-                        />
+                        {!screens.md ? (
+                            <Select
+                                aria-label={getRes().user.preferences.listStatus}
+                                style={{ width: "100%" }}
+                                options={statusOptions.map(({ value, label }) => ({ value, label }))}
+                                value={currentStatus}
+                                onChange={handleStatusChange}
+                            />
+                        ) : (
+                            <Segmented
+                                className="article-status-segmented"
+                                options={statusOptions}
+                                value={currentStatus}
+                                onChange={handleStatusChange}
+                            />
+                        )}
                     </div>
                     {hasAction("article.pin") && (
                         <Tooltip title={pinningRes.manage}>
@@ -563,14 +570,46 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                     className="article-desk-list-search"
                 />
             </div>
+            {listMode && (
+                <div style={{ display: "flex", gap: token.marginXS, marginTop: token.marginSM }}>
+                    <Select
+                        style={{ flex: 1, minWidth: 0 }}
+                        allowClear
+                        aria-label={getRes().type}
+                        placeholder={getRes().type}
+                        value={query.get("types") || undefined}
+                        options={ds.map(({ text, value }) => ({ value, label: text }))}
+                        onChange={(value) => changeListFilter("types", value)}
+                    />
+                    <Select
+                        style={{ flex: 1.6, minWidth: 0 }}
+                        allowClear
+                        aria-label={getRes().order}
+                        placeholder={pref.listSort}
+                        value={query.get("sort") || undefined}
+                        options={getColumns().flatMap((c) =>
+                            "sorter" in c && c.sorter
+                                ? ["ASC", "DESC"].map((order) => ({
+                                      value: c.key + "," + order,
+                                      label:
+                                          String(c.title) +
+                                          " · " +
+                                          (order === "ASC" ? pref.ascending : pref.descending),
+                                  }))
+                                : []
+                        )}
+                        onChange={(value) => changeListFilter("sort", value)}
+                    />
+                </div>
+            )}
             <Divider />
             <BaseTable
                 defaultPageSize={data.defaultPageSize}
                 offline={offline}
                 datasource={data}
-                columns={getColumns()}
-                actionColumnWidth={compactArticleTable ? 120 : 148}
-                hideId={compactArticleTable}
+                columns={listMode ? undefined : getColumns()}
+                renderItem={(record) => renderArticleTitle(record.title, record, true)}
+                actionColumnWidth={148}
                 editBtnRender={(id, record) => (
                     <>
                         <ArticlePreviewAction article={record} />

@@ -8,6 +8,7 @@ admin/index?pwa=true
 admin/article-edit
 admin/article
 admin/article-type
+admin/tag
 admin/offline
 admin/website
 admin/website/blog

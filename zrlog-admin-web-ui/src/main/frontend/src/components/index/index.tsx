@@ -262,7 +262,9 @@ const Index: FunctionComponent<IndexProps> = ({ data, updateCache }) => {
                 title={
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                         <SmileIcon style={{ fontSize: 18 }} />
-                        <span>{welcomeData?.welcomeTip || ""}</span>
+                        <span style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+                            {welcomeData?.welcomeTip || ""}
+                        </span>
                     </div>
                 }
                 extra={

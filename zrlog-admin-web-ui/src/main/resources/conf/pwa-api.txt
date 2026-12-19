@@ -1,6 +1,7 @@
 /api/admin/index
 /api/admin/article-edit
 /api/admin/article-type
+/api/admin/tag
 /api/admin/article
 /api/admin/offline
 /api/admin/website

@@ -1,7 +1,7 @@
 import EditIcon from "@zrlog/ui/icons/edit";
 import BaseTable, { PageDataSource } from "../../common/BaseTable";
 import { getLabelValueSeparator, getRes } from "../../utils/constants";
-import { Button, Grid, Space, theme, Typography } from "antd";
+import { Button, Space, theme, Typography } from "antd";
 
 import CreateOrEditLink from "./create_or_edit_link";
 
@@ -17,8 +17,6 @@ const BLink = ({
     offlineData?: boolean;
 }) => {
     const disabled = offline || offlineData;
-    const screens = Grid.useBreakpoint();
-    const compactLinkTable = screens.md !== true;
     const { token } = theme.useToken();
     const surface = {
         linkText: {
@@ -45,26 +43,17 @@ const BLink = ({
         },
     };
 
-    const renderLink = (url: string, record: Record<string, any>, compact: boolean) => {
+    const renderLink = (url: string, record: Record<string, any>) => {
         const link = (
             <a style={surface.linkText} rel="noopener noreferrer" target={"_blank"} href={url}>
-                {url}
+                {record.linkName || url}
             </a>
         );
-        if (!compact) {
-            return link;
-        }
         return (
             <div style={surface.compactWrap}>
                 {link}
                 <Space size={[surface.compactMetaSpace.h, surface.compactMetaSpace.v]} wrap>
-                    {record.linkName ? (
-                        <Text>
-                            {getRes().link.name}
-                            {getLabelValueSeparator()}
-                            <span dangerouslySetInnerHTML={{ __html: record.linkName }} />
-                        </Text>
-                    ) : null}
+                    {record.linkName && <Text type="secondary">{url}</Text>}
                     {record.alt ? (
                         <Text type="secondary">
                             {getRes().introduction}
@@ -89,65 +78,12 @@ const BLink = ({
         );
     };
 
-    const getColumns = () => {
-        if (compactLinkTable) {
-            return [
-                {
-                    title: getRes().link.title,
-                    dataIndex: "url",
-                    key: "url",
-                    width: 280,
-                    render: (url: string, record: Record<string, any>) => renderLink(url, record, true),
-                },
-            ];
-        }
-
-        return [
-            {
-                title: getRes().link.title,
-                dataIndex: "url",
-                key: "url",
-                width: 140,
-                render: (url: string, record: Record<string, any>) => renderLink(url, record, false),
-            },
-            {
-                title: getRes().link.name,
-                key: "linkName",
-                dataIndex: "linkName",
-                width: 140,
-                render: (e: string) => {
-                    return <span dangerouslySetInnerHTML={{ __html: e }} />;
-                },
-            },
-            {
-                title: getRes().introduction,
-                key: "alt",
-                dataIndex: "alt",
-                width: 140,
-            },
-            {
-                title: getRes().icon,
-                dataIndex: "icon",
-                key: "icon",
-                width: 240,
-            },
-            {
-                title: getRes().order,
-                key: "sort",
-                dataIndex: "sort",
-                width: 60,
-            },
-        ];
-    };
-
     return (
         <>
             <BaseTable
                 defaultPageSize={10}
                 offline={disabled}
-                hideId={true}
-                columns={getColumns()}
-                actionColumnWidth={compactLinkTable ? 88 : undefined}
+                renderItem={(record) => renderLink(record.url, record)}
                 addBtnRender={(addSuccessCall) => {
                     return (
                         <CreateOrEditLink
@@ -167,7 +103,7 @@ const BLink = ({
                         <Button
                             type="text"
                             disabled={disabled}
-                            size="small"
+                            size="middle"
                             title={getRes().edit}
                             icon={<EditIcon style={surface.editIcon} />}
                         />

@@ -1,6 +1,18 @@
 import type { I18nShape } from "../types";
 
 export const zhCN = {
+    editorTools: {
+        bold: "加粗",
+        strikethrough: "删除线",
+        italic: "斜体",
+        quote: "引用",
+        heading2: "二级标题",
+        heading3: "三级标题",
+        heading4: "四级标题",
+        unorderedList: "无序列表",
+        orderedList: "有序列表",
+        horizontalRule: "分隔线",
+    },
     common: {
         operationCompleted: "操作已完成",
         preset: "预设",
@@ -88,6 +100,18 @@ export const zhCN = {
 } as const;
 
 export const enUS: I18nShape<typeof zhCN> = {
+    editorTools: {
+        bold: "Bold",
+        strikethrough: "Strikethrough",
+        italic: "Italic",
+        quote: "Quote",
+        heading2: "Heading 2",
+        heading3: "Heading 3",
+        heading4: "Heading 4",
+        unorderedList: "Bulleted list",
+        orderedList: "Numbered list",
+        horizontalRule: "Horizontal rule",
+    },
     common: {
         operationCompleted: "Operation completed",
         preset: "Preset",

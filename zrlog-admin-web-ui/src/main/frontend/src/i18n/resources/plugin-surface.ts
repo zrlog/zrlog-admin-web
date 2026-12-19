@@ -19,6 +19,7 @@ export const zhCN = {
     },
     plugin: {
         title: "插件",
+        unavailable: "无法加载插件页面，请检查插件服务后重试",
     },
 } as const;
 
@@ -41,5 +42,6 @@ export const enUS: I18nShape<typeof zhCN> = {
     },
     plugin: {
         title: "Plugins",
+        unavailable: "Could not load plugins. Check the plugin service and try again.",
     },
 };

@@ -1,3 +1,4 @@
+import SettingsSection from "../common/SettingsSection";
 import { AutoComplete, Button, Collapse, Drawer, Form, Grid, List, Select, Space, Tabs, Typography, theme } from "antd";
 import Input from "@zrlog/ui/antd/Input";
 import Popconfirm from "@zrlog/ui/antd/Popconfirm";
@@ -243,7 +244,7 @@ export function AIConnections({
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [editing, setEditing] = useState<AIConnection>();
     const formId = useId();
-    const tabsId = useId();
+
     const addButton = useRef<HTMLButtonElement>(null);
     const trigger = useRef<HTMLElement>();
     const { token } = theme.useToken();
@@ -374,10 +375,7 @@ export function AIConnections({
         />
     );
     return (
-        <section aria-labelledby={tabsId}>
-            <Typography.Title id={tabsId} level={5} style={{ marginBlock: 0 }}>
-                {res.aiConnections}
-            </Typography.Title>
+        <SettingsSection title={res.aiConnections}>
             <Tabs
                 activeKey={kind}
                 onChange={(key) => setKind(key === "image" ? "image" : "text")}
@@ -451,7 +449,7 @@ export function AIConnections({
                     onSave={save}
                 />
             </Drawer>
-        </section>
+        </SettingsSection>
     );
 }
 

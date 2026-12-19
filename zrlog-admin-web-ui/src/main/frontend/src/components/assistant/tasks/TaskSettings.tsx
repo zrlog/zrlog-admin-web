@@ -1,6 +1,7 @@
+import SettingItem from "../../common/SettingItem";
+import SettingsSection from "../../common/SettingsSection";
 import { Alert, Button, Collapse, Drawer, InputNumber, Space, Spin, Typography } from "antd";
 import Popconfirm from "@zrlog/ui/antd/Popconfirm";
-import Tag from "@zrlog/ui/antd/Tag";
 import { useAssistantSettingsStyles } from "./settings-styles";
 import Switch from "@zrlog/ui/antd/Switch";
 import CloseIcon from "@zrlog/ui/icons/close";
@@ -75,23 +76,26 @@ export default function TaskSettings({
         secret ?? "$ZRLOG_ASSISTANT_TASK_TOKEN"
     }"`;
     return (
-        <section className={styles.section} aria-label={res.execution}>
-            <h3 className={styles.title}>{res.execution}</h3>
+        <SettingsSection title={res.execution}>
             {loadError && <Alert type="error" showIcon title={loadError} />}
             {settings.faas ? (
                 <Alert type="info" showIcon title={res.faas} />
             ) : (
-                <div className={styles.row}>
-                    <div className={styles.label}>
-                        <Typography.Text strong>{res.internalEnabled}</Typography.Text>
-                        <p className={styles.help}>{res.internalHelp}</p>
-                        <span className={styles.metadata}>
-                            {formatLabelValue(
-                                res.healthInternal,
-                                page.internal ? formatDateTime(page.internal.startedAt) : res.never
-                            )}
-                        </span>
-                    </div>
+                <SettingItem
+                    label={res.internalEnabled}
+                    valuePropName="checked"
+                    description={
+                        <>
+                            {res.internalHelp}
+                            <span style={{ display: "block" }}>
+                                {formatLabelValue(
+                                    res.healthInternal,
+                                    page.internal ? formatDateTime(page.internal.startedAt) : res.never
+                                )}
+                            </span>
+                        </>
+                    }
+                >
                     <Switch
                         className={styles.toggle}
                         checked={settings.internalEnabled}
@@ -99,7 +103,7 @@ export default function TaskSettings({
                         aria-label={res.internalEnabled}
                         onChange={(internalEnabled) => void change("settings/save", { ...settings, internalEnabled })}
                     />
-                </div>
+                </SettingItem>
             )}
             {!!page.external?.result?.insufficientBudgetTaskIds?.length && (
                 <Alert
@@ -112,51 +116,54 @@ export default function TaskSettings({
                 />
             )}
             <Collapse
-                style={{ background: "transparent" }}
+                ghost
+                className={styles.disclosures}
+                expandIconPlacement="end"
                 defaultActiveKey={settings.faas || settings.externalEnabled ? ["external"] : []}
                 items={[
                     {
                         key: "external",
                         label: (
                             <div className={styles.label}>
-                                <Typography.Text strong>{res.externalTrigger}</Typography.Text>
-                                <p className={styles.help}>{res.externalHelp}</p>
+                                <Typography.Text style={{ fontWeight: 500 }}>{res.externalTrigger}</Typography.Text>
+                                <p className={styles.help}>
+                                    {!settings.tokenConfigured
+                                        ? res.tokenMissingHelp
+                                        : page.external
+                                        ? formatLabelValue(res.healthExternal, formatDateTime(page.external.startedAt))
+                                        : res.externalHelp}
+                                </p>
                             </div>
                         ),
-                        extra: <Tag>{settings.externalEnabled ? getRes().assistant.on : getRes().assistant.off}</Tag>,
+                        extra: (
+                            <span
+                                onClick={(event) => event.stopPropagation()}
+                                onKeyDown={(event) => event.stopPropagation()}
+                            >
+                                <Switch
+                                    className={styles.toggle}
+                                    checked={settings.externalEnabled}
+                                    disabled={busy || disabled || !settings.tokenConfigured}
+                                    aria-label={res.externalTrigger}
+                                    onChange={(externalEnabled) =>
+                                        void change("settings/save", { ...settings, externalEnabled })
+                                    }
+                                />
+                            </span>
+                        ),
                         children: (
-                            <div className={styles.details}>
-                                <div className={styles.row}>
-                                    <div className={styles.label}>
-                                        <Typography.Text>{res.externalEnabled}</Typography.Text>
-                                        {!settings.tokenConfigured && (
-                                            <p className={styles.help}>{res.tokenMissingHelp}</p>
-                                        )}
-                                        <span className={styles.metadata}>
-                                            {formatLabelValue(
-                                                res.healthExternal,
-                                                page.external ? formatDateTime(page.external.startedAt) : res.never
-                                            )}
-                                        </span>
-                                    </div>
-                                    <Switch
-                                        className={styles.toggle}
-                                        checked={settings.externalEnabled}
-                                        disabled={busy || disabled || !settings.tokenConfigured}
-                                        aria-label={res.externalEnabled}
-                                        onChange={(externalEnabled) =>
-                                            void change("settings/save", { ...settings, externalEnabled })
-                                        }
-                                    />
-                                </div>
-                                <div className={styles.field}>
-                                    <Space wrap>
-                                        <Typography.Text strong>{res.token}</Typography.Text>
-                                        <Typography.Text type="secondary">
-                                            {settings.tokenConfigured ? res.tokenConfigured : res.tokenMissing}
-                                        </Typography.Text>
-                                    </Space>
-                                    <p className={styles.help}>{res.tokenHelp}</p>
+                            <div className={styles.externalFields}>
+                                <SettingItem
+                                    label={
+                                        <Space wrap>
+                                            {res.token}
+                                            <Typography.Text type="secondary">
+                                                {settings.tokenConfigured ? res.tokenConfigured : res.tokenMissing}
+                                            </Typography.Text>
+                                        </Space>
+                                    }
+                                    description={res.tokenHelp}
+                                >
                                     <Space wrap>
                                         <Popconfirm
                                             title={res.rotateHelp}
@@ -177,45 +184,54 @@ export default function TaskSettings({
                                             </Button>
                                         </Popconfirm>
                                     </Space>
-                                    {secret && (
-                                        <Alert
-                                            type="warning"
-                                            showIcon
-                                            title={res.tokenOnce}
-                                            description={
-                                                <Typography.Paragraph
-                                                    copyable
-                                                    style={{ overflowWrap: "anywhere", marginBottom: 0 }}
-                                                >
-                                                    {secret}
-                                                </Typography.Paragraph>
-                                            }
-                                            closable={{ closeIcon: true, "aria-label": getRes().common.close }}
-                                            onClose={() => setSecret(undefined)}
-                                        />
-                                    )}
-                                </div>
-                                <div className={styles.field}>
-                                    <Space wrap>
-                                        <Typography.Text strong>{res.endpoint}</Typography.Text>
-                                        <Button
-                                            ref={examplesTrigger}
-                                            type="link"
-                                            size="small"
-                                            onClick={() => setExamplesOpen(true)}
-                                        >
-                                            {res.example}
-                                        </Button>
-                                    </Space>
+                                </SettingItem>
+                                {secret && (
+                                    <Alert
+                                        type="warning"
+                                        showIcon
+                                        title={res.tokenOnce}
+                                        description={
+                                            <Typography.Paragraph
+                                                copyable
+                                                style={{ overflowWrap: "anywhere", marginBottom: 0 }}
+                                            >
+                                                {secret}
+                                            </Typography.Paragraph>
+                                        }
+                                        closable={{ closeIcon: true, "aria-label": getRes().common.close }}
+                                        onClose={() => setSecret(undefined)}
+                                    />
+                                )}
+                                <SettingItem
+                                    stacked
+                                    label={
+                                        <Space wrap>
+                                            {res.endpoint}
+                                            <Button
+                                                ref={examplesTrigger}
+                                                type="link"
+                                                size="small"
+                                                onClick={() => setExamplesOpen(true)}
+                                            >
+                                                {res.example}
+                                            </Button>
+                                        </Space>
+                                    }
+                                >
                                     <Typography.Paragraph
                                         copyable
                                         style={{ overflowWrap: "anywhere", marginBottom: 0 }}
                                     >
                                         {endpoint}
                                     </Typography.Paragraph>
-                                </div>
-                                <div className={styles.field}>
-                                    <label htmlFor="assistant-trigger-budget">{res.externalBudget}</label>
+                                </SettingItem>
+                                <SettingItem
+                                    label={res.externalBudget}
+                                    htmlFor="assistant-trigger-budget"
+                                    description={
+                                        <span id="assistant-trigger-budget-help">{res.externalBudgetHelp}</span>
+                                    }
+                                >
                                     <Space wrap>
                                         <InputNumber
                                             id="assistant-trigger-budget"
@@ -247,10 +263,7 @@ export default function TaskSettings({
                                             {res.saveSettings}
                                         </Button>
                                     </Space>
-                                    <p id="assistant-trigger-budget-help" className={styles.help}>
-                                        {res.externalBudgetHelp}
-                                    </p>
-                                </div>
+                                </SettingItem>
                             </div>
                         ),
                     },
@@ -271,6 +284,6 @@ export default function TaskSettings({
             >
                 <ExternalTriggerGuide endpoint={endpoint} curlExample={example} />
             </Drawer>
-        </section>
+        </SettingsSection>
     );
 }

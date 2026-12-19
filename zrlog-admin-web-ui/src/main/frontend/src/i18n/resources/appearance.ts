@@ -5,7 +5,7 @@ export const zhCN = {
         title: "管理设置",
         backendServer: {
             label: "后端服务地址",
-            help: "应用授权、MCP 和通知使用此公开地址，请包含部署子路径。留空使用部署配置或博客地址。",
+            help: "应用授权、MCP 和通知使用此公开地址，请包含部署子路径。留空使用部署配置或博客地址",
             changeHelp: "更改地址后需重新授权应用，并重新创建个人访问令牌",
             placeholder: "https://admin.example.com",
             invalid: "请输入完整的 HTTPS 地址，不含查询参数、片段或账号信息；本机调试可使用 HTTP",
@@ -68,11 +68,11 @@ export const zhCN = {
         staticResource: {
             url: "管理页静态资源 URL",
             urlTips: "留空使用本站静态资源",
-            urlHelp: "填写以 http:// 或 https:// 开头的资源根地址。地址错误会导致后台样式或脚本加载失败。",
+            urlHelp: "填写以 http:// 或 https:// 开头的资源根地址。地址错误会导致后台样式或脚本加载失败",
         },
         session: {
             timeout: "默认登录有效时长",
-            timeoutHelp: "后台操作会延长登录时间。新时长从下次登录起生效。",
+            timeoutHelp: "后台操作会延长登录时间。新时长从下次登录起生效",
             timeoutUnit: "分钟",
         },
         language: {
@@ -82,7 +82,7 @@ export const zhCN = {
         },
         moreSettings: "文章管理设置",
         basicSettings: "后台基础设置",
-        appearancePreviewHint: "当前预览的是站点默认外观。离开后恢复个人偏好。",
+        appearancePreviewHint: "当前预览的是站点默认外观。离开后恢复个人偏好",
         article: {
             pageSize: "后台文章每页数量",
         },
