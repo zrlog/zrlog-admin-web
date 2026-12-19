@@ -32,6 +32,7 @@ export const zhCN = {
         horizontalRule: "分隔线",
     },
     common: {
+        itemCount: "共 {count} 项",
         operationCompleted: "操作已完成",
         preset: "预设",
         tips: "提示",
@@ -75,6 +76,7 @@ export const zhCN = {
         short: "已离线",
     },
     nav: {
+        add: "添加导航",
         title: "导航",
         name: "导航名称",
         link: "链接",
@@ -149,6 +151,7 @@ export const enUS: I18nShape<typeof zhCN> = {
         horizontalRule: "Horizontal rule",
     },
     common: {
+        itemCount: "Items ({count})",
         operationCompleted: "Operation completed",
         preset: "Preset",
         tips: "Notice",
@@ -192,6 +195,7 @@ export const enUS: I18nShape<typeof zhCN> = {
         short: "Offline",
     },
     nav: {
+        add: "Add navigation item",
         title: "Navigation",
         name: "Navigation Name",
         link: "Link",

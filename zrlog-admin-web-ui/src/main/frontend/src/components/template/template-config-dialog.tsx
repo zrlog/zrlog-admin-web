@@ -1,5 +1,6 @@
+import { useAdminScreens } from "../../common/useAdminScreens";
 import { getErrorMessage } from "../../utils/error-message";
-import { Alert, Button, Drawer, Grid, Modal, Space, Spin } from "antd";
+import { Alert, Button, Drawer, Modal, Spin } from "antd";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 
 import type { AxiosRequestConfig } from "axios";
@@ -31,7 +32,7 @@ const TemplateConfigDialog = ({
     const [modal, modalContextHolder] = Modal.useModal();
     const confirming = useRef(false);
     const axiosInstance = useAxiosBaseInstance();
-    const screens = Grid.useBreakpoint();
+    const screens = useAdminScreens();
     const theme = useTheme();
     const formId = useId();
     const editor = useTemplateConfig(data, offline);
@@ -113,11 +114,11 @@ const TemplateConfigDialog = ({
         </Suspense>
     );
     const footer = (
-        <Space wrap style={{ width: "100%", justifyContent: "flex-end" }}>
+        <div className="theme-config-actions">
             <Button onClick={close} disabled={editor.saving}>
                 {getRes().common.close}
             </Button>
-            {hasConfigFields(data) && !isLargeConfig(data) && (
+            {(loading || (hasConfigFields(data) && !isLargeConfig(data))) && (
                 <HomepagePreview values={editor.values} disabled={offline || loading || editor.saving} />
             )}
             <Button
@@ -129,7 +130,7 @@ const TemplateConfigDialog = ({
             >
                 {getRes().common.save}
             </Button>
-        </Space>
+        </div>
     );
     const title = `${res.title} · ${data?.name || template.name}`;
     const afterOpenChange = (visible: boolean) => {
@@ -159,14 +160,20 @@ const TemplateConfigDialog = ({
                     open={open}
                     title={title}
                     centered
-                    width={isLargeConfig(data) ? 1120 : 760}
+                    width={screens.xl ? 960 : 760}
                     onCancel={close}
                     footer={footer}
                     closable={!editor.saving}
                     keyboard={!editor.saving}
                     mask={{ closable: !editor.saving }}
                     afterOpenChange={afterOpenChange}
-                    styles={{ body: { maxHeight: "70dvh", overflowY: "auto", paddingInlineEnd: theme.paddingSM } }}
+                    styles={{
+                        body: {
+                            height: "min(640px, 100dvh - 200px)",
+                            overflowY: "auto",
+                            paddingInlineEnd: theme.paddingSM,
+                        },
+                    }}
                 >
                     {content}
                 </Modal>

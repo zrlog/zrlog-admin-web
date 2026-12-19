@@ -1,10 +1,11 @@
+import { useAdminScreens } from "../../common/useAdminScreens";
 import { getErrorMessage } from "../../utils/error-message";
 import { useUiApp } from "@zrlog/ui/feedback";
 import ArrowDownIcon from "@zrlog/ui/icons/arrow-down";
 import ArrowUpIcon from "@zrlog/ui/icons/arrow-up";
 import PinIcon from "@zrlog/ui/icons/pin";
 import RefreshIcon from "@zrlog/ui/icons/refresh";
-import { Button, Drawer, Empty, Grid, List, Space, Spin, theme, Tooltip, Typography } from "antd";
+import { Button, Drawer, Empty, List, Space, Spin, theme, Tooltip, Typography } from "antd";
 import { useEffect, useState } from "react";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import { getRes } from "../../utils/constants";
@@ -26,7 +27,7 @@ type ArticlePinningManagerProps = {
 const ArticlePinningManager = ({ offline, open, onOpenChange, onItemsChange }: ArticlePinningManagerProps) => {
     const axiosInstance = useAxiosBaseInstance();
     const { message } = useUiApp();
-    const screens = Grid.useBreakpoint();
+    const screens = useAdminScreens();
     const { token } = theme.useToken();
     const res = getRes().article.pinning;
     const [items, setItems] = useState<ArticlePinningEntry[]>([]);

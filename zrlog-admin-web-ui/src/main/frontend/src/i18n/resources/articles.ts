@@ -48,6 +48,7 @@ export const zhCN = {
     },
     articleType: {
         title: "分类",
+        add: "添加分类",
         size: "文章数量",
         deleteBlocked: "该分类下有 {count} 篇文章，需先移动或删除文章",
         namePlaceholder: "输入分类名称",
@@ -95,6 +96,7 @@ export const zhCN = {
     },
     link: {
         title: "链接",
+        add: "添加链接",
         name: "链接名称",
         urlPlaceholder: "输入完整 URL",
         urlHelp: "友链会作为公开外部链接展示，建议使用 https:// 开头的完整地址",
@@ -157,6 +159,7 @@ export const enUS: I18nShape<typeof zhCN> = {
     },
     articleType: {
         title: "Categories",
+        add: "Add category",
         size: "Article Count",
         deleteBlocked: "This category contains {count} articles. Move or delete them first",
         namePlaceholder: "Enter category name",
@@ -205,6 +208,7 @@ export const enUS: I18nShape<typeof zhCN> = {
     },
     link: {
         title: "Links",
+        add: "Add link",
         name: "Link Name",
         urlPlaceholder: "Enter full URL",
         urlHelp: "Links are shown publicly as external links. A full https:// URL is recommended",

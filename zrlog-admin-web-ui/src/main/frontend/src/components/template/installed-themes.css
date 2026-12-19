@@ -1,0 +1,193 @@
+.themes-toolbar .themes-search {
+    min-width: 0;
+    flex: 1 1 220px;
+    max-width: 300px;
+}
+.themes-toolbar .themes-filter {
+    min-width: 155px;
+}
+.themes-install,
+.themes-summary,
+.theme-heading,
+.theme-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+.themes-install {
+    margin-inline-start: auto;
+}
+.themes-summary {
+    justify-content: space-between;
+}
+.themes-summary .ant-typography {
+    font-size: 13px;
+}
+.themes-empty {
+    padding-block: 40px;
+}
+.themes-grid,
+.themes-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+.themes-grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.themes-grid .theme-entry {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.theme-entry {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.theme-cover {
+    display: grid;
+    place-items: center;
+    position: relative;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    font-size: 28px;
+    color: var(--management-sub);
+    background: var(--management-soft);
+}
+.theme-cover img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.themes-grid .theme-cover {
+    border-bottom: 1px solid var(--management-line);
+}
+.themes-grid .theme-description {
+    padding: 16px;
+    flex: 1;
+}
+.theme-description {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 8px;
+}
+.theme-heading h2 {
+    margin: 0;
+}
+.theme-meta .ant-typography,
+.theme-heading > .ant-typography {
+    font-size: 13px;
+}
+.theme-heading > .ant-typography {
+    margin-inline-start: auto;
+}
+.theme-entry .ant-tag {
+    max-width: 100%;
+    white-space: normal;
+    margin-inline-end: 0;
+}
+.theme-entry .theme-digest {
+    margin-bottom: 0;
+    font-size: 14px;
+}
+.themes-grid .theme-actions {
+    border-top: 1px solid var(--management-line);
+    margin-inline: 16px;
+    padding-block: 12px;
+}
+.theme-actions .ant-space-item:empty {
+    display: none;
+}
+.themes-list {
+    overflow: hidden;
+}
+.themes-list .theme-entry {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 128px minmax(0, 1fr) auto;
+    gap: 16px;
+}
+.themes-grid .theme-entry[data-active="true"],
+.themes-grid .theme-entry[data-selected="true"] {
+    border-color: var(--management-primary);
+}
+.themes-list .theme-entry[data-selected="true"] {
+    background: var(--management-tint);
+}
+.themes-list .theme-cover {
+    border-radius: var(--management-small);
+}
+@container management (max-width: 1060px) {
+    .themes-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .themes-toolbar .themes-search {
+        max-width: none;
+    }
+}
+@container management (max-width: 840px) {
+    .themes-list .theme-entry {
+        grid-template-columns: minmax(84px, 22%) minmax(0, 1fr);
+        align-items: start;
+        padding: 14px;
+        gap: 12px;
+    }
+    .themes-list .theme-actions {
+        grid-column: 1/-1;
+    }
+}
+@container management (max-width: 714px) {
+    .themes-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .themes-toolbar .themes-search {
+        flex-basis: 100%;
+    }
+    .themes-toolbar .themes-filter {
+        flex: 1 1 125px;
+        min-width: 0;
+    }
+    .themes-install {
+        width: 100%;
+        margin-inline-start: 0;
+    }
+    .themes-install > .ant-btn {
+        flex: 1 1 auto;
+        padding-inline: 12px;
+    }
+}
+@container management (max-width: 390px) {
+    .theme-actions .ant-btn:not(.ant-btn-icon-only) {
+        padding-inline: 10px;
+    }
+    .themes-list .theme-entry {
+        grid-template-columns: 72px minmax(0, 1fr);
+    }
+}
+
+.theme-config-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+}
+.theme-config-actions > button:first-child {
+    margin-inline-end: auto;
+}
+@media (max-width: 480px) {
+    .theme-config-actions {
+        gap: 4px;
+    }
+    .theme-config-actions > .ant-btn {
+        padding-inline: 8px;
+        min-width: 0;
+    }
+}

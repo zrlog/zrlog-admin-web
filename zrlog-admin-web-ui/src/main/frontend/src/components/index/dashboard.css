@@ -18,6 +18,7 @@
     color: var(--board-sub);
 }
 .board-welcome {
+    --welcome-image: url("../../assets/dashboard-lake.webp");
     position: relative;
     isolation: isolate;
     padding: 22px 28px;
@@ -25,12 +26,16 @@
     background: var(--board-tint);
     border-radius: var(--board-radius);
 }
+.board-welcome[data-period="evening"] {
+    --welcome-image: url("../../assets/dashboard-night.webp");
+    --welcome-focus: 14%;
+}
 .board-welcome:before {
     content: "";
     position: absolute;
     inset: 0;
     background: linear-gradient(90deg, var(--board-tint) 39%, transparent 70%),
-        url("../../assets/dashboard-lake.webp") right 54%/62% auto no-repeat;
+        var(--welcome-image) right var(--welcome-focus, 54%)/62% auto no-repeat;
     opacity: var(--board-art-opacity);
     z-index: -1;
 }
@@ -545,7 +550,7 @@
     }
     .board-welcome:before {
         background: linear-gradient(90deg, var(--board-tint) 25%, transparent 82%),
-            url("../../assets/dashboard-lake.webp") right 54%/80% auto no-repeat;
+            var(--welcome-image) right var(--welcome-focus, 54%)/80% auto no-repeat;
     }
 }
 /* Use the same padding for both columns even when only one card is narrow. */
@@ -567,7 +572,7 @@
                 color-mix(in srgb, var(--board-tint) 78%, transparent) 45%,
                 transparent 94%
             ),
-            url("../../assets/dashboard-lake.webp") 66% center/cover no-repeat;
+            var(--welcome-image) 66% var(--welcome-focus, center)/cover no-repeat;
     }
     .board-date {
         font-size: 12px;

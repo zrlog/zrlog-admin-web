@@ -6,6 +6,7 @@ import { getRes } from "../../utils/constants";
 import { getSsDate } from "../../base/SsData";
 import { RecentArticles, RecentComments, RecentArticle, RecentComment } from "./RecentContent";
 import { fallbackConfig } from "./dashboard-layout";
+import { useWelcomeTime } from "./use-welcome-time";
 import "./dashboard.css";
 import { CSSProperties, FunctionComponent, ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -231,11 +232,10 @@ const Index: FunctionComponent<IndexProps> = ({ data, updateCache, offline }) =>
     const activityDays = activity ? generateCompleteData(activity) : undefined;
     const statistics = getCardData<StatisticsInfoState>(active("statistics"));
     const text = getRes().index.board;
-    const now = new Date(),
-        hour = now.getHours();
+    const { date, period } = useWelcomeTime();
     const lang = getRes().lang === "zh_CN" ? "zh-CN" : "en-US";
     const name = getSsDate().user?.userName;
-    const greeting = hour < 6 || hour >= 18 ? text.evening : hour < 12 ? text.morning : text.afternoon;
+    const greeting = text[period];
     const renderers: Record<string, (card: AdminDashboardCardConfig) => ReactNode> = {
         recentArticles: (card) => <RecentArticles items={getCardData<RecentArticle[]>(card)} />,
         recentComments: (card) => <RecentComments items={getCardData<RecentComment[]>(card)} />,
@@ -273,10 +273,10 @@ const Index: FunctionComponent<IndexProps> = ({ data, updateCache, offline }) =>
     } as CSSProperties;
     return (
         <div className="admin-board" style={tokens}>
-            <section className="board-welcome">
+            <section className="board-welcome" data-period={period}>
                 <div className="board-date">
                     <CalendarIcon />
-                    {now.toLocaleDateString(lang, { year: "numeric", month: "long", day: "numeric", weekday: "long" })}
+                    {date.toLocaleDateString(lang, { year: "numeric", month: "long", day: "numeric", weekday: "long" })}
                 </div>
                 <h1>{name ? greeting.replace("{name}", name) : welcome?.welcomeTip || getRes().index.title}</h1>
                 {welcomeHint && <p className="board-welcome-hint">{welcomeHint}</p>}

@@ -1,0 +1,251 @@
+.management-page {
+    container: management / inline-size;
+    min-width: 0;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    color: var(--management-text);
+}
+.management-page > * {
+    min-width: 0;
+}
+.management-toolbar,
+.management-row,
+.management-actions,
+.management-meta,
+.management-entry {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.management-toolbar {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.management-toolbar .management-total {
+    margin-inline-end: auto;
+    font-size: 14px;
+    color: var(--management-sub);
+    font-variant-numeric: tabular-nums;
+}
+.management-panel,
+.management-table .ant-table {
+    background: var(--management-bg);
+    border: 1px solid var(--management-line);
+    border-radius: var(--management-radius);
+    min-width: 0;
+}
+.management-list {
+    padding: 0;
+    list-style: none;
+    margin: 0;
+}
+.management-row {
+    padding: 16px 22px;
+}
+.management-row + .management-row {
+    border-top: 1px solid var(--management-line);
+}
+.management-row:first-child {
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+}
+.management-row:last-child {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+}
+.management-row:hover {
+    background: var(--management-soft);
+}
+.management-content {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.management-actions {
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+}
+.management-actions .ant-btn-icon-only .anticon {
+    font-size: 18px;
+}
+.management-actions .ant-space-item {
+    display: flex;
+    align-items: center;
+}
+.management-entry {
+    line-height: 1.5;
+    min-width: 0;
+}
+.management-badge {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    color: var(--management-primary);
+    background: var(--management-tint);
+    border-radius: var(--management-small);
+}
+.management-page .management-name {
+    font-size: 15px;
+    line-height: 1.5;
+    font-weight: 600;
+    color: var(--management-text);
+    overflow-wrap: anywhere;
+}
+.management-page a.management-name:hover {
+    color: var(--management-primary);
+}
+.management-meta {
+    font-size: 13px;
+    line-height: 1.55;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    color: var(--management-sub);
+    overflow-wrap: anywhere;
+}
+.management-meta > * {
+    min-width: 0;
+    max-width: 100%;
+}
+.management-name + .management-meta {
+    margin-top: 4px;
+}
+.management-metric {
+    flex: none;
+    min-width: 105px;
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--management-sub);
+    font-variant-numeric: tabular-nums;
+}
+.management-metric strong {
+    color: var(--management-text);
+    font-weight: 600;
+    font-size: 15px;
+}
+.management-note {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--management-sub);
+}
+/* The empty directory drop zone fills the scroll pane, including its border. */
+.file-manager-entries .ant-upload-drag {
+    box-sizing: border-box;
+}
+.management-empty {
+    padding-block: 24px;
+}
+.management-table .ant-table {
+    overflow: hidden;
+}
+.management-table .ant-table-thead > tr > th.ant-table-cell {
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--management-sub);
+}
+.management-table .ant-table-tbody > tr.ant-table-row:last-child > td {
+    border-bottom: 0;
+}
+.management-table .ant-table-wrapper .ant-table-pagination {
+    margin: 16px 0 0;
+}
+.management-table .ant-table-cell {
+    overflow-wrap: anywhere;
+}
+.management-entry.comment-entry {
+    align-items: flex-start;
+}
+.comment-entry .management-badge {
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 50%;
+}
+.comment-byline {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+}
+.comment-byline time {
+    margin-inline-start: auto;
+    font-size: 12px;
+    color: var(--management-sub);
+    font-variant-numeric: tabular-nums;
+}
+.comment-text {
+    white-space: pre-wrap;
+    font-size: 14px;
+    line-height: 1.65;
+    margin: 5px 0;
+}
+.comment-page .management-row {
+    align-items: flex-start;
+}
+@container management (max-width:680px) {
+    .management-row {
+        gap: 8px;
+        padding: 12px 14px;
+    }
+    .management-entry {
+        gap: 10px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+    .management-entry .management-content {
+        flex-basis: calc(100% - 46px);
+    }
+    .management-metric {
+        margin-inline-start: 46px;
+        min-width: 0;
+    }
+    .article-list-page .management-row {
+        flex-wrap: wrap;
+    }
+    .article-list-page .management-row > .management-content {
+        flex-basis: 100%;
+    }
+    .article-list-page .management-actions {
+        margin-inline-start: auto;
+    }
+    .comment-byline time {
+        flex-basis: 100%;
+    }
+}
+@container management (max-width:440px) {
+    .management-row {
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .management-entry .management-badge {
+        display: none;
+    }
+    .management-metric {
+        margin-inline-start: 0;
+    }
+    .management-entry {
+        gap: 4px;
+    }
+    .management-entry .management-content {
+        flex-basis: 100%;
+    }
+    .management-page .management-name {
+        font-size: 14px;
+    }
+    .management-meta {
+        font-size: 12px;
+    }
+    .management-actions .ant-btn-icon-only {
+        width: 34px;
+    }
+}

@@ -1,7 +1,8 @@
+import { useAdminScreens } from "../../common/useAdminScreens";
 import { getErrorMessage } from "../../utils/error-message";
 import Typography from "@zrlog/ui/antd/Typography";
 import type { MenuProps } from "antd";
-import { Button, Checkbox, Drawer, Dropdown, Grid, Modal, Select, Space, theme, Tooltip } from "antd";
+import { Button, Checkbox, Drawer, Dropdown, Modal, Select, Space, theme, Tooltip } from "antd";
 import Tag from "@zrlog/ui/antd/Tag";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiApp } from "@zrlog/ui/feedback";
@@ -52,7 +53,6 @@ import { postRefreshCacheSse } from "../../utils/sse-utils";
 import type { ApiResponse } from "../../type";
 import { buildBackgroundTaskResult } from "../../utils/background-task-result";
 
-const { useBreakpoint } = Grid;
 const { Paragraph, Text } = Typography;
 
 const FILE_MANAGER_API = "/api/admin/file-manager";
@@ -97,7 +97,7 @@ const normalizeSortOrder = (value: string | null): FileManagerSortOrder | undefi
 const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
     const { token } = theme.useToken();
     const themeVars = useTheme();
-    const screens = useBreakpoint();
+    const screens = useAdminScreens();
     const axiosInstance = useAxiosBaseInstance();
     const { message: msgApi, modal } = useUiApp();
     const borderSecondary = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
@@ -715,8 +715,8 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                         cursor: "pointer",
                         border: selected
                             ? `${token.lineWidth}px ${token.lineType} ${token.colorPrimary}`
-                            : borderSecondary,
-                        borderRadius: Math.min(16, token.borderRadiusLG),
+                            : `${token.lineWidth}px ${token.lineType} ${token.colorSplit}`,
+                        borderRadius: token.borderRadiusLG,
                         background: selected ? token.colorPrimaryBg : token.colorBgContainer,
                     }}
                 >
@@ -760,7 +760,11 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                         }}
                     >
                         {folder && getFileIcon(entry, token, 22)}
-                        <Text title={name} ellipsis style={{ minWidth: 0, flex: 1, fontSize: screens.sm ? 14 : 13 }}>
+                        <Text
+                            title={name}
+                            ellipsis
+                            style={{ minWidth: 0, flex: 1, fontWeight: 500, fontSize: screens.sm ? 14 : 13 }}
+                        >
                             {caption}
                         </Text>
                         {entry.missing && <Tag color="warning">{res.resourceType.broken}</Tag>}
@@ -803,16 +807,21 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                         display: "flex",
                         alignItems: "center",
                         gap: 10,
-                        padding: "8px 4px",
-                        borderBottom: borderSecondary,
+                        padding: compact ? "10px 12px" : "12px 18px",
+                        borderTop: entry === visibleEntries[0] ? undefined : `1px solid ${token.colorSplit}`,
+                        outlineOffset: -2,
                         background: selectedEntry?.path === entry.path ? token.colorPrimaryBg : token.colorBgContainer,
                         cursor: "pointer",
                     }}
                     onClick={() => handleEntryClick(entry)}
                     onFocus={() => setSelectedEntry(entry)}
                 >
-                    {getFileIcon(entry, token, 18)}
-                    <Text ellipsis style={{ flex: 1, minWidth: 0 }}>
+                    {getFileIcon(entry, token, 20)}
+                    <Text
+                        title={getEntryDisplayName(entry)}
+                        ellipsis
+                        style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 500 }}
+                    >
                         {getEntryDisplayName(entry)}
                     </Text>
                     {!isDir && (
@@ -1154,7 +1163,11 @@ const FileManager: FunctionComponent<FileManagerProps> = ({ data, style }) => {
                 type={"any"}
                 style={
                     empty
-                        ? { borderRadius: 16, background: token.colorBgContainer, padding: "48px 8px" }
+                        ? {
+                              borderRadius: token.borderRadiusLG,
+                              background: token.colorBgContainer,
+                              padding: "48px 8px",
+                          }
                         : { border: 0, background: "transparent", padding: 0 }
                 }
                 uploadConfig={{

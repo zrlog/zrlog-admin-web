@@ -1,11 +1,9 @@
-import EditIcon from "@zrlog/ui/icons/edit";
+import ItemIcon from "@zrlog/ui/icons/link";
+import ManagementPage from "../../common/ManagementPage";
+import { ManagementEntry, AddAction, EditAction } from "../../common/ManagementEntry";
 import BaseTable, { PageDataSource } from "../../common/BaseTable";
-import { getLabelValueSeparator, getRes } from "../../utils/constants";
-import { Button, Space, theme, Typography } from "antd";
-
+import { getRes, getLabelValueSeparator } from "../../utils/constants";
 import CreateOrEditLink from "./create_or_edit_link";
-
-const { Text } = Typography;
 
 const BLink = ({
     data,
@@ -17,73 +15,32 @@ const BLink = ({
     offlineData?: boolean;
 }) => {
     const disabled = offline || offlineData;
-    const { token } = theme.useToken();
-    const surface = {
-        linkText: {
-            wordBreak: "break-all" as const,
-        },
-        compactWrap: {
-            display: "flex",
-            flexDirection: "column" as const,
-            gap: token.marginXXS,
-            minWidth: 0,
-        },
-        compactMetaSpace: {
-            h: token.marginSM,
-            v: token.marginXXS,
-        },
-        iconText: {
-            wordBreak: "break-all" as const,
-        },
-        addButton: {
-            marginBottom: token.marginSM,
-        },
-        editIcon: {
-            color: token.colorPrimary,
-        },
-    };
-
-    const renderLink = (url: string, record: Record<string, any>) => {
-        const link = (
-            <a style={surface.linkText} rel="noopener noreferrer" target={"_blank"} href={url}>
-                {record.linkName || url}
-            </a>
-        );
-        return (
-            <div style={surface.compactWrap}>
-                {link}
-                <Space size={[surface.compactMetaSpace.h, surface.compactMetaSpace.v]} wrap>
-                    {record.linkName && <Text type="secondary">{url}</Text>}
-                    {record.alt ? (
-                        <Text type="secondary">
-                            {getRes().introduction}
-                            {getLabelValueSeparator()}
-                            {record.alt}
-                        </Text>
-                    ) : null}
-                    {record.icon ? (
-                        <Text type="secondary" style={surface.iconText}>
-                            {getRes().icon}
-                            {getLabelValueSeparator()}
-                            {record.icon}
-                        </Text>
-                    ) : null}
-                    <Text type="secondary">
-                        {getRes().order}
-                        {getLabelValueSeparator()}
-                        {record.sort}
-                    </Text>
-                </Space>
-            </div>
-        );
-    };
-
+    const res = getRes();
     return (
-        <>
+        <ManagementPage>
             <BaseTable
+                showTotal
                 defaultPageSize={10}
                 offline={disabled}
-                renderItem={(record) => renderLink(record.url, record)}
+                renderItem={(record) => (
+                    <ManagementEntry
+                        icon={<ItemIcon />}
+                        name={record.linkName || record.url}
+                        url={record.url}
+                        metric={res.order}
+                        value={record.sort}
+                    >
+                        {record.linkName && <span>{record.url}</span>}
+                        {record.alt && <span>{record.alt}</span>}
+                        {record.icon && (
+                            <span>
+                                {res.icon}
+                                {getLabelValueSeparator()}
+                                {record.icon}
+                            </span>
+                        )}
+                    </ManagementEntry>
+                )}
                 addBtnRender={(addSuccessCall) => {
                     return (
                         <CreateOrEditLink
@@ -91,27 +48,19 @@ const BLink = ({
                             offline={disabled}
                             editSuccessCall={addSuccessCall}
                         >
-                            <Button type="primary" disabled={disabled} style={surface.addButton}>
-                                {getRes().add}
-                            </Button>
+                            <AddAction disabled={disabled} label={res.link.add} />
                         </CreateOrEditLink>
                     );
                 }}
                 datasource={data}
                 editBtnRender={(_id, record, editSuccessCall) => (
                     <CreateOrEditLink offline={disabled} record={record} editSuccessCall={editSuccessCall}>
-                        <Button
-                            type="text"
-                            disabled={disabled}
-                            size="middle"
-                            title={getRes().edit}
-                            icon={<EditIcon style={surface.editIcon} />}
-                        />
+                        <EditAction disabled={disabled} />
                     </CreateOrEditLink>
                 )}
                 deleteApi={"/api/admin/link/delete"}
             />
-        </>
+        </ManagementPage>
     );
 };
 

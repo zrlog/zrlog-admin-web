@@ -23,6 +23,7 @@ jest.mock("@zrlog/ui/feedback", () => ({ useUiMessage: () => [{ error: mockError
 jest.mock("@zrlog/ui/antd/Popconfirm", () => () => null);
 jest.mock("antd", () => ({
     Grid: { useBreakpoint: () => ({ md: true }) },
+    theme: { useToken: () => ({ token: {} }) },
     Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
     Space: ({ children }: any) => children,
     Tooltip: ({ children }: any) => children,

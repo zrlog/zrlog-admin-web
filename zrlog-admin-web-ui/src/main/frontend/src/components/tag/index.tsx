@@ -1,16 +1,18 @@
-import Tag from "@zrlog/ui/antd/Tag";
+import { useAdminScreens } from "../../common/useAdminScreens";
 import Input from "@zrlog/ui/antd/Input";
-import Table from "@zrlog/ui/antd/Table";
+import Pagination from "@zrlog/ui/antd/Pagination";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import DeleteIcon from "@zrlog/ui/icons/delete";
 import EditIcon from "@zrlog/ui/icons/edit";
+import ExternalLinkIcon from "@zrlog/ui/icons/external-link";
+import TagIcon from "@zrlog/ui/icons/tag";
 import SwapIcon from "@zrlog/ui/icons/swap";
-import { Button, Descriptions, Empty, Grid, Modal, Space, Typography } from "antd";
-import type { ColumnsType } from "antd/es/table";
-import { useEffect, useMemo, useState } from "react";
+import { Button, Empty, Modal, Space, Typography, theme } from "antd";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import type { PageDataSource } from "../../common/BaseTable";
+import ManagementPage from "../../common/ManagementPage";
 import type { ApiResponse } from "../../type";
 import { cacheIgnoreReloadTime, getLabelValueSeparator, getRealRouteUrl, getRes } from "../../utils/constants";
 import { mapToQueryString } from "../../utils/helpers";
@@ -54,6 +56,11 @@ type TagActionState = {
 };
 
 const previewLimit = 10;
+const tagActions = [
+    { action: "rename", Icon: EditIcon },
+    { action: "merge", Icon: SwapIcon },
+    { action: "delete", Icon: DeleteIcon },
+] as const;
 
 const initialActionState: TagActionState = {
     open: false,
@@ -79,8 +86,9 @@ const TagManagement = ({
 }) => {
     const disabled = offline || offlineData;
     const rows = (data?.rows || []) as TagEntry[];
-    const screens = Grid.useBreakpoint();
-    const compactTable = screens.md !== true;
+    const screens = useAdminScreens();
+    const compact = screens.md !== true;
+    const { token } = theme.useToken();
     const navigate = useNavigate();
     const axiosInstance = useAxiosBaseInstance();
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 3 });
@@ -200,106 +208,6 @@ const TagManagement = ({
         }
     };
 
-    const renderTagName = (text: string, record: TagEntry) => (
-        <Space direction={compactTable ? "vertical" : "horizontal"} size={compactTable ? 4 : 8}>
-            <a href={record.url} target="_blank" rel="noopener noreferrer" title={tagRes.url}>
-                {text}
-            </a>
-            {compactTable ? (
-                <Typography.Text type="secondary">
-                    {tagRes.count}
-                    {getLabelValueSeparator()}
-                    {record.count}
-                </Typography.Text>
-            ) : null}
-        </Space>
-    );
-
-    const columns: ColumnsType<TagEntry> = useMemo(() => {
-        const commonColumns: ColumnsType<TagEntry> = [
-            {
-                title: tagRes.name,
-                dataIndex: "text",
-                key: "text",
-                width: compactTable ? 220 : 260,
-                render: renderTagName,
-            },
-        ];
-        if (!compactTable) {
-            commonColumns.push({
-                title: tagRes.count,
-                dataIndex: "count",
-                key: "count",
-                width: 120,
-            });
-        }
-        commonColumns.push({
-            title: getRes().actions,
-            key: "actions",
-            width: compactTable ? 132 : 188,
-            align: "center",
-            render: (_value, record) => (
-                <Space size={0} wrap={false}>
-                    <Button
-                        type="text"
-                        size="small"
-                        disabled={disabled}
-                        title={tagRes.rename}
-                        icon={<EditIcon />}
-                        onClick={() => openAction(record, "rename")}
-                    />
-                    <Button
-                        type="text"
-                        size="small"
-                        disabled={disabled}
-                        title={tagRes.merge}
-                        icon={<SwapIcon />}
-                        onClick={() => openAction(record, "merge")}
-                    />
-                    <Button
-                        type="text"
-                        size="small"
-                        danger
-                        disabled={disabled}
-                        title={tagRes.delete}
-                        icon={<DeleteIcon />}
-                        onClick={() => openAction(record, "delete")}
-                    />
-                </Space>
-            ),
-        });
-        return commonColumns;
-    }, [compactTable, offline, tagRes]);
-
-    const previewColumns: ColumnsType<TagImpact> = [
-        {
-            title: getRes().article.title,
-            dataIndex: "title",
-            key: "title",
-            width: 220,
-            render: (title: string, record) => (
-                <a href={getRealRouteUrl(`/article-edit?id=${record.id}`)} target="_blank" rel="noopener noreferrer">
-                    {title}
-                </a>
-            ),
-        },
-        {
-            title: tagRes.before,
-            dataIndex: "beforeKeywords",
-            key: "beforeKeywords",
-            width: 220,
-            render: (keywords: string) => <Tag>{keywords}</Tag>,
-        },
-        {
-            title: tagRes.after,
-            dataIndex: "afterKeywords",
-            key: "afterKeywords",
-            width: 220,
-            render: (keywords: string) =>
-                keywords ? <Tag>{keywords}</Tag> : <Typography.Text type="secondary">-</Typography.Text>,
-        },
-    ];
-
     const getActionTitle = () => {
         if (actionState.action === "merge") {
             return tagRes.mergeTitle;
@@ -311,31 +219,75 @@ const TagManagement = ({
     };
 
     return (
-        <>
+        <ManagementPage>
             {contextHolder}
-            <Input.Search
-                allowClear
-                enterButton={tagRes.search}
-                value={searchKey}
-                placeholder={tagRes.searchTip}
-                style={{ maxWidth: 360, marginBottom: 12 }}
-                onChange={(event) => setSearchKey(event.target.value)}
-                onSearch={(value) => navigate(buildUrl(1, data?.size || data?.defaultPageSize || 10, value))}
-            />
-            <Table<TagEntry>
-                rowKey="id"
-                columns={columns}
-                dataSource={rows}
-                size={compactTable ? "small" : undefined}
-                scroll={{ x: compactTable ? 420 : 568 }}
-                pagination={{
-                    hideOnSinglePage: true,
-                    simple: compactTable,
-                    current: data?.page || 1,
-                    pageSize: data?.size || data?.defaultPageSize || 10,
-                    total: data?.totalElements || 0,
-                    onChange: (page, size) => navigate(buildUrl(page, size, searchKey)),
-                }}
+            <div className="management-toolbar">
+                <Input.Search
+                    aria-label={tagRes.searchTip}
+                    allowClear
+                    enterButton={tagRes.search}
+                    value={searchKey}
+                    placeholder={tagRes.searchTip}
+                    style={{ width: "100%", maxWidth: 360 }}
+                    onChange={(event) => setSearchKey(event.target.value)}
+                    onSearch={(value) => navigate(buildUrl(1, data?.size || data?.defaultPageSize || 10, value))}
+                />
+            </div>
+            {rows.length ? (
+                <ul className="management-panel management-list">
+                    {rows.map((record) => (
+                        <li className="management-row" key={record.id}>
+                            <div className="management-content management-entry">
+                                <span className="management-badge" aria-hidden>
+                                    <TagIcon />
+                                </span>
+                                <div className="management-content">
+                                    <a
+                                        className="management-name"
+                                        href={record.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={tagRes.url}
+                                    >
+                                        {record.text}{" "}
+                                        <ExternalLinkIcon size={14} style={{ color: token.colorTextSecondary }} />
+                                    </a>
+                                </div>
+                                <span className="management-metric">
+                                    {tagRes.count}
+                                    <strong>{record.count}</strong>
+                                </span>
+                            </div>
+                            <div className="management-actions" role="group" aria-label={record.text}>
+                                {tagActions.map(({ action, Icon }) => (
+                                    <Button
+                                        key={action}
+                                        type="text"
+                                        disabled={disabled}
+                                        title={tagRes[action]}
+                                        aria-label={tagRes[action]}
+                                        danger={action === "delete"}
+                                        icon={<Icon />}
+                                        onClick={() => openAction(record, action)}
+                                    />
+                                ))}
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <div className="management-panel">
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ paddingBlock: token.paddingXL }} />
+                </div>
+            )}
+            <Pagination
+                hideOnSinglePage
+                align="end"
+                simple={compact}
+                current={data?.page || 1}
+                pageSize={data?.size || data?.defaultPageSize || 10}
+                total={data?.totalElements || 0}
+                onChange={(page, size) => navigate(buildUrl(page, size, searchKey))}
             />
             <Modal
                 open={actionState.open}
@@ -356,15 +308,20 @@ const TagManagement = ({
                 }}
                 cancelText={getRes().common.cancel}
                 destroyOnHidden
-                width={compactTable ? undefined : 760}
+                width={compact ? undefined : 680}
             >
-                <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-                    <Descriptions column={1} size="small">
-                        <Descriptions.Item label={tagRes.name}>{actionState.record?.text}</Descriptions.Item>
-                    </Descriptions>
+                <div style={{ display: "flex", flexDirection: "column", gap: token.margin, overflowWrap: "anywhere" }}>
+                    <div>
+                        <Typography.Text type="secondary">
+                            {tagRes.name}
+                            {getLabelValueSeparator()}
+                        </Typography.Text>
+                        <strong>{actionState.record?.text}</strong>
+                    </div>
                     {actionState.action !== "delete" ? (
                         <Input
-                            addonBefore={tagRes.targetTag}
+                            aria-label={tagRes.targetTag}
+                            addonBefore={compact ? undefined : tagRes.targetTag}
                             value={actionState.targetTag}
                             placeholder={tagRes.targetTagPlaceholder}
                             disabled={disabled}
@@ -379,7 +336,7 @@ const TagManagement = ({
                     ) : (
                         <Typography.Text type="secondary">{tagRes.deleteWarning}</Typography.Text>
                     )}
-                    <Space>
+                    <Space wrap>
                         <Button loading={actionState.previewLoading} disabled={disabled} onClick={loadPreview}>
                             {tagRes.preview}
                         </Button>
@@ -394,14 +351,49 @@ const TagManagement = ({
                     {actionState.preview ? (
                         actionState.preview.articles.length > 0 ? (
                             <>
-                                <Table<TagImpact>
-                                    rowKey="id"
-                                    size="small"
-                                    columns={previewColumns}
-                                    dataSource={actionState.preview.articles}
-                                    pagination={false}
-                                    scroll={{ x: 660 }}
-                                />
+                                <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+                                    {actionState.preview.articles.map((article) => (
+                                        <li
+                                            key={article.id}
+                                            style={{
+                                                borderTop: "1px solid " + token.colorSplit,
+                                                paddingBlock: token.paddingSM,
+                                            }}
+                                        >
+                                            <a
+                                                href={getRealRouteUrl(`/article-edit?id=${article.id}`)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                {article.title}
+                                            </a>
+                                            <div
+                                                style={{
+                                                    display: "grid",
+                                                    gridTemplateColumns:
+                                                        "repeat(auto-fit,minmax(min(100%, 220px), 1fr))",
+                                                    gap: token.marginXS,
+                                                    marginTop: token.marginXS,
+                                                }}
+                                            >
+                                                {[
+                                                    [tagRes.before, article.beforeKeywords],
+                                                    [tagRes.after, article.afterKeywords],
+                                                ].map(([label, value]) => (
+                                                    <div key={label}>
+                                                        <Typography.Text
+                                                            type="secondary"
+                                                            style={{ display: "block", fontSize: 13 }}
+                                                        >
+                                                            {label}
+                                                        </Typography.Text>
+                                                        {value || "—"}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
                                 {actionState.preview.hasMore ? (
                                     <Typography.Text type="secondary">
                                         {formatMessage(tagRes.previewMore, { count: previewLimit })}
@@ -412,9 +404,9 @@ const TagManagement = ({
                             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tagRes.previewEmpty} />
                         )
                     ) : null}
-                </Space>
+                </div>
             </Modal>
-        </>
+        </ManagementPage>
     );
 };
 

@@ -1,0 +1,108 @@
+.article-list-toolbar {
+    justify-content: space-between;
+}
+.article-list-status,
+.article-list-filters,
+.article-list-entry {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 10px;
+}
+.article-list-status {
+    max-width: 100%;
+}
+.article-list-status-select {
+    flex: 1;
+    min-width: 0;
+}
+.article-list-count {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    margin-inline-start: 6px;
+    color: var(--management-sub);
+}
+.article-list-filters {
+    flex: 1 1 340px;
+    justify-content: flex-end;
+}
+.article-list-types {
+    flex: 0 1 160px;
+    min-width: 0;
+}
+.article-list-sort {
+    flex: 0 1 200px;
+    min-width: 0;
+}
+.article-list-filters .article-list-search {
+    flex: 0 1 280px;
+    width: auto;
+    min-width: 0;
+}
+.article-list-entry {
+    align-items: flex-start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+.article-list-entry > .ant-image {
+    flex: none;
+}
+.article-list-details {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.article-list-title {
+    width: fit-content;
+    max-width: 100%;
+}
+.article-list-title:focus-visible {
+    color: var(--management-primary);
+}
+.article-list-flags {
+    gap: 4px 8px;
+    font-size: 12px;
+}
+.article-list-flags .ant-tag {
+    margin-inline-end: 0;
+}
+.article-list-category {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+@container management (max-width: 990px) {
+    .article-list-status,
+    .article-list-filters {
+        flex: 1 1 100%;
+        justify-content: space-between;
+    }
+    .article-list-types,
+    .article-list-sort,
+    .article-list-filters .article-list-search {
+        flex-grow: 1;
+    }
+}
+@container management (max-width: 660px) {
+    .article-list-filters {
+        flex-wrap: wrap;
+    }
+    .article-list-types {
+        flex: 1 1 0;
+    }
+    .article-list-sort {
+        flex: 1.4 1 0;
+    }
+    .article-list-filters .article-list-search {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+    .article-list-pin.ant-btn {
+        padding-inline: 12px;
+    }
+    .article-list-pin-label {
+        display: none;
+    }
+}

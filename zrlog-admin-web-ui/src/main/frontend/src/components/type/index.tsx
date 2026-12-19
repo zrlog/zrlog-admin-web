@@ -1,12 +1,9 @@
-import Tag from "@zrlog/ui/antd/Tag";
-import EditIcon from "@zrlog/ui/icons/edit";
-import { getLabelValueSeparator, getRes } from "../../utils/constants";
+import ItemIcon from "@zrlog/ui/icons/folder";
+import ManagementPage from "../../common/ManagementPage";
+import { ManagementEntry, AddAction, EditAction } from "../../common/ManagementEntry";
 import BaseTable, { PageDataSource } from "../../common/BaseTable";
-
-import { Button, Space, theme, Typography } from "antd";
+import { getRes } from "../../utils/constants";
 import CreateOrEditType from "./create_or_edit_type";
-
-const { Text } = Typography;
 
 const Type = ({
     data,
@@ -18,57 +15,7 @@ const Type = ({
     offlineData?: boolean;
 }) => {
     const disabled = offline || offlineData;
-    const { token } = theme.useToken();
-    const surface = {
-        compactWrap: {
-            display: "flex",
-            flexDirection: "column" as const,
-            gap: token.marginXXS,
-            minWidth: 0,
-        },
-        compactMetaSpace: {
-            h: token.marginSM,
-            v: token.marginXXS,
-        },
-        compactTypeTag: {
-            marginInlineEnd: 0,
-        },
-        addButton: {
-            marginBottom: token.marginSM,
-        },
-        editIcon: {
-            color: token.colorPrimary,
-        },
-    };
-
-    const renderTypeName = (name: string, record: Record<string, any>) => {
-        const title = (
-            <a rel="noopener noreferrer" target={"_blank"} href={record.url}>
-                {name}
-            </a>
-        );
-        return (
-            <div style={surface.compactWrap}>
-                {title}
-                <Space size={[surface.compactMetaSpace.h, surface.compactMetaSpace.v]} wrap>
-                    {record.alias ? <Tag style={surface.compactTypeTag}>{record.alias}</Tag> : null}
-                    <Text type="secondary">
-                        {getRes().articleType.size}
-                        {getLabelValueSeparator()}
-                        {record.amount}
-                    </Text>
-                    {record.remark ? (
-                        <Text type="secondary">
-                            {getRes().introduction}
-                            {getLabelValueSeparator()}
-                            <span dangerouslySetInnerHTML={{ __html: record.remark }} />
-                        </Text>
-                    ) : null}
-                </Space>
-            </div>
-        );
-    };
-
+    const res = getRes();
     const getArticleCount = (record: Record<string, any>) => {
         const amount = Number(record.amount ?? record.typeamount ?? 0);
         return Number.isFinite(amount) ? amount : 0;
@@ -83,11 +30,23 @@ const Type = ({
     };
 
     return (
-        <>
+        <ManagementPage>
             <BaseTable
+                showTotal
                 defaultPageSize={10}
                 offline={disabled}
-                renderItem={(record) => renderTypeName(record.typeName, record)}
+                renderItem={(record) => (
+                    <ManagementEntry
+                        icon={<ItemIcon />}
+                        name={record.typeName}
+                        url={record.url}
+                        metric={res.articleType.size}
+                        value={getArticleCount(record)}
+                    >
+                        {record.alias && <span>{record.alias}</span>}
+                        {record.remark && <span>{record.remark}</span>}
+                    </ManagementEntry>
+                )}
                 addBtnRender={(addSuccessCall) => {
                     return (
                         <CreateOrEditType
@@ -95,28 +54,20 @@ const Type = ({
                             offline={disabled}
                             editSuccessCall={addSuccessCall}
                         >
-                            <Button type="primary" disabled={disabled} style={surface.addButton}>
-                                {getRes().add}
-                            </Button>
+                            <AddAction disabled={disabled} label={res.articleType.add} />
                         </CreateOrEditType>
                     );
                 }}
                 editBtnRender={(_id, record, editSuccessCall) => (
                     <CreateOrEditType offline={disabled} record={record} editSuccessCall={editSuccessCall}>
-                        <Button
-                            type="text"
-                            disabled={disabled}
-                            size="middle"
-                            title={getRes().edit}
-                            icon={<EditIcon style={surface.editIcon} />}
-                        />
+                        <EditAction disabled={disabled} />
                     </CreateOrEditType>
                 )}
                 deleteDisabledTip={getDeleteDisabledTip}
                 datasource={data}
                 deleteApi={"/api/admin/type/delete"}
             />
-        </>
+        </ManagementPage>
     );
 };
 

@@ -1,10 +1,9 @@
+import { useAdminScreens } from "../../common/useAdminScreens";
 import { getErrorMessage } from "../../utils/error-message";
 import Tag from "@zrlog/ui/antd/Tag";
 import Input from "@zrlog/ui/antd/Input";
 import { useUiApp } from "@zrlog/ui/feedback";
-import AppsIcon from "@zrlog/ui/icons/apps";
 import EditIcon from "@zrlog/ui/icons/edit";
-import GlobeIcon from "@zrlog/ui/icons/globe";
 import LockIcon from "@zrlog/ui/icons/lock";
 import PinIcon from "@zrlog/ui/icons/pin";
 import StarIcon from "@zrlog/ui/icons/star";
@@ -12,16 +11,12 @@ import { hasAction } from "../../utils/account-access";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import PublicationNotices from "../articleEdit/publication-notices";
 
-import { Button, Grid, Select, Segmented, Space, TableColumnsType, theme, Tooltip, Typography } from "antd";
-import Divider from "antd/es/divider";
+import { Button, Select, Segmented, TableColumnsType, theme, Tooltip } from "antd";
 import { getLabelValueSeparator, getRealRouteUrl, getRes } from "../../utils/constants";
-import type * as React from "react";
-import { ReactElement, useEffect, useMemo, useRef, useState } from "react";
-import Tags from "../../common/Tags";
+import { useMemo, useRef, useState } from "react";
 import BaseTable, { ArticlePageDataSource } from "../../common/BaseTable";
 import { Link, useNavigate } from "react-router-dom";
 import { useLocation } from "react-router";
-import { getAppState } from "../../base/ConfigProviderApp";
 import { ArticlePreviewAction } from "./ArticlePreviewAction";
 import { getPageDataCacheKeyByPath, removeCacheDataByKey } from "../../utils/cache";
 import BackendImage from "../../common/BackendImage";
@@ -40,115 +35,24 @@ import {
     updateArticlePinning,
 } from "./article-pinning";
 import { AdminCommonProps } from "../../type";
-import styled from "styled-components";
+import ManagementPage from "../../common/ManagementPage";
+import { resolveApplicationServerUrl } from "../../utils/application-server-url";
+import "./article-list.css";
 
 const { Search } = Input;
-const { Text } = Typography;
-const { useBreakpoint } = Grid;
-
-type ArticleTypeFilter = {
-    text: string;
-    value: string;
-    selected: boolean;
-};
-
-const genTypes = (d: ArticlePageDataSource, search: string): ArticleTypeFilter[] => {
-    const typesStr = new URLSearchParams(search).get("types");
-
-    return d.types
-        ? d.types.map((e) => {
-              return {
-                  text: e.typeName,
-                  value: e.alias,
-                  selected: typesStr ? typesStr.split(",").includes(e.alias) : false,
-              };
-          })
-        : [];
-};
 
 type ArticleListRow = PinnableArticle & Record<string, any>;
 
-const StyledArticleList = styled.div<{ $gap: number }>`
-    .article-desk-list-toolbar {
-        align-items: center;
-        display: flex;
-        flex-flow: row wrap;
-        gap: ${({ $gap }) => $gap}px;
-        justify-content: space-between;
-    }
-
-    .article-desk-list-toolbar-controls {
-        align-items: center;
-        display: flex;
-        flex: 1 1 0;
-        gap: ${({ $gap }) => $gap}px;
-        min-width: 0;
-    }
-
-    .article-status-segmented {
-        flex: none;
-        max-width: 100%;
-        min-width: 0;
-        width: auto;
-    }
-
-    .article-status-filter {
-        min-width: 0;
-        max-width: 100%;
-        overflow-x: auto;
-        scrollbar-width: thin;
-    }
-
-    .article-desk-list-search {
-        max-width: 100%;
-        width: 260px;
-    }
-
-    .article-pinning-manager-button {
-        flex: none;
-    }
-
-    @media (max-width: 991.98px) {
-        .article-desk-list-toolbar {
-            align-items: stretch;
-            flex-direction: column;
-        }
-
-        .article-desk-list-toolbar-controls {
-            flex: none;
-            width: 100%;
-        }
-
-        .article-status-filter {
-            flex: 1 1 0;
-        }
-
-        .article-status-filter .article-status-segmented {
-            max-width: none;
-            width: max-content;
-            min-width: 100%;
-        }
-
-        .article-desk-list-search {
-            width: 100%;
-        }
-
-        .article-pinning-manager-label {
-            display: none;
-        }
-    }
-`;
-
 const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataSource>) => {
     const api = useAxiosBaseInstance();
-    const screens = useBreakpoint();
+    const screens = useAdminScreens();
     const listMode = !screens.xl;
     const location = useLocation();
     const navigate = useNavigate();
     const { message } = useUiApp();
-    const ds = genTypes(data, location.search);
     const { token } = theme.useToken();
-    const pinningRes = getRes().article.pinning;
+    const res = getRes();
+    const pinningRes = res.article.pinning;
     const [pinningManagerOpen, setPinningManagerOpen] = useState(false);
     const [pinningLogId, setPinningLogId] = useState<number>();
     const pinningRequestGuard = useRef(false);
@@ -159,127 +63,24 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
         [articleRows, pinningOverride]
     );
 
-    const surface = {
-        titleStateRow: {
-            display: "flex",
-            gap: token.marginXXS,
-            whiteSpace: "normal" as const,
-            flexFlow: "wrap" as const,
-            alignItems: "center" as const,
-        },
-        titleStateDraft: {
-            color: token.colorTextSecondary,
-            fontSize: token.fontSizeSM,
-        },
-        titleStateIcon: {
-            color: token.colorTextSecondary,
-        },
-        compactTitleMeta: {
-            display: "flex",
-            flexDirection: "column" as const,
-            gap: token.marginXXS,
-            minWidth: 0,
-        },
-        compactTitleMetaSpace: {
-            h: token.marginXS,
-            v: token.marginXXS,
-        },
-        titleText: {
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            wordBreak: "break-word" as const,
-        },
-        compactTypeTag: {
-            marginInlineEnd: 0,
-        },
-        thumbnailImage: {
-            objectFit: "contain" as const,
-            maxHeight: 108,
-        },
-        editActionIcon: {
-            color: token.colorPrimary,
-        },
-        pinActionIcon: {
-            color: token.colorPrimary,
-        },
-    };
-
+    const query = new URLSearchParams(location.search);
+    const currentStatus = query.get("status") ?? data.status ?? "";
     const statusOptions = [
-        {
-            label: `${getRes().article.tag.all} (${data.statusCounts?.total || 0})`,
-            value: "",
-            icon: <AppsIcon />,
-        },
-        {
-            label: `${getRes().article.status.published} (${data.statusCounts?.published || 0})`,
-            value: "published",
-            icon: <GlobeIcon />,
-        },
-        {
-            label: `${getRes().article.status.private} (${data.statusCounts?.privateCount || 0})`,
-            value: "private",
-            icon: <LockIcon />,
-        },
-        {
-            label: `${getRes().article.status.draft} (${data.statusCounts?.draft || 0})`,
-            value: "draft",
-            icon: <EditIcon />,
-        },
+        { label: res.article.tag.all, value: "", count: data.statusCounts?.total },
+        { label: res.article.status.published, value: "published", count: data.statusCounts?.published },
+        { label: res.article.status.private, value: "private", count: data.statusCounts?.privateCount },
+        { label: res.article.status.draft, value: "draft", count: data.statusCounts?.draft },
     ];
-
-    const [filters, setFilters] = useState<ArticleTypeFilter[]>(ds);
-    const jumped = useRef(false);
-
-    // 从 URL 或后端数据中读取当前 status
-    const currentStatus = data.status || new URLSearchParams(location.search).get("status") || "";
-    const useCnBracket = getAppState().lang === "zh_CN";
-    const leftBracket = useCnBracket ? "（" : "(";
-    const rightBracket = useCnBracket ? "）" : ")";
-    const currentStatusLabel =
-        currentStatus === "published"
-            ? getRes().article.status.published
-            : currentStatus === "private"
-            ? getRes().article.status.private
-            : currentStatus === "draft"
-            ? getRes().article.status.draft
-            : getRes().article.tag.all;
-
-    const handleStatusChange = (value: string | number) => {
+    const changeFilter = (field: "status" | "types" | "sort", value?: string) => {
         const params = new URLSearchParams(location.search);
-        if (value) {
-            params.set("status", value as string);
-        } else {
-            params.set("status", "");
-        }
+        // An explicit empty status means "all", overriding the user's default status.
+        if (field === "status" || value) params.set(field, value ?? "");
+        else params.delete(field);
+        params.delete("page");
         navigate(getRealRouteUrl(location.pathname + "?" + params.toString()));
     };
 
-    const handleNavigation = () => {
-        const params = new URLSearchParams(location.search);
-        const selectedTypes = filters
-            .filter((e) => e.selected)
-            .map((e) => e.value)
-            .join(",");
-        if (selectedTypes) {
-            params.set("types", selectedTypes);
-        } else {
-            params.delete("types");
-        }
-        navigate(getRealRouteUrl(location.pathname + "?" + params.toString()));
-    };
-
-    const handleFilterChange = (value: string, checked: boolean) => {
-        setFilters((prevFilters) => prevFilters.map((f) => (f.value === value ? { ...f, selected: checked } : f)));
-    };
-
-    useEffect(() => {
-        if (jumped.current) {
-            handleNavigation();
-        }
-        jumped.current = true;
-    }, [filters]);
-
-    const getSticky = (record: any) => stickyById.get(record.id) ?? Number(record.sticky) ?? 0;
+    const getSticky = (record: PinnableArticle) => stickyById.get(record.id) ?? (Number(record.sticky) || 0);
 
     const applyPinningItems = (items: ArticlePinningEntry[]) => {
         const nextRows = applyArticlePinningSnapshot(articleRows, items);
@@ -293,7 +94,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
         );
     };
 
-    const updatePinning = async (record: any) => {
+    const updatePinning = async (record: PinnableArticle) => {
         if (offline || !canPinArticle(record) || !tryBeginArticlePinningRequest(pinningRequestGuard)) {
             return;
         }
@@ -320,129 +121,140 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
         }
     };
 
-    const wrapperArticleStateInfo = (record: any, element: ReactElement) => {
-        return (
-            <span style={surface.titleStateRow}>
-                {element}
-                {record.rubbish && <span style={surface.titleStateDraft}>{getRes().article.status.draft}</span>}
-                {record.privacy && <LockIcon style={surface.titleStateIcon} />}
-                {record.recommended && (
-                    <Tag color="gold" bordered={false} icon={<StarIcon selected />} style={{ marginInlineEnd: 0 }}>
-                        {getRes().article.recommended}
-                    </Tag>
-                )}
-                {getSticky(record) > 0 && (
-                    <Tag color="blue" bordered={false} icon={<PinIcon selected />} style={{ marginInlineEnd: 0 }}>
-                        {pinningRes.label}
-                    </Tag>
-                )}
-                {record.keywords && <Tags closeable={false} keywords={record.keywords} />}
-            </span>
-        );
+    const hasColumn = (name: string) => !data.columns || data.columns.includes(name);
+    const showCover = data.article_thumbnail_status && hasColumn("thumbnail");
+    const renderCover = (url?: string) => {
+        const src = url?.trim() ? resolveApplicationServerUrl(url, "") : "";
+        return src ? (
+            <BackendImage
+                src={src}
+                alt=""
+                width={76}
+                height={47}
+                style={{ objectFit: "cover", borderRadius: token.borderRadius }}
+            />
+        ) : null;
     };
 
-    const renderArticleTitle = (text: string, record: any, compact: boolean) => {
-        const keyword = data.key || "";
-        const title = (
-            <Tooltip
-                placement="top"
-                title={
-                    <div>
-                        {getRes().article.previewOpenPrefix}
-                        <HighlightText text={text} keyword={keyword} />
-                        {getRes().article.previewOpenSuffix}
-                    </div>
-                }
-            >
-                <HighlightText text={text} keyword={keyword} style={surface.titleText} />
-            </Tooltip>
-        );
-        const titleLink = record["url"].includes("previewMode") ? (
-            <Link to={record["url"]}>{title}</Link>
-        ) : (
-            <a rel="noopener noreferrer" target={"_blank"} href={record.url}>
-                {title}
-            </a>
-        );
-        const titleWithState = wrapperArticleStateInfo(record, titleLink);
-        if (!compact) {
-            return (
-                <div className="article-desk-title-cell" style={surface.compactTitleMeta}>
-                    {titleWithState}
-                </div>
-            );
-        }
+    const renderArticleTitle = (text: string, record: ArticleListRow, compact: boolean) => {
+        const title =
+            text ||
+            (record.rubbish ? res.index.quickAction.localDraftUntitled : res.index.quickAction.localEditUntitled);
+        const titleText = <HighlightText text={title} keyword={data.key} />;
+        const keywords = (record.keywords as string | undefined)
+            ?.split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean);
+        const pinned = getSticky(record) > 0;
         return (
-            <div style={surface.compactTitleMeta}>
-                {titleWithState}
-                <Space size={[surface.compactTitleMetaSpace.h, surface.compactTitleMetaSpace.v]} wrap>
-                    {record.typeName ? <Tag style={surface.compactTypeTag}>{record.typeName}</Tag> : null}
-                    <Text type="secondary">
-                        {getRes().article.viewCount}
-                        {getLabelValueSeparator()}
-                        {record.click}
-                    </Text>
-                    <Text type="secondary">
-                        {getRes().article.commentSize}
-                        {getLabelValueSeparator()}
-                        {record.commentSize}
-                    </Text>
-                    <Text type="secondary">
-                        {getRes().article.lastUpdateDate}
-                        {getLabelValueSeparator()}
-                        {record.lastUpdateDate}
-                    </Text>
-                </Space>
+            <div className="article-list-entry">
+                {compact && showCover && renderCover(record.thumbnail)}
+                <div className="article-list-details">
+                    <Tooltip
+                        placement="top"
+                        title={
+                            <>
+                                {res.article.previewOpenPrefix}
+                                {titleText}
+                                {res.article.previewOpenSuffix}
+                            </>
+                        }
+                    >
+                        {record.url?.includes("previewMode") ? (
+                            <Link className="management-name article-list-title" to={record.url}>
+                                {titleText}
+                            </Link>
+                        ) : (
+                            <a
+                                className="management-name article-list-title"
+                                rel="noopener noreferrer"
+                                target="_blank"
+                                href={record.url}
+                            >
+                                {titleText}
+                            </a>
+                        )}
+                    </Tooltip>
+                    {(record.rubbish || record.privacy || record.recommended || pinned || !!keywords?.length) && (
+                        <div className="management-meta article-list-flags">
+                            {record.rubbish && (
+                                <Tag color="gold" bordered={false}>
+                                    {res.article.status.draft}
+                                </Tag>
+                            )}
+                            {record.privacy && (
+                                <Tag bordered={false} icon={<LockIcon />}>
+                                    {res.article.status.private}
+                                </Tag>
+                            )}
+                            {record.recommended && (
+                                <Tag color="gold" bordered={false} icon={<StarIcon selected />}>
+                                    {res.article.recommended}
+                                </Tag>
+                            )}
+                            {pinned && (
+                                <Tag color="blue" bordered={false} icon={<PinIcon selected />}>
+                                    {pinningRes.label}
+                                </Tag>
+                            )}
+                            {keywords?.map((tag, i) => (
+                                <span key={i}>#{tag}</span>
+                            ))}
+                        </div>
+                    )}
+                    {compact && (
+                        <div className="management-meta">
+                            {record.typeName && <span>{record.typeName}</span>}
+                            <span>
+                                {res.article.viewCount}
+                                {getLabelValueSeparator()}
+                                {record.click}
+                            </span>
+                            <span>
+                                {res.article.commentSize}
+                                {getLabelValueSeparator()}
+                                {record.commentSize}
+                            </span>
+                            <span>
+                                {res.article.lastUpdateDate}
+                                {getLabelValueSeparator()}
+                                {record.lastUpdateDate}
+                            </span>
+                        </div>
+                    )}
+                </div>
             </div>
         );
     };
 
-    const getColumns = (): TableColumnsType<any> => {
-        const queryParams = new URLSearchParams(location.search);
-        const sortParam = queryParams.get("sort") ?? data.sort?.[0];
+    const getColumns = (): TableColumnsType<ArticleListRow> => {
+        const sortParam = query.get("sort") ?? data.sort?.[0];
         const sorterMap: Record<string, "descend" | "ascend" | undefined> = {};
         if (sortParam) {
             const [field, order] = sortParam.split(",");
-            sorterMap[field] = order.toUpperCase() === "DESC" ? "descend" : "ascend";
+            sorterMap[field] = order?.toUpperCase() === "DESC" ? "descend" : "ascend";
         }
 
-        const columns: TableColumnsType<any> = [
+        const columns: TableColumnsType<ArticleListRow> = [
             {
-                title: getRes().title,
+                title: res.title,
                 key: "title",
                 dataIndex: "title",
                 ellipsis: {
                     showTitle: false,
                 },
-                width: 288,
-                render: (text: string, record: any) => renderArticleTitle(text, record, false),
+                width: 262,
+                render: (text: string, record: ArticleListRow) => renderArticleTitle(text, record, false),
             },
             {
-                title: getRes().type,
+                title: res.type,
                 key: "typeName",
                 dataIndex: "typeName",
                 width: 100,
-                filters: filters.map(({ text, value }) => ({ text, value })),
-                filterMultiple: false,
-                filteredValue: filters.filter((e) => e.selected).map((e) => e.value), // 动态绑定当前选中值
-                onFilter: (value: React.Key | boolean) => {
-                    const filterValue = String(value);
-                    // 更新选中状态
-                    if (
-                        filters
-                            .filter((e) => e.selected)
-                            .map((e) => e.value)
-                            .includes(filterValue)
-                    ) {
-                        return true;
-                    }
-                    handleFilterChange(filterValue, true);
-                    handleNavigation();
-                    return true; // 保留默认筛选功能
-                },
+                render: (value: string) => <span className="article-list-category">{value}</span>,
             },
             {
-                title: getRes().article.viewCount,
+                title: res.article.viewCount,
                 key: "click",
                 dataIndex: "click",
                 width: 100,
@@ -451,14 +263,14 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 sortOrder: sorterMap["click"],
             },
             {
-                title: getRes().article.commentStatus,
+                title: res.article.commentStatus,
                 key: "canComment",
                 dataIndex: "canComment",
-                render: (v: boolean) => (v ? getRes().yes : getRes().no),
-                width: 80,
+                render: (v: boolean) => (v ? res.yes : res.no),
+                width: 90,
             },
             {
-                title: getRes().article.commentSize,
+                title: res.article.commentSize,
                 key: "commentSize",
                 dataIndex: "commentSize",
                 width: 100,
@@ -467,7 +279,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 sortOrder: sorterMap["commentSize"],
             },
             {
-                title: getRes().article.createTime,
+                title: res.article.createTime,
                 key: "releaseTime",
                 dataIndex: "releaseTime",
                 width: 120,
@@ -476,7 +288,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 sortOrder: sorterMap["releaseTime"],
             },
             {
-                title: getRes().article.lastUpdateDate,
+                title: res.article.lastUpdateDate,
                 key: "lastUpdateDate",
                 dataIndex: "lastUpdateDate",
                 width: 120,
@@ -485,129 +297,114 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 sortOrder: sorterMap["lastUpdateDate"],
             },
         ];
-        if (data.article_thumbnail_status) {
+        if (showCover) {
             columns.unshift({
-                title: getRes().article.cover as string,
+                title: res.article.cover as string,
                 dataIndex: "thumbnail",
                 key: "thumbnail",
-                width: 108,
-                render: (url: string) => {
-                    if (url && url.length > 0) {
-                        return <BackendImage style={surface.thumbnailImage} src={url} />;
-                    }
-                    return <></>;
-                },
+                width: 106,
+                render: renderCover,
             });
         }
-        return columns.filter(
-            (column) => column.key === "title" || !data.columns || data.columns.includes(String(column.key))
-        );
+        return columns.filter((column) => column.key === "title" || hasColumn(String(column.key)));
     };
 
-    const changeListFilter = (field: string, value?: string) => {
-        const params = new URLSearchParams(location.search);
-        if (value) params.set(field, value);
-        else params.delete(field);
-        params.delete("page");
-        navigate(getRealRouteUrl(location.pathname + "?" + params.toString()));
-    };
-    const query = new URLSearchParams(location.search);
-    const pref = getRes().user.preferences;
-    const onSearch = (key: string) => {
-        setSearchKey(key);
-    };
-
-    const getDeleteApiUri = () => {
-        return "/api/admin/article/delete";
-    };
-
-    const [searchKey, setSearchKey] = useState<string>(data.key ? data.key : "");
-
+    const columns = getColumns();
+    const pref = res.user.preferences;
+    const [searchKey, setSearchKey] = useState(data.key);
+    const sortOptions = columns.flatMap((c) =>
+        "sorter" in c && c.sorter
+            ? ["ASC", "DESC"].map((order) => ({
+                  value: c.key + "," + order,
+                  label: String(c.title) + " · " + (order === "ASC" ? pref.ascending : pref.descending),
+              }))
+            : []
+    );
     return (
-        <StyledArticleList className="article-desk-list" $gap={token.margin}>
+        <ManagementPage className="article-list-page">
             <PublicationNotices api={api} offline={offline} />
-            <div className="article-desk-list-toolbar">
-                <div className="article-desk-list-toolbar-controls">
-                    <div className="article-status-filter">
-                        {!screens.md ? (
-                            <Select
-                                aria-label={getRes().user.preferences.listStatus}
-                                style={{ width: "100%" }}
-                                options={statusOptions.map(({ value, label }) => ({ value, label }))}
-                                value={currentStatus}
-                                onChange={handleStatusChange}
-                            />
-                        ) : (
-                            <Segmented
-                                className="article-status-segmented"
-                                options={statusOptions}
-                                value={currentStatus}
-                                onChange={handleStatusChange}
-                            />
-                        )}
-                    </div>
+            <div className="management-toolbar article-list-toolbar">
+                <div className="article-list-status">
+                    {!screens.md ? (
+                        <Select
+                            aria-label={pref.listStatus}
+                            className="article-list-status-select"
+                            options={statusOptions.map(({ value, label, count }) => ({
+                                value,
+                                label: label + " (" + (count ?? 0) + ")",
+                            }))}
+                            value={currentStatus}
+                            onChange={(value) => changeFilter("status", value)}
+                        />
+                    ) : (
+                        <Segmented
+                            aria-label={pref.listStatus}
+                            options={statusOptions.map(({ value, label, count }) => ({
+                                value,
+                                label: (
+                                    <>
+                                        {label}
+                                        <span className="article-list-count">{count ?? 0}</span>
+                                    </>
+                                ),
+                            }))}
+                            value={currentStatus}
+                            onChange={(value) => changeFilter("status", String(value))}
+                        />
+                    )}
                     {hasAction("article.pin") && (
                         <Tooltip title={pinningRes.manage}>
                             <Button
-                                className="article-pinning-manager-button"
+                                className="article-list-pin"
                                 icon={<PinIcon />}
                                 aria-label={pinningRes.manage}
                                 disabled={offline || pinningLogId !== undefined}
                                 onClick={() => setPinningManagerOpen(true)}
                             >
-                                <span className="article-pinning-manager-label">{pinningRes.manage}</span>
+                                <span className="article-list-pin-label">{pinningRes.manage}</span>
                             </Button>
                         </Tooltip>
                     )}
                 </div>
-                <Search
-                    allowClear
-                    disabled={offline}
-                    placeholder={`${getRes().article.listSearchTip}${leftBracket}${currentStatusLabel}${rightBracket}`}
-                    onSearch={onSearch}
-                    defaultValue={data.key}
-                    enterButton={getRes().article.search}
-                    className="article-desk-list-search"
-                />
-            </div>
-            {listMode && (
-                <div style={{ display: "flex", gap: token.marginXS, marginTop: token.marginSM }}>
+                <div className="article-list-filters">
                     <Select
-                        style={{ flex: 1, minWidth: 0 }}
+                        className="article-list-types"
                         allowClear
-                        aria-label={getRes().type}
-                        placeholder={getRes().type}
+                        aria-label={res.type}
+                        placeholder={res.type}
                         value={query.get("types") || undefined}
-                        options={ds.map(({ text, value }) => ({ value, label: text }))}
-                        onChange={(value) => changeListFilter("types", value)}
+                        options={data.types?.map((type) => ({ value: type.alias, label: type.typeName }))}
+                        onChange={(value) => changeFilter("types", value)}
                     />
-                    <Select
-                        style={{ flex: 1.6, minWidth: 0 }}
+                    {listMode && sortOptions.length > 0 && (
+                        <Select
+                            className="article-list-sort"
+                            allowClear
+                            aria-label={res.order}
+                            placeholder={pref.listSort}
+                            value={query.get("sort") || undefined}
+                            options={sortOptions}
+                            onChange={(value) => changeFilter("sort", value)}
+                        />
+                    )}
+                    <Search
+                        key={data.key}
                         allowClear
-                        aria-label={getRes().order}
-                        placeholder={pref.listSort}
-                        value={query.get("sort") || undefined}
-                        options={getColumns().flatMap((c) =>
-                            "sorter" in c && c.sorter
-                                ? ["ASC", "DESC"].map((order) => ({
-                                      value: c.key + "," + order,
-                                      label:
-                                          String(c.title) +
-                                          " · " +
-                                          (order === "ASC" ? pref.ascending : pref.descending),
-                                  }))
-                                : []
-                        )}
-                        onChange={(value) => changeListFilter("sort", value)}
+                        disabled={offline}
+                        aria-label={res.article.listSearchTip}
+                        placeholder={res.article.listSearchTip}
+                        onSearch={setSearchKey}
+                        defaultValue={data.key}
+                        enterButton={res.article.search}
+                        className="article-list-search"
                     />
                 </div>
-            )}
-            <Divider />
+            </div>
             <BaseTable
                 defaultPageSize={data.defaultPageSize}
                 offline={offline}
                 datasource={data}
-                columns={listMode ? undefined : getColumns()}
+                columns={listMode ? undefined : columns}
                 renderItem={(record) => renderArticleTitle(record.title, record, true)}
                 actionColumnWidth={148}
                 editBtnRender={(id, record) => (
@@ -631,22 +428,22 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                                     aria-label={getSticky(record) > 0 ? pinningRes.unpin : pinningRes.pin}
                                     icon={
                                         getSticky(record) > 0 ? (
-                                            <PinIcon selected style={surface.pinActionIcon} />
+                                            <PinIcon selected style={{ color: token.colorPrimary }} />
                                         ) : (
-                                            <PinIcon style={surface.pinActionIcon} />
+                                            <PinIcon />
                                         )
                                     }
                                     onClick={() => void updatePinning(record)}
                                 />
                             </Tooltip>
                         )}
-                        <Tooltip title={getRes().edit}>
+                        <Tooltip title={res.edit}>
                             <Link to={getRealRouteUrl("/article-edit?id=" + id)}>
                                 <Button
                                     type="text"
                                     size="small"
-                                    title={getRes().edit}
-                                    icon={<EditIcon style={surface.editActionIcon} />}
+                                    title={res.edit}
+                                    icon={<EditIcon style={{ color: token.colorPrimary }} />}
                                 />
                             </Link>
                         </Tooltip>
@@ -656,7 +453,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                     removeCacheDataByKey(getRealRouteUrl("/article-edit?id=" + id));
                 }}
                 canDelete={hasAction("article.delete")}
-                deleteApi={getDeleteApiUri()}
+                deleteApi="/api/admin/article/delete"
                 searchKey={searchKey}
             />
             <ArticlePinningManager
@@ -665,7 +462,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 onOpenChange={setPinningManagerOpen}
                 onItemsChange={applyPinningItems}
             />
-        </StyledArticleList>
+        </ManagementPage>
     );
 };
 

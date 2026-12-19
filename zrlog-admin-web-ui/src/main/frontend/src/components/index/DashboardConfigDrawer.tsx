@@ -1,3 +1,5 @@
+import AdminActionScope from "../../common/AdminActionScope";
+import { useAdminScreens } from "../../common/useAdminScreens";
 import { getErrorMessage } from "../../utils/error-message";
 import Switch from "@zrlog/ui/antd/Switch";
 import Input from "@zrlog/ui/antd/Input";
@@ -9,7 +11,7 @@ import AddIcon from "@zrlog/ui/icons/add";
 import ArrowUpIcon from "@zrlog/ui/icons/arrow-up";
 import ArrowDownIcon from "@zrlog/ui/icons/arrow-down";
 import SettingsIcon from "@zrlog/ui/icons/settings";
-import { Button, Collapse, Drawer, Grid, Modal, Select, Space, theme, Tabs, Typography } from "antd";
+import { Button, Collapse, Drawer, Modal, Select, Space, theme, Tabs, Typography } from "antd";
 import { AxiosInstance } from "axios";
 import { FunctionComponent, useState } from "react";
 import {
@@ -50,7 +52,7 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({ 
     const [saving, setSaving] = useState(false);
     const [tab, setTab] = useState("layout");
     const { token } = theme.useToken();
-    const screens = Grid.useBreakpoint();
+    const screens = useAdminScreens();
     const compactLayout = screens.sm !== true;
     const settingsGridColumns = compactLayout ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))";
     const drawerWidth = compactLayout ? "100vw" : 446;
@@ -346,7 +348,7 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({ 
     };
 
     return (
-        <>
+        <AdminActionScope>
             {contextHolder}
             <Button
                 aria-label={res.title}
@@ -511,7 +513,7 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({ 
                     {renderPanelSettings()}
                 </Modal>
             </Drawer>
-        </>
+        </AdminActionScope>
     );
 };
 

@@ -1,4 +1,5 @@
-import { Alert, Button, Grid, Modal, Segmented, Space, Spin } from "antd";
+import { useAdminScreens } from "../../common/useAdminScreens";
+import { Alert, Button, Modal, Segmented, Space, Spin } from "antd";
 import { useEffect, useState } from "react";
 import EyeIcon from "@zrlog/ui/icons/eye";
 import { useAxiosBaseInstance } from "../../base/AppBase";
@@ -55,7 +56,7 @@ export function HomepagePreviewDialog({
 }) {
     const res = getRes().templateConfig;
     const devices = getRes().articleEdit.publishReview;
-    const screens = Grid.useBreakpoint();
+    const screens = useAdminScreens();
     const [width, setWidth] = useState<number>();
     const viewport = width ?? (screens.md === false ? 390 : 1280);
     return (
