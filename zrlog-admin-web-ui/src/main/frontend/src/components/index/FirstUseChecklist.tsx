@@ -40,14 +40,7 @@ const FirstUseChecklist = ({ dismissing, onDismiss }: FirstUseChecklistProps) =>
     };
 
     return (
-        <section
-            aria-label={res.title}
-            style={{
-                borderTop: `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorderSecondary}`,
-                marginTop: 16,
-                paddingTop: 16,
-            }}
-        >
+        <section aria-label={res.title}>
             <div
                 style={{
                     alignItems: "center",

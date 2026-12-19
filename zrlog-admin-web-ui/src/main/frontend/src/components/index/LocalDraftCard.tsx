@@ -1,173 +1,76 @@
-import Tag from "@zrlog/ui/antd/Tag";
+import { useState } from "react";
+import { Button, Modal } from "antd";
 import Popconfirm from "@zrlog/ui/antd/Popconfirm";
+import ArrowRightIcon from "@zrlog/ui/icons/arrow-right";
 import ClearIcon from "@zrlog/ui/icons/clear";
-import EditIcon from "@zrlog/ui/icons/edit";
-import HistoryIcon from "@zrlog/ui/icons/history";
-import { Button, Card, Space, theme, Typography } from "antd";
-
 import { Link } from "react-router-dom";
-import { FunctionComponent } from "react";
-import { getLabelValueSeparator, getRealRouteUrl, getRes } from "../../utils/constants";
+import { getRealRouteUrl, getRes } from "../../utils/constants";
 import { LocalArticleCacheEntry, removeLocalArticleCacheByKey } from "../../utils/article-cache";
 import TimeAgo from "@zrlog/editor/dist/editor/TimeAgo";
+import { hasAction } from "../../utils/account-access";
 
-type LocalDraftCardProps = {
+const path = (entry: LocalArticleCacheEntry) =>
+    getRealRouteUrl(
+        "/article-edit?" +
+            (entry.article.logId && entry.article.logId > 0 ? "id=" + entry.article.logId + "&" : "") +
+            "localDraft=" +
+            encodeURIComponent(entry.key)
+    );
+export default function LocalDraftCard({
+    localDrafts,
+    onClear,
+}: {
     localDrafts: LocalArticleCacheEntry[];
     onClear: () => void;
-};
-
-const LocalDraftCard: FunctionComponent<LocalDraftCardProps> = ({ localDrafts, onClear }) => {
-    const { token } = theme.useToken();
-    const localDraft = localDrafts[0];
-    const article = localDraft?.article;
-    const localEdit = localDraft ? !localDraft.draft : false;
-    const otherDrafts = localDrafts.slice(1, 4);
-
-    const getUntitledText = (entry: LocalArticleCacheEntry) => {
-        return entry.draft
-            ? getRes().index.quickAction.localDraftUntitled
-            : getRes().index.quickAction.localEditUntitled;
-    };
-
-    const getCacheTitle = (entry: LocalArticleCacheEntry) => {
-        const title = entry.article.title?.trim();
-        return title && title.length > 0 ? title : getUntitledText(entry);
-    };
-
-    const getEditPath = (entry: LocalArticleCacheEntry) => {
-        return entry.article.logId && entry.article.logId > 0
-            ? `/article-edit?id=${entry.article.logId}&localDraft=${encodeURIComponent(entry.key)}`
-            : `/article-edit?localDraft=${encodeURIComponent(entry.key)}`;
-    };
-
-    const getClearTitle = (entry: LocalArticleCacheEntry) => {
-        return entry.draft ? getRes().index.quickAction.clearLocalDraft : getRes().index.quickAction.clearLocalEdit;
-    };
-
-    const getClearConfirm = (entry: LocalArticleCacheEntry) => {
-        return entry.draft
-            ? getRes().index.quickAction.clearLocalDraftConfirm
-            : getRes().index.quickAction.clearLocalEditConfirm;
-    };
-
-    const clearLocalDraft = (entry: LocalArticleCacheEntry) => {
-        removeLocalArticleCacheByKey(entry.key);
-        onClear();
-    };
-    const localDraftTitle = localDraft ? getCacheTitle(localDraft) : "";
-
+}) {
+    const [open, setOpen] = useState(false);
+    const r = getRes().index.quickAction;
+    const first = localDrafts[0];
+    const title = (entry: LocalArticleCacheEntry) =>
+        entry.article.title?.trim() || (entry.draft ? r.localDraftUntitled : r.localEditUntitled);
+    if (!first)
+        return hasAction("article.create") ? (
+            <Link className="board-cta" to={getRealRouteUrl("/article-edit")}>
+                {r.writeArticle}
+                <ArrowRightIcon />
+            </Link>
+        ) : null;
     return (
-        <Card
-            title={
-                <div style={{ display: "flex", alignItems: "center", gap: token.marginXS }}>
-                    <HistoryIcon />
-                    <span>
-                        {localEdit ? getRes().index.quickAction.localEdit : getRes().index.quickAction.localDraft}
-                    </span>
-                </div>
-            }
-            extra={
-                <Tag color={localEdit ? "warning" : undefined}>
-                    {localEdit ? getRes().index.quickAction.localEditTag : getRes().index.quickAction.localDraftTag}
-                </Tag>
-            }
-            bordered={false}
-            className="dashboard-card"
-        >
-            {localDraft && article ? (
-                <div style={{ display: "grid", gap: token.marginSM }}>
-                    <Typography.Text strong ellipsis={{ tooltip: localDraftTitle }}>
-                        {localDraftTitle}
-                    </Typography.Text>
-                    <Typography.Text type="secondary">
-                        {localEdit ? getRes().index.quickAction.localEditTip : getRes().index.quickAction.localDraftTip}
-                    </Typography.Text>
-                    {localDraft.updatedAt > 0 && (
-                        <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
-                            {getRes().index.quickAction.localCacheUpdatedAt}
-                            {getLabelValueSeparator()}
-                            <TimeAgo timestamp={localDraft.updatedAt} />
-                        </Typography.Text>
-                    )}
-                    {localDrafts.length > 1 && (
-                        <Typography.Text type="secondary">
-                            {getRes().index.quickAction.localCacheCount.replace("{count}", `${localDrafts.length}`)}
-                        </Typography.Text>
-                    )}
-                    <div style={{ display: "flex", gap: token.marginXS, flexWrap: "wrap" }}>
-                        <Link
-                            to={getRealRouteUrl(getEditPath(localDraft))}
-                            style={{ display: "inline-flex", width: "fit-content" }}
-                        >
-                            <Button type="primary" size="small">
-                                {getRes().index.quickAction.continueWriting}
-                            </Button>
+        <div className="board-resume">
+            <Link className="board-cta" to={path(first)}>
+                {r.continueWriting}
+                <ArrowRightIcon />
+            </Link>
+            <Link className="board-title" to={path(first)} title={title(first)}>
+                {title(first)}
+            </Link>
+            <Button type="text" onClick={() => setOpen(true)}>
+                {localDrafts.some((d) => !d.draft) ? r.localEditTag : r.localDraftTag} · {localDrafts.length}
+            </Button>
+            <Modal title={getRes().index.board.drafts} open={open} onCancel={() => setOpen(false)} footer={null}>
+                {localDrafts.map((d) => (
+                    <div className="board-draft" key={d.key}>
+                        <Link to={path(d)}>
+                            <strong>{title(d)}</strong>
+                            <small>
+                                {d.draft ? r.localDraftTag : r.localEditTag} · <TimeAgo timestamp={d.updatedAt} />
+                            </small>
                         </Link>
                         <Popconfirm
-                            title={getClearTitle(localDraft)}
-                            description={getClearConfirm(localDraft)}
-                            okText={getClearTitle(localDraft)}
+                            title={d.draft ? r.clearLocalDraftConfirm : r.clearLocalEditConfirm}
+                            okText={getRes().yes}
                             cancelText={getRes().common.cancel}
-                            onConfirm={() => clearLocalDraft(localDraft)}
+                            onConfirm={() => {
+                                removeLocalArticleCacheByKey(d.key);
+                                if (localDrafts.length === 1) setOpen(false);
+                                onClear();
+                            }}
                         >
-                            <Button icon={<ClearIcon />} size="small">
-                                {getClearTitle(localDraft)}
-                            </Button>
+                            <Button icon={<ClearIcon />} aria-label={d.draft ? r.clearLocalDraft : r.clearLocalEdit} />
                         </Popconfirm>
                     </div>
-                    {otherDrafts.length > 0 && (
-                        <div style={{ display: "grid", gap: token.marginXS }}>
-                            {otherDrafts.map((entry) => (
-                                <div
-                                    key={entry.key}
-                                    style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "space-between",
-                                        gap: token.marginSM,
-                                    }}
-                                >
-                                    <Space direction="vertical" size={0} style={{ minWidth: 0, flex: 1 }}>
-                                        <Link to={getRealRouteUrl(getEditPath(entry))}>
-                                            <Typography.Text ellipsis={{ tooltip: getCacheTitle(entry) }}>
-                                                {getCacheTitle(entry)}
-                                            </Typography.Text>
-                                        </Link>
-                                        {entry.updatedAt > 0 && (
-                                            <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM }}>
-                                                <TimeAgo timestamp={entry.updatedAt} />
-                                            </Typography.Text>
-                                        )}
-                                    </Space>
-                                    <Popconfirm
-                                        title={getClearTitle(entry)}
-                                        description={getClearConfirm(entry)}
-                                        okText={getClearTitle(entry)}
-                                        cancelText={getRes().common.cancel}
-                                        onConfirm={() => clearLocalDraft(entry)}
-                                    >
-                                        <Button icon={<ClearIcon />} size="small" title={getClearTitle(entry)} />
-                                    </Popconfirm>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            ) : (
-                <div style={{ display: "grid", gap: token.marginSM }}>
-                    <Typography.Text type="secondary">{getRes().index.quickAction.localDraftEmpty}</Typography.Text>
-                    <Link
-                        to={getRealRouteUrl("/article-edit")}
-                        style={{ display: "inline-flex", width: "fit-content" }}
-                    >
-                        <Button icon={<EditIcon />} size="small">
-                            {getRes().index.quickAction.writeArticle}
-                        </Button>
-                    </Link>
-                </div>
-            )}
-        </Card>
+                ))}
+            </Modal>
+        </div>
     );
-};
-
-export default LocalDraftCard;
+}

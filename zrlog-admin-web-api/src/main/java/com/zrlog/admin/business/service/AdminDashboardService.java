@@ -98,18 +98,56 @@ public class AdminDashboardService {
                     activityEnabled
                             ? articleService.activityDataList(executor)
                             : CompletableFuture.completedFuture(Collections.emptyList());
-            CompletableFuture.allOf(statistics, activity).join();
+            List<CompletableFuture<?>> tasks = new ArrayList<>(List.of(statistics, activity));
+            for (var item : config.getCards()) {
+                if (!ITEM_KIND_CARD.equals(item.getKind())
+                        || Boolean.FALSE.equals(item.getEnabled())) continue;
+                if ("recentArticles".equals(item.getId())) {
+                    tasks.add(loadCard(item, executor, statisticsService::recentArticles));
+                } else if ("recentComments".equals(item.getId())) {
+                    tasks.add(loadCard(item, executor, statisticsService::recentComments));
+                } else if ("statistics".equals(item.getId())
+                        && allowsDashboard(actor, AccountAction.COMMENT_MANAGE)) {
+                    tasks.add(
+                            statistics.thenAccept(
+                                    info -> {
+                                        try {
+                                            statisticsService.fillCommentTrends(info);
+                                        } catch (Exception e) {
+                                            LOGGER.log(
+                                                    Level.WARNING,
+                                                    "Failed to load comment trends",
+                                                    e);
+                                        }
+                                    }));
+                }
+            }
+            CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new)).join();
             attachCardData(
                     config,
                     statistics.join(),
                     I18nUtil.getAdminBackendStringFromRes("admin.index.welcomeTip"),
-                    Collections.singletonList(tips.get(0)),
+                    tips.isEmpty() ? List.of() : Collections.singletonList(tips.get(0)),
                     BlogBuildInfoUtil.getVersionInfo(),
                     activity.join());
             return new IndexResponse(config, getFirstUseChecklist());
         } finally {
             executor.shutdown();
         }
+    }
+
+    private CompletableFuture<Void> loadCard(
+            AdminDashboardCardResponse item, Executor executor, Callable<?> query) {
+        return CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        item.setData(query.call());
+                    } catch (Exception e) {
+                        LOGGER.log(Level.WARNING, "Dashboard query failed: " + item.getId(), e);
+                        item.setError("unavailable");
+                    }
+                },
+                executor);
     }
 
     void attachCardData(
@@ -132,6 +170,11 @@ public class AdminDashboardService {
                 item.setData(new AdminDashboardQuickActionDataResponse(statistics.getDraftCount()));
             } else if (Objects.equals("statistics", item.getId())) {
                 item.setData(statistics);
+            } else if (Objects.equals("systemInfo", item.getId())) {
+                Map<String, String> storage = new HashMap<>();
+                storage.put("usedDiskSpace", statistics.getUsedDiskSpace());
+                storage.put("usedCacheSpace", statistics.getUsedCacheSpace());
+                item.setData(storage);
             } else if (Objects.equals("activity", item.getId())) {
                 item.setData(activity);
             } else if (Objects.equals("auditTrail", item.getId())) {
@@ -175,11 +218,33 @@ public class AdminDashboardService {
         }
         AdminDashboardConfigResponse config = new AdminDashboardConfigResponse();
         config.setCards(layout.toItems(cards, pluginPanels));
-        if (actor == null || !AccountAction.SYSTEM_MANAGE.allowed(actor)) {
-            config.getCards().removeIf(item -> "auditTrail".equals(item.getId()));
-        }
+        config.getCards()
+                .removeIf(
+                        item -> {
+                            if (!ITEM_KIND_CARD.equals(item.getKind())) return false;
+                            switch (item.getId()) {
+                                case "auditTrail":
+                                case "systemInfo":
+                                    return actor == null
+                                            || !AccountAction.SYSTEM_MANAGE.allowed(actor);
+                                case "recentArticles":
+                                    return !allowsDashboard(actor, AccountAction.ARTICLE_READ);
+                                case "recentComments":
+                                    return !allowsDashboard(actor, AccountAction.COMMENT_MANAGE)
+                                            || !allowsDashboard(actor, AccountAction.ARTICLE_READ);
+                                default:
+                                    return false;
+                            }
+                        });
         layout.fillRefreshConfig(config, savedConfig);
         return config;
+    }
+
+    private static boolean allowsDashboard(AccountAccess actor, AccountAction action) {
+        return actor != null
+                && actor.isAdministrator()
+                && AccountAction.DASHBOARD_READ.allowed(actor)
+                && action.allowed(actor);
     }
 
     public AdminDashboardConfigResponse saveConfig(

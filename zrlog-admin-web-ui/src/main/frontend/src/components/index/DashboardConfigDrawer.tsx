@@ -6,13 +6,13 @@ import { useUiMessage } from "@zrlog/ui/feedback";
 import DeleteIcon from "@zrlog/ui/icons/delete";
 import MenuIcon from "@zrlog/ui/icons/menu";
 import AddIcon from "@zrlog/ui/icons/add";
-import HelpIcon from "@zrlog/ui/icons/help";
+import ArrowUpIcon from "@zrlog/ui/icons/arrow-up";
+import ArrowDownIcon from "@zrlog/ui/icons/arrow-down";
 import SettingsIcon from "@zrlog/ui/icons/settings";
-import { Button, Collapse, Drawer, Grid, Modal, Select, Space, theme, Tooltip, Typography } from "antd";
+import { Button, Collapse, Drawer, Grid, Modal, Select, Space, theme, Tabs, Typography } from "antd";
 import { AxiosInstance } from "axios";
-import { FunctionComponent, useEffect, useMemo, useRef, useState } from "react";
+import { FunctionComponent, useState } from "react";
 import {
-    AdminDashboardCardConfig,
     AdminDashboardConfig,
     AdminDashboardLayoutItem,
     AdminDashboardPluginPanelConfig,
@@ -21,47 +21,13 @@ import {
 } from "../../type";
 import { getRes } from "../../utils/constants";
 
+import { defaultOrder, defaultPanel, normalizeConfig, panelEnabled, toPanelConfig } from "./dashboard-layout";
+
 type DashboardConfigDrawerProps = {
     axiosInstance: AxiosInstance;
     config: AdminDashboardConfig;
-    subtle?: boolean;
     onSaved: (data: IndexData) => void;
 };
-
-type LayoutItem =
-    | { type: "card"; card: AdminDashboardCardConfig }
-    | { type: "plugin"; panel: AdminDashboardPluginPanelConfig };
-type DragPayload = { source: "enabled" | "disabled"; index: number };
-
-const sortValue = (item: { sort?: number; order?: number }, index: number) => item.sort ?? item.order ?? index * 10;
-const sortBySort = <T extends { sort?: number; order?: number }>(items: T[] = []) =>
-    [...items].sort((a, b) => sortValue(a, 0) - sortValue(b, 0));
-const panelEnabled = (panel: AdminDashboardPluginPanelConfig) => panel.enabled !== false;
-const randomSuffix = () => Math.random().toString(36).slice(2, 6);
-const buildPluginId = () => `plugin-${randomSuffix()}`;
-const toPanelConfig = (panel: AdminDashboardPluginPanelConfig): AdminDashboardPluginPanelConfig => ({
-    id: panel.id || buildPluginId(),
-    enabled: panel.enabled,
-    type: panel.type,
-    pluginName: panel.pluginName,
-    title: panel.title,
-    surfaceUrl: panel.surfaceUrl,
-    actionUrl: panel.actionUrl,
-    viewUrl: panel.viewUrl,
-    maxItems: panel.maxItems,
-    height: panel.height,
-    sort: panel.sort,
-    order: panel.order,
-});
-
-const defaultPanel = (sort: number): AdminDashboardPluginPanelConfig => ({
-    id: buildPluginId(),
-    enabled: true,
-    type: "surface",
-    maxItems: 5,
-    height: 360,
-    sort,
-});
 
 const moveItem = <T,>(items: T[], fromIndex: number, toIndex: number) => {
     if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0) {
@@ -72,171 +38,67 @@ const moveItem = <T,>(items: T[], fromIndex: number, toIndex: number) => {
     next.splice(toIndex, 0, removed);
     return next;
 };
-const insertItem = <T,>(items: T[], item: T, index: number) => {
-    const next = [...items];
-    next.splice(index, 0, item);
-    return next;
-};
-
-const splitItems = (items: AdminDashboardLayoutItem[] = []) => {
-    const cards = items
-        .filter((item): item is Extract<AdminDashboardLayoutItem, { kind: "card" }> => item.kind === "card")
-        .map((item) => ({ id: item.id, enabled: item.enabled, sort: item.sort, title: item.title, data: item.data }));
-    const panels = items
-        .filter((item): item is Extract<AdminDashboardLayoutItem, { kind: "plugin" }> => item.kind === "plugin")
-        .map((item) => ({
-            id: item.id,
-            enabled: item.enabled,
-            type: item.type,
-            pluginName: item.pluginName,
-            title: item.title,
-            surfaceUrl: item.surfaceUrl,
-            actionUrl: item.actionUrl,
-            viewUrl: item.viewUrl,
-            maxItems: item.maxItems,
-            height: item.height,
-            sort: item.sort,
-            order: item.order,
-            data: item.data,
-        }));
-    return { cards, panels };
-};
-
-const buildItems = (
-    cards: AdminDashboardCardConfig[],
-    panels: AdminDashboardPluginPanelConfig[]
-): AdminDashboardLayoutItem[] => {
-    const items: AdminDashboardLayoutItem[] = [
-        ...cards.map((card) => ({ kind: "card" as const, ...card })),
-        ...panels.map((panel) => ({ kind: "plugin" as const, ...panel })),
-    ];
-    return items.sort((a, b) => sortValue(a, 0) - sortValue(b, 0));
-};
-
-const normalizeConfig = (value: AdminDashboardConfig): AdminDashboardConfig => {
-    const { cards: savedCards, panels: savedPanels } = splitItems(value.cards);
-    const welcomeCard = savedCards.find((card) => card.id === "welcome") || { id: "welcome", enabled: true, sort: 0 };
-    const cards = sortBySort(savedCards.filter((card) => card.id !== "pluginPanels" && card.id !== "welcome"));
-    const panels = sortBySort(savedPanels);
-    const enabledPanels = panels.filter(panelEnabled);
-    const disabledPanels = panels.filter((panel) => !panelEnabled(panel));
-    const layoutItems: LayoutItem[] = [
-        ...cards.map((card) => ({ type: "card" as const, card })),
-        ...enabledPanels.map((panel) => ({ type: "plugin" as const, panel })),
-    ].sort(
-        (a, b) =>
-            sortValue(a.type === "card" ? a.card : a.panel, 0) - sortValue(b.type === "card" ? b.card : b.panel, 0)
-    );
-
-    const normalizedCards = cards.map((card) => {
-        const index = layoutItems.findIndex((item) => item.type === "card" && item.card.id === card.id);
-        return { ...card, sort: (index + 1) * 10 };
-    });
-    const normalizedEnabledPanels = enabledPanels.map((panel) => {
-        const index = layoutItems.findIndex((item) => item.type === "plugin" && item.panel === panel);
-        return { ...toPanelConfig(panel), sort: (index + 1) * 10 };
-    });
-    const normalizedDisabledPanels = disabledPanels.map((panel, index) => {
-        return { ...toPanelConfig(panel), sort: (index + 1) * 10 };
-    });
-
-    return {
-        autoRefreshEnabled: value.autoRefreshEnabled === true,
-        autoRefreshIntervalSeconds:
-            value.autoRefreshIntervalSeconds && value.autoRefreshIntervalSeconds >= 10
-                ? value.autoRefreshIntervalSeconds
-                : 60,
-        cards: buildItems(
-            [{ ...welcomeCard, enabled: true, sort: 0 }, ...normalizedCards],
-            [...normalizedEnabledPanels, ...normalizedDisabledPanels]
-        ),
-    };
-};
-
-const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
-    axiosInstance,
-    config,
-    subtle,
-    onSaved,
-}) => {
+const fixed = (item: AdminDashboardLayoutItem) =>
+    item.kind === "card" && ["welcome", "localDraft", "statistics"].includes(item.id);
+const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({ axiosInstance, config, onSaved }) => {
     const [open, setOpen] = useState(false);
     const [panelSettingsOpen, setPanelSettingsOpen] = useState(false);
     const [selectedPanel, setSelectedPanel] = useState<AdminDashboardPluginPanelConfig>();
     const [editingPanelId, setEditingPanelId] = useState<string>();
     const [addingPanel, setAddingPanel] = useState(false);
     const [draftConfig, setDraftConfig] = useState<AdminDashboardConfig>(() => normalizeConfig(config));
-    const skipAutoSaveRef = useRef(false);
-    const dirtyRef = useRef(false);
-    const autoSaveTimerRef = useRef<number>();
+    const [saving, setSaving] = useState(false);
+    const [tab, setTab] = useState("layout");
     const { token } = theme.useToken();
     const screens = Grid.useBreakpoint();
     const compactLayout = screens.sm !== true;
-    const configGridColumns = screens.lg ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)";
     const settingsGridColumns = compactLayout ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))";
-    const drawerWidth = compactLayout ? "100vw" : 760;
+    const drawerWidth = compactLayout ? "100vw" : 446;
     const panelSettingsWidth = compactLayout ? "calc(100vw - 32px)" : 640;
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 1 });
     const res = getRes().index.dashboardConfig;
 
-    useEffect(() => {
-        if (open) {
-            skipAutoSaveRef.current = true;
-            setDraftConfig(normalizeConfig(config));
-            setSelectedPanel(undefined);
-            setEditingPanelId(undefined);
-            setAddingPanel(false);
-            setPanelSettingsOpen(false);
-        }
-    }, [open]);
-
-    const { cards: draftCards, panels: draftPanels } = useMemo(
-        () => splitItems(draftConfig.cards),
-        [draftConfig.cards]
+    const text = getRes().index.board;
+    const layoutItems = draftConfig.cards.filter((item) => !fixed(item));
+    const topItems = draftConfig.cards.filter((item) => fixed(item) && item.id !== "welcome");
+    const panels = draftConfig.cards.filter(
+        (item): item is Extract<AdminDashboardLayoutItem, { kind: "plugin" }> => item.kind === "plugin"
     );
-    const welcomeCard = useMemo(
-        () => draftCards.find((card) => card.id === "welcome") || { id: "welcome", enabled: true, sort: 0 },
-        [draftCards]
-    );
-    const sortedCards = useMemo(
-        () => sortBySort(draftCards).filter((card) => card.id !== "pluginPanels" && card.id !== "welcome"),
-        [draftCards]
-    );
-    const enabledCards = sortedCards.filter((card) => card.enabled !== false);
-    const disabledCards = sortedCards.filter((card) => card.enabled === false);
-    const sortedPanels = useMemo(() => sortBySort(draftPanels), [draftPanels]);
-    const enabledPanels = sortedPanels.filter(panelEnabled);
-    const disabledPanels = sortedPanels.filter((panel) => !panelEnabled(panel));
-    const layoutItems = useMemo<LayoutItem[]>(
-        () =>
-            [
-                ...enabledCards.map((card) => ({ type: "card" as const, card })),
-                ...enabledPanels.map((panel) => ({ type: "plugin" as const, panel })),
-            ].sort(
-                (a, b) =>
-                    sortValue(a.type === "card" ? a.card : a.panel, 0) -
-                    sortValue(b.type === "card" ? b.card : b.panel, 0)
-            ),
-        [enabledCards, enabledPanels]
-    );
-    const disabledItems = useMemo<LayoutItem[]>(
-        () =>
-            [
-                ...disabledCards.map((card) => ({ type: "card" as const, card })),
-                ...disabledPanels.map((panel) => ({ type: "plugin" as const, panel })),
-            ].sort(
-                (a, b) =>
-                    sortValue(a.type === "card" ? a.card : a.panel, 0) -
-                    sortValue(b.type === "card" ? b.card : b.panel, 0)
-            ),
-        [disabledCards, disabledPanels]
-    );
-
+    const updateCards = (cards: AdminDashboardLayoutItem[]) =>
+        setDraftConfig((prev) => ({ ...prev, cards: cards.map((item, i) => ({ ...item, sort: i * 10 })) }));
+    const reorder = (from: number, to: number) => {
+        if (
+            !Number.isInteger(from) ||
+            from < 0 ||
+            to < 0 ||
+            from >= layoutItems.length ||
+            to >= layoutItems.length ||
+            from === to
+        )
+            return;
+        updateCards([...draftConfig.cards.filter(fixed), ...moveItem(layoutItems, from, to)]);
+    };
+    const reset = () => {
+        const position = (c: AdminDashboardLayoutItem) =>
+            c.kind === "card" ? defaultOrder.indexOf(c.id) : defaultOrder.length;
+        updateCards(
+            draftConfig.cards
+                .map((c) => (c.kind === "card" ? { ...c, enabled: true } : c))
+                .sort((a, b) => position(a) - position(b))
+        );
+        setDraftConfig((prev) => ({ ...prev, autoRefreshEnabled: false, autoRefreshIntervalSeconds: 60 }));
+    };
     const persistConfig = async (configToSave: AdminDashboardConfig) => {
-        const { panels } = splitItems(configToSave.cards);
-        if (panels.some((panel) => panelEnabled(panel) && !panel.pluginName?.trim())) {
+        if (
+            panels.some(
+                (panel) => panelEnabled(panel) && !panel.pluginName?.trim() && !panel.viewUrl && !panel.surfaceUrl
+            )
+        ) {
+            messageApi.error(res.pluginNameTip);
             return;
         }
         const values = normalizeConfig(configToSave);
+        setSaving(true);
         try {
             const { data: result } = await axiosInstance.post<ApiResponse<AdminDashboardConfig>>(
                 "/api/admin/index/config",
@@ -252,36 +114,14 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
                 return;
             }
             onSaved(data.data);
+            setOpen(false);
             messageApi.success(result.message || getRes().common.operationCompleted);
         } catch (error) {
             messageApi.error(getErrorMessage(error, getRes().error.requestFailed));
+        } finally {
+            setSaving(false);
         }
     };
-
-    useEffect(() => {
-        if (!open) {
-            return;
-        }
-        if (skipAutoSaveRef.current) {
-            skipAutoSaveRef.current = false;
-            return;
-        }
-        if (!dirtyRef.current) {
-            return;
-        }
-        if (autoSaveTimerRef.current) {
-            window.clearTimeout(autoSaveTimerRef.current);
-        }
-        autoSaveTimerRef.current = window.setTimeout(() => {
-            dirtyRef.current = false;
-            persistConfig(draftConfig);
-        }, 600);
-        return () => {
-            if (autoSaveTimerRef.current) {
-                window.clearTimeout(autoSaveTimerRef.current);
-            }
-        };
-    }, [draftConfig, open]);
 
     const cardName = (id: string) => {
         const names: Record<string, string> = res.cardName;
@@ -300,127 +140,12 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
         panel.id ||
         res.pluginPanels;
 
-    const panelDescription = (panel: AdminDashboardPluginPanelConfig) =>
-        (panel.data as { description?: string } | undefined)?.description ||
-        panel.title ||
-        panel.pluginName ||
-        panel.id ||
-        "";
-
-    const layoutItemKey = (item: LayoutItem) =>
-        item.type === "card" ? `card:${item.card.id}` : `plugin:${item.panel.id}`;
-
-    const parseDragPayload = (value: string): DragPayload | undefined => {
-        try {
-            const payload = JSON.parse(value);
-            if ((payload.source === "enabled" || payload.source === "disabled") && typeof payload.index === "number") {
-                return payload;
-            }
-        } catch (e) {
-            return undefined;
-        }
-        return undefined;
-    };
-
-    const applyDashboardItems = (nextEnabledItems: LayoutItem[], nextDisabledItems: LayoutItem[] = disabledItems) => {
-        dirtyRef.current = true;
-        setDraftConfig((prev) => ({
-            ...prev,
-            cards: (() => {
-                const { cards, panels } = splitItems(prev.cards);
-                const enabledIndexes = new Map(nextEnabledItems.map((item, index) => [layoutItemKey(item), index]));
-                const disabledIndexes = new Map(nextDisabledItems.map((item, index) => [layoutItemKey(item), index]));
-                const nextCards: AdminDashboardCardConfig[] = [
-                    { ...(cards.find((card) => card.id === "welcome") || { id: "welcome" }), enabled: true, sort: 0 },
-                    ...cards
-                        .filter((card) => card.id !== "pluginPanels" && card.id !== "welcome")
-                        .map((card) => {
-                            const enabledIndex = enabledIndexes.get(`card:${card.id}`);
-                            const disabledIndex = disabledIndexes.get(`card:${card.id}`);
-                            if (enabledIndex !== undefined) {
-                                return { ...card, enabled: true, sort: (enabledIndex + 1) * 10 };
-                            }
-                            if (disabledIndex !== undefined) {
-                                return { ...card, enabled: false, sort: (disabledIndex + 1) * 10 };
-                            }
-                            return card;
-                        }),
-                ];
-                const nextPanels = panels.map((panel) => {
-                    const enabledIndex = enabledIndexes.get(`plugin:${panel.id}`);
-                    const disabledIndex = disabledIndexes.get(`plugin:${panel.id}`);
-                    if (enabledIndex !== undefined) {
-                        return { ...panel, enabled: true, sort: (enabledIndex + 1) * 10 };
-                    }
-                    if (disabledIndex !== undefined) {
-                        return { ...panel, enabled: false, sort: (disabledIndex + 1) * 10 };
-                    }
-                    return panel;
-                });
-                return buildItems(nextCards, nextPanels);
-            })(),
-        }));
-    };
-
-    const updateRefreshConfig = (
-        patch: Partial<Pick<AdminDashboardConfig, "autoRefreshEnabled" | "autoRefreshIntervalSeconds">>
-    ) => {
-        dirtyRef.current = true;
-        setDraftConfig((prev) => ({
-            ...prev,
-            ...patch,
-        }));
-    };
-
-    const applyEnabledDrop = (payload: DragPayload | undefined, targetIndex: number) => {
-        if (!payload) {
-            return;
-        }
-        if (payload.source === "enabled") {
-            applyDashboardItems(moveItem(layoutItems, payload.index, targetIndex));
-            return;
-        }
-        const item = disabledItems[payload.index];
-        if (!item) {
-            return;
-        }
-        applyDashboardItems(
-            insertItem(layoutItems, item, targetIndex),
-            disabledItems.filter((_, index) => index !== payload.index)
-        );
-    };
-
-    const applyDisabledDrop = (payload: DragPayload | undefined, targetIndex = disabledItems.length) => {
-        if (!payload) {
-            return;
-        }
-        if (payload.source === "disabled") {
-            applyDashboardItems(layoutItems, moveItem(disabledItems, payload.index, targetIndex));
-            return;
-        }
-        const item = layoutItems[payload.index];
-        if (!item) {
-            return;
-        }
-        applyDashboardItems(
-            layoutItems.filter((_, index) => index !== payload.index),
-            insertItem(disabledItems, item, targetIndex)
-        );
-    };
-
     const updateSelectedPanel = (patch: Partial<AdminDashboardPluginPanelConfig>) => {
         setSelectedPanel((current) => (current ? { ...current, ...patch } : current));
     };
 
     const removePanel = (panel: AdminDashboardPluginPanelConfig) => {
-        dirtyRef.current = true;
-        setDraftConfig((prev) => ({
-            ...prev,
-            cards: buildItems(
-                splitItems(prev.cards).cards,
-                splitItems(prev.cards).panels.filter((item) => item.id !== panel.id)
-            ),
-        }));
+        updateCards(draftConfig.cards.filter((item) => item.kind !== "plugin" || item.id !== panel.id));
         setPanelSettingsOpen(false);
         setSelectedPanel(undefined);
         setEditingPanelId(undefined);
@@ -429,7 +154,7 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
 
     const addPanel = () => {
         const maxSort = layoutItems.reduce((max, item) => {
-            const sort = item.type === "card" ? item.card.sort : item.panel.sort;
+            const sort = item.sort;
             return Math.max(max, sort || 0);
         }, 0);
         const panel = defaultPanel(maxSort + 10);
@@ -457,22 +182,12 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
         if (!selectedPanel) {
             return;
         }
-        const panel = toPanelConfig(selectedPanel);
-        dirtyRef.current = true;
-        if (addingPanel) {
-            setDraftConfig((prev) => ({
-                ...prev,
-                cards: buildItems(splitItems(prev.cards).cards, [...splitItems(prev.cards).panels, panel]),
-            }));
-        } else {
-            setDraftConfig((prev) => ({
-                ...prev,
-                cards: buildItems(
-                    splitItems(prev.cards).cards,
-                    splitItems(prev.cards).panels.map((item) => (item.id === editingPanelId ? panel : item))
-                ),
-            }));
-        }
+        const panel = { kind: "plugin" as const, ...toPanelConfig(selectedPanel) };
+        updateCards(
+            addingPanel
+                ? [...draftConfig.cards, panel]
+                : draftConfig.cards.map((item) => (item.kind === "plugin" && item.id === editingPanelId ? panel : item))
+        );
         closePanelSettings();
     };
 
@@ -480,164 +195,64 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
         if (!selectedPanel) {
             return;
         }
-        if (addingPanel) {
-            closePanelSettings();
-            return;
-        }
         removePanel(selectedPanel);
     };
 
-    const itemStyle = {
-        border: `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`,
-        borderRadius: token.borderRadius,
-        padding: token.paddingSM,
-        background: token.colorBgContainer,
-    };
-    const dropZoneStyle = {
-        border: `${token.lineWidth}px dashed ${token.colorBorderSecondary}`,
-        borderRadius: token.borderRadius,
-        padding: token.paddingSM,
-        minHeight: 56,
-    };
-
-    const dragHandle = (
-        <MenuIcon
-            style={{
-                color: token.colorTextTertiary,
-                cursor: "grab",
-                lineHeight: 1,
-            }}
-        />
-    );
-
-    const renderLayoutItem = (item: LayoutItem, index: number) => {
-        const isCard = item.type === "card";
-        const title = isCard ? cardName(item.card.id) : panelName(item.panel);
+    const renderRow = (item: AdminDashboardLayoutItem, index: number, sortable: boolean) => {
+        const label = item.kind === "card" ? cardName(item.id) : panelName(item);
+        const itemKey = item.kind + ":" + item.id;
         return (
             <div
-                key={
-                    isCard
-                        ? `card-${item.card.id}`
-                        : `plugin-${item.panel.id || item.panel.pluginName || item.panel.sort || index}`
-                }
-                draggable
-                onDragStart={(event) => {
-                    event.dataTransfer.setData("dashboardConfigItem", JSON.stringify({ source: "enabled", index }));
+                key={itemKey}
+                className="board-setting"
+                style={{ borderBottom: "1px solid " + token.colorSplit }}
+                draggable={sortable}
+                onDragStart={(e) => {
+                    if (sortable) e.dataTransfer.setData("dashboardConfigItem", String(index));
                 }}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                    event.preventDefault();
-                    const payload = parseDragPayload(event.dataTransfer.getData("dashboardConfigItem"));
-                    applyEnabledDrop(payload, index);
+                onDragOver={(e) => {
+                    if (sortable) e.preventDefault();
                 }}
-                style={{
-                    ...itemStyle,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: token.marginSM,
+                onDrop={(e) => {
+                    if (sortable) {
+                        e.preventDefault();
+                        const pos = e.dataTransfer.getData("dashboardConfigItem");
+                        if (pos) reorder(Number(pos), index);
+                    }
                 }}
             >
-                <Space>
-                    {dragHandle}
-                    <Typography.Text>{title}</Typography.Text>
-                </Space>
-                <Space>
-                    <Tooltip title={isCard ? cardDescription(item.card.id) : panelDescription(item.panel)}>
-                        <Button type="text" icon={<HelpIcon />} />
-                    </Tooltip>
-                    {!isCard && (
-                        <Tooltip title={res.pluginPanels}>
-                            <Button type="text" icon={<SettingsIcon />} onClick={() => openPanelSettings(item.panel)} />
-                        </Tooltip>
-                    )}
-                </Space>
+                {sortable && <MenuIcon style={{ color: token.colorTextTertiary, cursor: "grab" }} />}
+                <span title={item.kind === "card" ? cardDescription(item.id) : label}>{label}</span>
+                {sortable && (
+                    <>
+                        <Button
+                            type="text"
+                            size="small"
+                            aria-label={text.up + " " + label}
+                            disabled={!index}
+                            icon={<ArrowUpIcon />}
+                            onClick={() => reorder(index, index - 1)}
+                        />
+                        <Button
+                            type="text"
+                            size="small"
+                            aria-label={text.down + " " + label}
+                            disabled={index === layoutItems.length - 1}
+                            icon={<ArrowDownIcon />}
+                            onClick={() => reorder(index, index + 1)}
+                        />
+                    </>
+                )}
+                <Switch
+                    aria-label={label}
+                    checked={item.enabled !== false}
+                    onChange={(enabled) =>
+                        updateCards(draftConfig.cards.map((c) => (c === item ? { ...c, enabled } : c)))
+                    }
+                />
             </div>
         );
     };
-
-    const renderWelcomeItem = () => (
-        <div
-            style={{
-                ...itemStyle,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: token.marginSM,
-            }}
-        >
-            <Typography.Text>{cardName(welcomeCard.id)}</Typography.Text>
-            <Space>
-                <Tooltip title={cardDescription(welcomeCard.id)}>
-                    <Button type="text" icon={<HelpIcon />} />
-                </Tooltip>
-            </Space>
-        </div>
-    );
-
-    const renderAddPanelItem = () => (
-        <Button
-            type="dashed"
-            icon={<AddIcon />}
-            onClick={addPanel}
-            style={{
-                width: "100%",
-                height: "100%",
-                minHeight: 48,
-                borderRadius: token.borderRadius,
-                borderColor: token.colorBorderSecondary,
-                boxShadow: "none",
-                color: token.colorTextSecondary,
-            }}
-        >
-            {res.addPluginPanel}
-        </Button>
-    );
-
-    const renderDisabledItem = (item: LayoutItem, index: number) => {
-        const isCard = item.type === "card";
-        const title = isCard ? cardName(item.card.id) : panelName(item.panel);
-        return (
-            <div
-                key={
-                    isCard
-                        ? `disabled-card-${item.card.id}`
-                        : `disabled-plugin-${item.panel.id || item.panel.pluginName || item.panel.sort || index}`
-                }
-                draggable
-                onDragStart={(event) => {
-                    event.dataTransfer.setData("dashboardConfigItem", JSON.stringify({ source: "disabled", index }));
-                }}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                    event.preventDefault();
-                    const payload = parseDragPayload(event.dataTransfer.getData("dashboardConfigItem"));
-                    applyDisabledDrop(payload, index);
-                }}
-                style={{
-                    ...itemStyle,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: token.marginSM,
-                }}
-            >
-                <Space>
-                    {dragHandle}
-                    <Typography.Text>{title}</Typography.Text>
-                </Space>
-                <Space>
-                    <Tooltip title={isCard ? cardDescription(item.card.id) : panelDescription(item.panel)}>
-                        <Button type="text" icon={<HelpIcon />} />
-                    </Tooltip>
-                    {!isCard && (
-                        <Button type="text" icon={<SettingsIcon />} onClick={() => openPanelSettings(item.panel)} />
-                    )}
-                </Space>
-            </div>
-        );
-    };
-
     const renderPanelSettings = () => {
         if (!selectedPanel) {
             return null;
@@ -733,100 +348,126 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
     return (
         <>
             {contextHolder}
-            <Tooltip title={res.entry}>
-                <Button
-                    icon={<SettingsIcon />}
-                    aria-label={res.entry}
-                    type={subtle ? "text" : "default"}
-                    style={subtle ? { color: "inherit" } : undefined}
-                    onClick={() => setOpen(true)}
-                />
-            </Tooltip>
+            <Button
+                aria-label={res.title}
+                icon={<SettingsIcon />}
+                onClick={() => {
+                    setDraftConfig(normalizeConfig(config));
+                    setTab("layout");
+                    setOpen(true);
+                }}
+            >
+                {!compactLayout && res.entry}
+            </Button>
             <Drawer
                 title={res.title}
                 open={open}
                 width={drawerWidth}
+                closable={{ placement: "end" }}
                 onClose={() => {
-                    setOpen(false);
-                    closePanelSettings();
+                    if (!saving) {
+                        setOpen(false);
+                        closePanelSettings();
+                    }
                 }}
+                footer={
+                    <div className="board-settings-footer">
+                        <Button type="text" disabled={saving} onClick={reset}>
+                            {text.defaults}
+                        </Button>
+                        <Button onClick={() => setOpen(false)} disabled={saving}>
+                            {getRes().common.cancel}
+                        </Button>
+                        <Button type="primary" loading={saving} onClick={() => void persistConfig(draftConfig)}>
+                            {getRes().common.save}
+                        </Button>
+                    </div>
+                }
             >
-                <Typography.Title level={5}>{res.autoRefresh}</Typography.Title>
-                <div
-                    style={{
-                        ...itemStyle,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: token.marginSM,
-                        flexWrap: "wrap",
-                        marginBottom: token.marginLG,
-                    }}
-                >
-                    <Space>
-                        <Switch
-                            checked={draftConfig.autoRefreshEnabled === true}
-                            onChange={(autoRefreshEnabled) => updateRefreshConfig({ autoRefreshEnabled })}
-                        />
-                        <Typography.Text>{res.autoRefreshState}</Typography.Text>
-                    </Space>
-                    <Space>
-                        <Typography.Text type="secondary">{res.autoRefreshInterval}</Typography.Text>
-                        <InputNumber
-                            min={10}
-                            value={draftConfig.autoRefreshIntervalSeconds || 60}
-                            disabled={draftConfig.autoRefreshEnabled !== true}
-                            onChange={(autoRefreshIntervalSeconds) =>
-                                updateRefreshConfig({ autoRefreshIntervalSeconds: autoRefreshIntervalSeconds ?? 60 })
-                            }
-                        />
-                        <Typography.Text type="secondary">{res.autoRefreshIntervalUnit}</Typography.Text>
-                    </Space>
-                </div>
-                <Typography.Title level={5}>{res.cards}</Typography.Title>
-                <div
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                        event.preventDefault();
-                        const payload = parseDragPayload(event.dataTransfer.getData("dashboardConfigItem"));
-                        applyEnabledDrop(payload, layoutItems.length);
-                    }}
-                    style={{
-                        ...dropZoneStyle,
-                        display: "grid",
-                        gridTemplateColumns: configGridColumns,
-                        gap: token.marginSM,
-                    }}
-                >
-                    {renderWelcomeItem()}
-                    {layoutItems.map(renderLayoutItem)}
-                    {renderAddPanelItem()}
-                </div>
-                <Typography.Title level={5} style={{ marginTop: token.marginLG }}>
-                    {res.disabledPanels}
-                </Typography.Title>
-                <div
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                        event.preventDefault();
-                        const payload = parseDragPayload(event.dataTransfer.getData("dashboardConfigItem"));
-                        applyDisabledDrop(payload);
-                    }}
-                    style={{
-                        ...dropZoneStyle,
-                        display: "grid",
-                        gridTemplateColumns: configGridColumns,
-                        gap: token.marginSM,
-                    }}
-                >
-                    {disabledItems.length > 0 ? (
-                        disabledItems.map(renderDisabledItem)
-                    ) : (
-                        <Typography.Text type="secondary">{res.disabledEmpty}</Typography.Text>
-                    )}
-                </div>
+                <fieldset style={{ padding: 0, border: 0, margin: 0, minWidth: 0 }} disabled={saving}>
+                    <Tabs
+                        tabBarGutter={compactLayout ? 18 : undefined}
+                        activeKey={tab}
+                        onChange={setTab}
+                        items={[
+                            {
+                                key: "layout",
+                                label: res.cards,
+                                children: (
+                                    <>
+                                        <Typography.Text type="secondary">{text.top}</Typography.Text>
+                                        {topItems.map((item, index) => renderRow(item, index, false))}
+                                        <div style={{ marginTop: 24 }}>
+                                            <Typography.Text type="secondary">{text.content}</Typography.Text>
+                                        </div>
+                                        {layoutItems.map((item, index) => renderRow(item, index, true))}
+                                    </>
+                                ),
+                            },
+                            {
+                                key: "plugins",
+                                label: res.pluginPanels,
+                                children: (
+                                    <>
+                                        {panels.map((panel) => (
+                                            <div className="board-setting" key={panel.id}>
+                                                <span>{panelName(panel)}</span>
+                                                <Button
+                                                    icon={<SettingsIcon />}
+                                                    onClick={() => openPanelSettings(panel)}
+                                                >
+                                                    {res.entry}
+                                                </Button>
+                                            </div>
+                                        ))}
+                                        <Button onClick={addPanel} icon={<AddIcon />}>
+                                            {res.addPluginPanel}
+                                        </Button>
+                                    </>
+                                ),
+                            },
+                            {
+                                key: "refresh",
+                                label: res.autoRefresh,
+                                children: (
+                                    <>
+                                        <div className="board-setting">
+                                            <span>{res.autoRefreshState}</span>
+                                            <Switch
+                                                aria-label={res.autoRefreshState}
+                                                checked={!!draftConfig.autoRefreshEnabled}
+                                                onChange={(autoRefreshEnabled) =>
+                                                    setDraftConfig((prev) => ({ ...prev, autoRefreshEnabled }))
+                                                }
+                                            />
+                                        </div>
+                                        <div className="board-setting">
+                                            <span>{res.autoRefreshInterval}</span>
+                                            <InputNumber
+                                                aria-label={res.autoRefreshInterval}
+                                                min={10}
+                                                precision={0}
+                                                value={draftConfig.autoRefreshIntervalSeconds}
+                                                disabled={!draftConfig.autoRefreshEnabled}
+                                                onChange={(n) =>
+                                                    setDraftConfig((prev) => ({
+                                                        ...prev,
+                                                        autoRefreshIntervalSeconds: n ?? 60,
+                                                    }))
+                                                }
+                                            />
+                                            {res.autoRefreshIntervalUnit}
+                                        </div>
+                                    </>
+                                ),
+                            },
+                        ]}
+                    />
+                </fieldset>
                 <Modal
-                    title={selectedPanel ? panelName(selectedPanel) : res.pluginPanels}
+                    title={
+                        addingPanel ? res.addPluginPanel : selectedPanel ? panelName(selectedPanel) : res.pluginPanels
+                    }
                     open={panelSettingsOpen}
                     width={panelSettingsWidth}
                     onCancel={closePanelSettings}
@@ -835,16 +476,19 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
                             style={{
                                 display: "flex",
                                 flexDirection: compactLayout ? "column-reverse" : "row",
-                                justifyContent: "space-between",
+                                justifyContent: addingPanel ? "flex-end" : "space-between",
                                 gap: token.marginSM,
                             }}
                         >
-                            <Button
-                                danger
-                                icon={<DeleteIcon />}
-                                style={{ alignSelf: "flex-start", flexShrink: 0 }}
-                                onClick={removeSelectedPanel}
-                            />
+                            {!addingPanel && (
+                                <Button
+                                    danger
+                                    aria-label={getRes().common.delete}
+                                    icon={<DeleteIcon />}
+                                    style={{ alignSelf: "flex-start", flexShrink: 0 }}
+                                    onClick={removeSelectedPanel}
+                                />
+                            )}
                             <Space
                                 direction={compactLayout ? "vertical" : "horizontal"}
                                 style={{ width: compactLayout ? "100%" : undefined }}
@@ -858,7 +502,7 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
                                     disabled={panelEnabled(selectedPanel || {}) && !selectedPanel?.pluginName?.trim()}
                                     onClick={applyPanelSettings}
                                 >
-                                    {getRes().yes}
+                                    {res.apply}
                                 </Button>
                             </Space>
                         </div>

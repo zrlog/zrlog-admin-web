@@ -5,6 +5,8 @@ import com.hibegin.common.dao.dto.PageData;
 import com.hibegin.common.dao.dto.PageRequest;
 import com.zrlog.admin.data.dto.CommentCounts;
 import com.zrlog.admin.data.dto.CommentDTO;
+import com.zrlog.admin.data.dto.CommentPeriod;
+import com.zrlog.admin.data.dto.DashboardComment;
 import com.zrlog.data.exception.DAOException;
 import com.zrlog.data.repository.CommentRepository;
 import com.zrlog.data.util.DateValueFormatUtils;
@@ -50,6 +52,25 @@ public class AdminCommentRepository extends CommentRepository {
                                             e.getCommTime(), "yyyy-MM-dd HH:mm:ss"));
                         });
         return commentDTOPageData;
+    }
+
+    /** A read-only excerpt. Loading the dashboard must never mark comments as read. */
+    public List<DashboardComment> recentForDashboard() throws SQLException {
+        return queryList(
+                "select c.commentId as id,c.userName,substr(c.userComment,1,180) as excerpt,"
+                        + "c.commTime as posted,c.have_read as readFlag,l.title from "
+                        + tableName
+                        + " c left join log l on c.logId=l.logId order by c.commTime desc,c.commentId desc limit 3",
+                DashboardComment.class);
+    }
+
+    public List<CommentPeriod> recentCounts(String since) throws SQLException {
+        return queryList(
+                "select substr(commTime,1,13) as bucket,count(1) as amount from "
+                        + tableName
+                        + " where commTime>=? group by substr(commTime,1,13)",
+                CommentPeriod.class,
+                since);
     }
 
     public CommentCounts getCounts(String dayStart) throws SQLException {

@@ -1,297 +1,149 @@
-import { adminType } from "../../base/admin-metrics";
-import ServerIcon from "@zrlog/ui/icons/server";
-import CommentIcon from "@zrlog/ui/icons/comment";
-import EyeIcon from "@zrlog/ui/icons/eye";
-import FileTextIcon from "@zrlog/ui/icons/file-text";
-import ChartIcon from "@zrlog/ui/icons/chart";
-import DiskIcon from "@zrlog/ui/icons/disk";
-import { Typography } from "antd";
-import { getRealRouteUrl, getRes } from "../../utils/constants";
-import Row from "antd/es/grid/row";
-import Col from "antd/es/grid/col";
-
 import { Link } from "react-router-dom";
+import { useId } from "react";
+import { getRealRouteUrl, getRes } from "../../utils/constants";
 import { StatisticsInfoState } from "../../type";
-import { ReactElement } from "react";
 import { useTheme } from "antd-style";
-import Card from "antd/es/card";
+import EyeIcon from "@zrlog/ui/icons/eye";
+import CommentIcon from "@zrlog/ui/icons/comment";
+import FileTextIcon from "@zrlog/ui/icons/file-text";
+import MessageIcon from "@zrlog/ui/icons/message";
+import { BoardCard } from "./RecentContent";
+import DashboardCardAction from "./DashboardCardAction";
+import { hasAction } from "../../utils/account-access";
 
-const StatisticsInfo = ({ data }: { data: StatisticsInfoState }) => {
-    const theme = useTheme();
-    const cardBackground = theme.colorFillQuaternary;
-    const cardHoverBackground = theme.colorFillTertiary;
-    const accentColor = theme.colorText;
-    const tileStyle = {
-        borderRadius: theme.borderRadiusLG,
-        background: cardBackground,
-        height: "100%",
-        minHeight: 112,
-        boxSizing: "border-box" as const,
-    };
-    const totalArticles = data.articleCount;
-
-    const formatBytes = (bytes?: number | string) => {
-        if (typeof bytes === "string") {
-            return bytes.trim().length > 0 ? bytes : "0 B";
-        }
-        if (!bytes || bytes <= 0) {
-            return "0 B";
-        }
-        const units = ["B", "KB", "MB", "GB", "TB"];
-        let value = bytes;
-        let unitIndex = 0;
-        while (value >= 1024 && unitIndex < units.length - 1) {
-            value /= 1024;
-            unitIndex++;
-        }
-        return `${value >= 100 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
-    };
-
-    const statusItems = [
-        {
-            key: "published",
-            label: getRes().article.status.published,
-            value: data.publishedCount,
-            color: theme.colorSuccess,
-        },
-        {
-            key: "private",
-            label: getRes().article.status.private,
-            value: data.privateCount,
-            color: theme.colorWarning,
-        },
-        {
-            key: "draft",
-            label: getRes().article.status.draft,
-            value: data.draftCount,
-            color: theme.colorTextSecondary,
-        },
-    ].filter((item) => item.value > 0 || totalArticles === 0);
-
-    const summaryCard = ({
-        icon,
-        title,
-        value,
-        subtitle,
-    }: {
-        icon: ReactElement;
-        title: string;
-        value: string | number;
-        subtitle?: string;
-    }) => (
-        <div
-            style={{
-                ...tileStyle,
-                padding: 12,
-            }}
-        >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                <span style={{ color: accentColor }}>{icon}</span>
-                <Typography.Text type="secondary">{title}</Typography.Text>
-            </div>
-            <Typography.Text style={{ display: "block", ...adminType.page, fontVariantNumeric: "tabular-nums" }}>
-                {value}
-            </Typography.Text>
-            {subtitle && (
-                <Typography.Text type="secondary" style={{ display: "block", marginTop: 6, fontSize: 12 }}>
-                    {subtitle}
-                </Typography.Text>
-            )}
-        </div>
-    );
-
-    const value = (icon: ReactElement, text: string | number) => {
-        return (
-            <div
-                style={{
-                    display: "flex",
-                    gap: 6,
-                    flexFlow: "row",
-                    alignItems: "center",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                }}
-            >
-                <span style={{ color: accentColor, fontSize: 18, lineHeight: 1 }}>{icon}</span>
-                <Typography.Text
-                    style={{ color: theme.colorTextHeading, ...adminType.page, fontVariantNumeric: "tabular-nums" }}
-                    ellipsis={true}
-                >
-                    {text}
-                </Typography.Text>
-            </div>
-        );
-    };
-
-    const StatCard = ({
-        title,
-        valueRender,
-        link,
-    }: {
-        title: string;
-        valueRender: () => JSX.Element;
-        link?: string;
-    }) => {
-        const content = (
-            <div
-                style={{
-                    ...tileStyle,
-                    padding: 12,
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "space-between",
-                    transition: "all 0.3s ease",
-                    cursor: link ? "pointer" : "default",
-                }}
-                onMouseEnter={(e) => {
-                    if (link) {
-                        e.currentTarget.style.transform = "translateY(-2px)";
-                        e.currentTarget.style.background = cardHoverBackground;
-                    }
-                }}
-                onMouseLeave={(e) => {
-                    if (link) {
-                        e.currentTarget.style.transform = "translateY(0)";
-                        e.currentTarget.style.background = cardBackground;
-                    }
-                }}
-            >
-                <Typography.Text type="secondary" style={{ ...adminType.note, marginBottom: 12, display: "block" }}>
-                    {title}
-                </Typography.Text>
-                <div>{valueRender()}</div>
-            </div>
-        );
-
-        if (link) {
-            return (
-                <Link to={getRealRouteUrl(link)} style={{ display: "block", height: "100%" }}>
-                    {content}
-                </Link>
-            );
-        }
-        return content;
-    };
-
+function Spark({ points, color, description }: { points?: number[]; color: string; description: string }) {
+    const id = useId().replace(/:/g, "");
+    if (!points || points.length < 2 || !points.some((n) => n > 0)) return null;
+    const max = Math.max(...points);
+    const step = 112 / (points.length - 1);
+    const y = (i: number) => 34 - (31 * points[i]) / max;
+    const line = points
+        .map((_, i) =>
+            i ? "C" + [(i - 0.5) * step, y(i - 1), (i - 0.5) * step, y(i), i * step, y(i)].join(" ") : "M0 " + y(0)
+        )
+        .join(" ");
     return (
-        <Card
-            bordered={false}
-            className="dashboard-card"
-            title={
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <ChartIcon />
-                    <span>{getRes().index.statistics}</span>
-                </div>
-            }
+        <svg role="img" aria-label={description} className="board-trend" viewBox="-2 0 116 42">
+            <title>{description}</title>
+            <defs>
+                <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                    <stop stopColor={color} stopOpacity=".18" />
+                    <stop offset="1" stopColor={color} stopOpacity="0" />
+                </linearGradient>
+            </defs>
+            <path d={line + " V42 H0Z"} fill={"url(#" + id + ")"} />
+            <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+export const SystemInfo = ({ storage, version }: { storage?: Partial<StatisticsInfoState>; version?: string }) => {
+    const res = getRes().index;
+    return (
+        <BoardCard
+            title={res.dashboardConfig.cardName.systemInfo}
+            action={<DashboardCardAction to={getRealRouteUrl("/system")}>{res.welcome.viewSystem}</DashboardCardAction>}
         >
-            <Row gutter={[12, 12]}>
-                <Col xs={12} sm={12} md={6}>
-                    <StatCard
-                        title={getRes().index.statisticsCard.todayComment}
-                        valueRender={() => value(<CommentIcon />, data.toDayCommCount)}
-                    />
-                </Col>
-                <Col xs={12} sm={12} md={6}>
-                    <StatCard
-                        title={getRes().index.statisticsCard.totalComment}
-                        link="/comment"
-                        valueRender={() => value(<CommentIcon />, data.commCount)}
-                    />
-                </Col>
-                <Col xs={12} sm={12} md={6}>
-                    <StatCard
-                        title={getRes().index.statisticsCard.totalArticle}
-                        link="/article"
-                        valueRender={() => value(<FileTextIcon />, data.articleCount)}
-                    />
-                </Col>
-                <Col xs={12} sm={12} md={6}>
-                    <StatCard
-                        title={getRes().index.statisticsCard.totalArticleView}
-                        valueRender={() => value(<EyeIcon />, data.clickCount)}
-                    />
-                </Col>
-            </Row>
-            <div style={{ height: theme.marginSM }} />
-            <Row gutter={[12, 12]}>
-                <Col xs={24} md={12}>
-                    <div
-                        style={{
-                            ...tileStyle,
-                            padding: 12,
-                        }}
-                    >
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                            <span style={{ color: accentColor }}>
-                                <FileTextIcon />
-                            </span>
-                            <Typography.Text type="secondary">{getRes().index.status}</Typography.Text>
-                        </div>
-                        <Typography.Text
-                            style={{ display: "block", ...adminType.page, fontVariantNumeric: "tabular-nums" }}
-                        >
-                            {`${data.publishedCount}/${totalArticles}`}
-                        </Typography.Text>
-                        <div
-                            style={{
-                                display: "flex",
-                                height: 10,
-                                borderRadius: theme.borderRadiusLG,
-                                overflow: "hidden",
-                                marginTop: 16,
-                                background: theme.colorFillSecondary,
-                            }}
-                        >
-                            {statusItems.map((item) => (
-                                <div
-                                    key={item.key}
-                                    style={{
-                                        width: totalArticles > 0 ? `${(item.value / totalArticles) * 100}%` : "33.33%",
-                                        background: item.color,
-                                        minWidth: item.value > 0 ? 8 : 0,
-                                        transition: "all 0.3s ease",
-                                    }}
-                                />
-                            ))}
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
-                            {statusItems.map((item) => (
-                                <div key={item.key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                    <span
-                                        style={{
-                                            width: 8,
-                                            height: 8,
-                                            borderRadius: "50%",
-                                            background: item.color,
-                                            display: "inline-block",
-                                        }}
-                                    />
-                                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                        {`${item.label} ${item.value}`}
-                                    </Typography.Text>
-                                </div>
-                            ))}
-                        </div>
+            <dl className="board-system">
+                {[
+                    [res.welcome.currentVersion, version],
+                    [res.storage.disk, storage?.usedDiskSpace],
+                    [res.storage.cache, storage?.usedCacheSpace],
+                ].map(([k, v]) => (
+                    <div key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v ?? "—"}</dd>
                     </div>
-                </Col>
-                <Col xs={24} md={6}>
-                    {summaryCard({
-                        icon: <DiskIcon />,
-                        title: getRes().index.storage.disk,
-                        value: formatBytes(data.usedDiskSpace),
-                    })}
-                </Col>
-                <Col xs={24} md={6}>
-                    {summaryCard({
-                        icon: <ServerIcon />,
-                        title: getRes().index.storage.cache,
-                        value: formatBytes(data.usedCacheSpace),
-                    })}
-                </Col>
-            </Row>
-        </Card>
+                ))}
+            </dl>
+        </BoardCard>
     );
 };
 
+const StatisticsInfo = ({ data, articles }: { data: StatisticsInfoState; articles?: number[] }) => {
+    const res = getRes(),
+        t = useTheme(),
+        labels = res.index.statisticsCard,
+        b = res.index.board;
+    const published = data.publishedCount || 0;
+    const items = [
+        {
+            title: labels.totalArticleView,
+            value: data.clickCount,
+            icon: EyeIcon,
+            color: t.colorPrimary,
+            description: b.views,
+            link: "/article",
+        },
+        {
+            title: labels.totalArticle,
+            value: data.articleCount,
+            icon: FileTextIcon,
+            color: t.colorSuccess,
+            description:
+                res.article.status.published +
+                " " +
+                published +
+                " · " +
+                res.article.status.private +
+                " " +
+                (data.privateCount || 0) +
+                " · " +
+                res.article.status.draft +
+                " " +
+                (data.draftCount || 0),
+            link: "/article",
+            points: articles,
+            trend: b.releases,
+        },
+        {
+            title: labels.totalComment,
+            value: data.commCount,
+            icon: CommentIcon,
+            color: t.colorWarning,
+            description: data.dailyComments
+                ? b.lastDays.replace("{count}", String(data.dailyComments.reduce((n, v) => n + v, 0)))
+                : undefined,
+            link: "/comment",
+            points: data.dailyComments,
+            trend: b.daily,
+        },
+        {
+            title: labels.todayComment,
+            value: data.toDayCommCount,
+            icon: MessageIcon,
+            color: t.colorInfo,
+            description: b.today,
+            link: "/comment",
+            points: data.hourlyComments,
+            trend: b.today,
+        },
+    ];
+    return (
+        <section className="board-stats" aria-label={res.index.statistics}>
+            {items.map(({ title, value, icon: Icon, color, description, link, points, trend }) => {
+                const body = (
+                    <>
+                        <span>
+                            <Icon style={{ color, fontSize: 18 }} />
+                            {title}
+                        </span>
+                        <strong>{value == null || value < 0 ? "—" : value.toLocaleString()}</strong>
+                        <small>{description}</small>
+                        {trend && <Spark points={points} color={color} description={trend} />}
+                    </>
+                );
+                return hasAction(link === "/comment" ? "comment.manage" : "article.read") ? (
+                    <Link className="board-stat" key={title} to={getRealRouteUrl(link)}>
+                        {body}
+                    </Link>
+                ) : (
+                    <div key={title} className="board-stat">
+                        {body}
+                    </div>
+                );
+            })}
+        </section>
+    );
+};
 export default StatisticsInfo;

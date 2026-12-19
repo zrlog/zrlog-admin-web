@@ -6,7 +6,8 @@ import LoadingIcon from "@zrlog/ui/icons/loading";
 import LoginIcon from "@zrlog/ui/icons/login";
 import SettingsIcon from "@zrlog/ui/icons/settings";
 import TimeAgo from "@zrlog/editor/dist/editor/TimeAgo";
-import { Timeline, Typography } from "antd";
+import type { CSSProperties } from "react";
+import "./audit-timeline.css";
 import { useTheme } from "antd-style";
 import { Link } from "react-router-dom";
 import { AdminAuditLogEntry } from "../../type";
@@ -39,75 +40,81 @@ export default function AuditTimeline({
 }) {
     const theme = useTheme();
     const text = getRes().system.audit;
-    const icon = (type: string) => {
-        switch (type?.toLowerCase()) {
-            case "login":
-                return <LoginIcon style={{ color: theme.colorInfo }} />;
-            case "article":
-                return <EditIcon style={{ color: theme.colorSuccess }} />;
-            case "setting":
-                return <SettingsIcon style={{ color: theme.colorPrimary }} />;
-            default:
-                return <HistoryIcon />;
-        }
-    };
+    const style = {
+        "--audit-text": theme.colorText,
+        "--audit-secondary": theme.colorTextSecondary,
+        "--audit-line": theme.colorSplit,
+        "--audit-tint": theme.colorPrimaryBg,
+        "--audit-accent": theme.colorPrimary,
+    } as CSSProperties;
+    if (!logs.length && !loading) {
+        return (
+            <div className="audit-empty" style={style}>
+                {emptyText || text.empty}
+            </div>
+        );
+    }
     return (
-        <Timeline pending={loading} pendingDot={<LoadingIcon />}>
-            {logs.map((log, index) => (
-                <Timeline.Item key={index} dot={icon(log.type)}>
-                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8 }}>
-                        <div style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere" }}>
-                            <Typography.Text strong style={{ display: "block" }}>
-                                {log.action}
-                            </Typography.Text>
-                            {log.content && (
-                                <Typography.Text type="secondary" style={{ display: "block", fontSize: 12 }}>
-                                    {log.content}
-                                </Typography.Text>
-                            )}
-                            <div
-                                style={{
-                                    display: "flex",
-                                    flexWrap: "wrap",
-                                    alignItems: "baseline",
-                                    gap: 8,
-                                    fontSize: 12,
-                                }}
-                            >
-                                <Typography.Text type="secondary" style={{ fontSize: "inherit" }}>
-                                    {log.source !== "assistant" && log.ip ? (
-                                        <>
-                                            <IpAddress key={log.ip} value={log.ip} />
-                                            {auditSource(log, false) && " · "}
-                                            {auditSource(log, false)}
-                                        </>
-                                    ) : (
-                                        auditSource(log)
-                                    )}
-                                </Typography.Text>
-                                {log.assistantRunId && (
-                                    <Link
-                                        to={getRealRouteUrl(
-                                            `/assistant/history?runId=${encodeURIComponent(log.assistantRunId)}`
-                                        )}
-                                    >
-                                        {text.viewExecution}
-                                    </Link>
-                                )}
-                                {log.crawler && <Tag color="gold">{text.crawler}</Tag>}
+        <ol className="audit-list" style={style} aria-busy={!!loading}>
+            {logs.map((log, index) => {
+                const showIp = log.source !== "assistant" && !!log.ip;
+                const source = auditSource(log, false);
+                const Icon = actionIcon(log.type);
+                const date = formatDateTime(log.timestamp);
+                return (
+                    <li className="audit-item" key={`${log.timestamp}-${index}`}>
+                        <span className="audit-icon" aria-hidden>
+                            <Icon />
+                        </span>
+                        <div className="audit-body">
+                            <div className="audit-heading">
+                                <strong>{log.action}</strong>
+                                <time title={date}>{fullDate ? date : <TimeAgo timestamp={log.timestamp} />}</time>
                             </div>
+                            {log.content && <div className="audit-detail">{log.content}</div>}
+                            {(showIp || source || log.assistantRunId || log.crawler) && (
+                                <div className="audit-source">
+                                    {(showIp || source) && (
+                                        <span>
+                                            {showIp && <IpAddress key={log.ip} value={log.ip} />}
+                                            {showIp && source && " · "}
+                                            {source}
+                                        </span>
+                                    )}
+                                    {log.assistantRunId && (
+                                        <Link
+                                            to={getRealRouteUrl(
+                                                `/assistant/history?runId=${encodeURIComponent(log.assistantRunId)}`
+                                            )}
+                                        >
+                                            {text.viewExecution}
+                                        </Link>
+                                    )}
+                                    {log.crawler && <Tag color="gold">{text.crawler}</Tag>}
+                                </div>
+                            )}
                         </div>
-                        <Typography.Text type="secondary" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-                            {fullDate ? formatDateTime(log.timestamp) : <TimeAgo timestamp={log.timestamp} />}
-                        </Typography.Text>
-                    </div>
-                </Timeline.Item>
-            ))}
-            {logs.length === 0 && !loading && (
-                <div style={{ textAlign: "center", padding: "40px 0" }}>
-                    <Typography.Text type="secondary">{emptyText || text.empty}</Typography.Text>
-                </div>
+                    </li>
+                );
+            })}
+            {loading && (
+                <li className="audit-empty">
+                    <LoadingIcon />
+                </li>
             )}
-        </Timeline>
+        </ol>
     );
+}
+
+function actionIcon(type: string) {
+    switch (type?.toLowerCase()) {
+        case "login":
+            return LoginIcon;
+        case "article":
+            return EditIcon;
+        case "setting":
+            return SettingsIcon;
+        default:
+            return HistoryIcon;
+    }
 }

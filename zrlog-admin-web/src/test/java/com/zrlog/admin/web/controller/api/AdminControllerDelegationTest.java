@@ -2151,6 +2151,8 @@ public class AdminControllerDelegationTest {
             AdminDashboardCardResponse auditTrail = findCard(config, "auditTrail");
             AdminDashboardCardResponse dataInsights = findCard(config, "dataInsights");
 
+            assertTrue(findCard(config, "recentArticles").getData() instanceof List<?>);
+            assertTrue(findCard(config, "recentComments").getData() instanceof List<?>);
             assertTrue(welcome.getData() instanceof AdminDashboardWelcomeDataResponse);
             assertTrue(
                     ((AdminDashboardWelcomeDataResponse) welcome.getData()).getWelcomeTip()

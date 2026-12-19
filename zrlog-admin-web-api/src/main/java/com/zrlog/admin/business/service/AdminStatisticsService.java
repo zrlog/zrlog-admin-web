@@ -4,6 +4,8 @@ import com.hibegin.common.util.LoggerUtil;
 import com.zrlog.admin.business.rest.response.StatisticsInfoResponse;
 import com.zrlog.admin.data.dto.ArticleCounts;
 import com.zrlog.admin.data.dto.CommentCounts;
+import com.zrlog.admin.data.dto.DashboardArticle;
+import com.zrlog.admin.data.dto.DashboardComment;
 import com.zrlog.admin.data.repository.AdminCommentRepository;
 import com.zrlog.admin.data.repository.AdminLogRepository;
 import com.zrlog.admin.util.AdminLanguageContext;
@@ -17,6 +19,9 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -116,6 +121,39 @@ public class AdminStatisticsService {
                     return info;
                 },
                 executor);
+    }
+
+    List<DashboardArticle> recentArticles() throws SQLException {
+        return logProvider.get().recentForDashboard();
+    }
+
+    List<DashboardComment> recentComments() throws SQLException {
+        return commentProvider.get().recentForDashboard();
+    }
+
+    void fillCommentTrends(StatisticsInfoResponse statistics) throws SQLException {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        LocalDate start = today.minusDays(13);
+        long[] days = new long[14];
+        long[] hours = new long[now.getHour() + 1];
+        for (var row : commentProvider.get().recentCounts(start.toString())) {
+            if (row.bucket == null || row.bucket.length() < 13) continue;
+            LocalDate date;
+            int hour;
+            try {
+                date = LocalDate.parse(row.bucket.substring(0, 10));
+                hour = Integer.parseInt(row.bucket.substring(11, 13));
+            } catch (DateTimeParseException | NumberFormatException invalidBucket) {
+                continue;
+            }
+            if (hour < 0 || hour > 23) continue;
+            int day = (int) (date.toEpochDay() - start.toEpochDay());
+            if (day >= 0 && day < days.length) days[day] += row.amount;
+            if (today.equals(date) && hour < hours.length) hours[hour] += row.amount;
+        }
+        statistics.setDailyComments(days);
+        statistics.setHourlyComments(hours);
     }
 
     private void fillCommentCounts(StatisticsInfoResponse info) {

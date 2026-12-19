@@ -15,11 +15,14 @@ public final class DashboardLayoutPolicy {
             Arrays.asList(
                     "welcome",
                     "localDraft",
-                    "quickAction",
                     "statistics",
+                    "recentArticles",
+                    "recentComments",
                     "activity",
+                    "quickAction",
+                    "dataInsights",
                     "auditTrail",
-                    "dataInsights");
+                    "systemInfo");
     private static final String PANEL_TYPE_SURFACE = "surface";
     private static final String PANEL_TYPE_VIEW = "view";
     private static final String ITEM_KIND_CARD = "card";
@@ -232,12 +235,23 @@ public final class DashboardLayoutPolicy {
                 }
             }
         }
+        int nextSort =
+                savedMap.values().stream()
+                        .map(AdminDashboardCardConfigResponse::getSort)
+                        .filter(Objects::nonNull)
+                        .max(Integer::compareTo)
+                        .orElse(0);
         List<AdminDashboardCardConfigResponse> cards = new ArrayList<>();
         for (int i = 0; i < DEFAULT_CARD_IDS.size(); i++) {
             String id = DEFAULT_CARD_IDS.get(i);
             AdminDashboardCardConfigResponse savedCard = savedMap.get(id);
             Integer sort =
                     savedCard == null || savedCard.getSort() == null ? i * 10 : savedCard.getSort();
+            // Add new cards after a customized layout without reordering the existing cards.
+            if (!savedMap.isEmpty() && savedCard == null) {
+                nextSort += 10;
+                sort = nextSort;
+            }
             boolean enabled =
                     "welcome".equals(id)
                             || savedCard == null

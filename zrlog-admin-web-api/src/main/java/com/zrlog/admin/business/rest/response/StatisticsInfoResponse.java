@@ -6,6 +6,17 @@ import java.util.List;
 
 public class StatisticsInfoResponse {
 
+    private long[] dailyComments;
+    private long[] hourlyComments;
+
+    public void setDailyComments(long[] counts) {
+        dailyComments = counts;
+    }
+
+    public void setHourlyComments(long[] counts) {
+        hourlyComments = counts;
+    }
+
     private Long commCount;
     private Long toDayCommCount;
     private Long clickCount;
