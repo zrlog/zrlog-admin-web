@@ -18,6 +18,19 @@ type StyledIndexLayoutProps = {
 };
 
 const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
+    .dashboard-welcome .ant-card-head-wrapper {
+        flex-wrap: wrap;
+    }
+    .dashboard-welcome .ant-card-head-title {
+        flex: 1 1 155px;
+    }
+    .dashboard-welcome .ant-card-extra {
+        margin-inline-start: auto;
+    }
+    &:has(.admin-breadcrumb) .admin-local-page-title {
+        display: none;
+    }
+
     position: relative;
 
     .settings-select-popup,

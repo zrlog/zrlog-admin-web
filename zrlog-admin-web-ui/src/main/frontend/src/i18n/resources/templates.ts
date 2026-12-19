@@ -28,7 +28,7 @@ export const zhCN = {
             title: "上传本地主题",
             riskTitle: "了解第三方主题风险",
             riskDescription:
-                "主题可包含服务端模板、样式和前端脚本。上传前请确认来源可信，并了解其行为与风险；覆盖前请备份现有主题文件。",
+                "主题可包含服务端模板、样式和前端脚本。上传前请确认来源可信，并了解其行为与风险；覆盖前请备份现有主题文件",
             dropHere: "选择或拖拽 ZIP 主题包",
             fileNameHint: "ZIP 文件名将作为主题标识",
             uploading: "正在安装主题...",
@@ -37,9 +37,9 @@ export const zhCN = {
             builtInCannotOverwrite: "内置主题不能通过上传覆盖",
             overwriteTitle: "主题已存在，是否覆盖？",
             overwriteWarning:
-                "覆盖“{theme}”会删除现有主题文件并安装新版本。数据库中的主题配置会保留；如修改过主题文件，请先备份。",
+                "覆盖“{theme}”会删除现有主题文件并安装新版本。数据库中的主题配置会保留；如修改过主题文件，请先备份",
             overwriteActiveWarning:
-                "“{theme}”是当前正在使用的主题。覆盖会立即影响前台页面，并删除现有主题文件；如修改过主题文件，请先备份。",
+                "“{theme}”是当前正在使用的主题。覆盖会立即影响前台页面，并删除现有主题文件；如修改过主题文件，请先备份",
             overwriteConfirm: "确认覆盖",
             success: "主题安装完成",
             failed: "主题安装失败",
@@ -56,7 +56,7 @@ export const zhCN = {
     templateConfig: {
         title: "主题配置",
         preview: "预览首页",
-        previewFailed: "无法加载首页预览，请检查前台服务和主题文件。",
+        previewFailed: "无法加载首页预览，请检查前台服务和主题文件",
         saved: "主题配置已保存",
         saveFailed: "主题配置保存失败，请重试",
         loadFailed: "无法加载主题配置",
@@ -64,7 +64,7 @@ export const zhCN = {
         empty: "此主题暂无可配置项",
         offline: "连接后台后才能加载和保存主题配置",
         unsavedTitle: "放弃未保存的修改？",
-        unsavedDescription: "当前主题配置有未保存的修改，关闭后将丢失。",
+        unsavedDescription: "当前主题配置有未保存的修改，关闭后将丢失",
         discard: "放弃修改",
         continueEditing: "继续编辑",
         inUse: "使用中",

@@ -65,7 +65,6 @@ const SliderMenu = ({ expanded }: { expanded: boolean }) => {
                     label,
                     items: entries.filter(visible).map(toItem),
                 }))}
-                collapsible
                 linkProps={{ onClick: (e) => tryBlock(e, modal) }}
             />
         </>

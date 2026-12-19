@@ -88,6 +88,9 @@ export function AdminPage(props: AdminPageProps<any>): ReactElement<AdminPagePro
 
     return (
         <AdminManageLayout
+            applicationAdministrator={
+                componentProps.activeKey === "applications" ? componentProps.data?.administrator : undefined
+            }
             basicUserInfo={props.props.userInfo}
             offline={props.props.offline}
             systemNotification={props.props.systemNotification}

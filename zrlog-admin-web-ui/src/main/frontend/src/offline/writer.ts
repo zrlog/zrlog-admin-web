@@ -77,12 +77,12 @@ function write(initial: OpenCopy, panel: HTMLElement) {
             return true;
         } catch (error) {
             if (error instanceof CopyConflict) {
-                show(t("另一页已更改副本。请先复制当前输入。", "This copy changed elsewhere. Copy your current text before leaving."), true);
+                show(t("另一页已更改副本。请先复制当前输入", "This copy changed elsewhere. Copy your current text before leaving."), true);
             } else if (isQuotaError(error)) {
-                show(t("本机空间不足，新内容尚未保存。请先复制正文，保留此页，腾出空间后再点「保存到本机」。请勿清除此站点的数据。",
+                show(t("本机空间不足，新内容尚未保存。请先复制正文，保留此页，腾出空间后再点「保存到本机」。请勿清除此站点的数据",
                     "Storage is full. Copy your unsaved text and keep this page open. Free up space without clearing this site's data, then choose Save on device."), true);
             } else {
-                show(t("未能保存。请保留当前页面并重试。", "Save failed. Keep this page open and retry."), true);
+                show(t("未能保存。请保留当前页面并重试", "Save failed. Keep this page open and retry."), true);
             }
             return false;
         }
@@ -136,7 +136,7 @@ function write(initial: OpenCopy, panel: HTMLElement) {
 async function start() {
     const copies = await listCopies();
     if (!copies.length) {
-        show(t("此设备上没有加密副本。", "No encrypted copies on this device."));
+        show(t("此设备上没有加密副本", "No encrypted copies on this device."));
         return;
     }
     const panel = document.createElement("main");
@@ -164,7 +164,7 @@ async function start() {
             secret.value = "";
             write(copy, panel);
         } catch {
-            show(t("口令不正确或副本损坏。", "Incorrect passphrase or damaged copy."), true);
+            show(t("口令不正确或副本损坏", "Incorrect passphrase or damaged copy."), true);
             secret.select();
         } finally {
             open.disabled = false;
@@ -177,6 +177,6 @@ function reset() {
     back.disabled = false;
     back.textContent = t("返回后台", "Return to admin");
     back.onclick = () => location.reload();
-    void start().catch(() => show(t("无法访问本机存储。", "Device storage unavailable."), true));
+    void start().catch(() => show(t("无法访问本机存储", "Device storage unavailable."), true));
 }
 reset();

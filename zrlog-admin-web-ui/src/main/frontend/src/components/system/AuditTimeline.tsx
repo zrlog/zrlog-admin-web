@@ -1,3 +1,4 @@
+import IpAddress from "../common/IpAddress";
 import Tag from "@zrlog/ui/antd/Tag";
 import EditIcon from "@zrlog/ui/icons/edit";
 import HistoryIcon from "@zrlog/ui/icons/history";
@@ -12,11 +13,11 @@ import { AdminAuditLogEntry } from "../../type";
 import { getRealRouteUrl, getRes } from "../../utils/constants";
 import { formatDateTime } from "../../utils/date-time";
 
-export const auditSource = (log: AdminAuditLogEntry) =>
+export const auditSource = (log: AdminAuditLogEntry, includeIp = true) =>
     log.source === "assistant"
         ? log.sourceLabel
         : [
-              log.ip,
+              includeIp && log.ip,
               log.os,
               log.source === "mcp" ? log.sourceLabel : log.browser,
               log.agentName && `${log.agentName}${log.agentVersion ? ` ${log.agentVersion}` : ""}`,
@@ -74,7 +75,15 @@ export default function AuditTimeline({
                                 }}
                             >
                                 <Typography.Text type="secondary" style={{ fontSize: "inherit" }}>
-                                    {auditSource(log)}
+                                    {log.source !== "assistant" && log.ip ? (
+                                        <>
+                                            <IpAddress key={log.ip} value={log.ip} />
+                                            {auditSource(log, false) && " · "}
+                                            {auditSource(log, false)}
+                                        </>
+                                    ) : (
+                                        auditSource(log)
+                                    )}
                                 </Typography.Text>
                                 {log.assistantRunId && (
                                     <Link

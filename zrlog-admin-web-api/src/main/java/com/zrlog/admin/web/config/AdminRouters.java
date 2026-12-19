@@ -32,6 +32,7 @@ public class AdminRouters {
         router.addMapper(
                 "/api/admin/assistant/token/revoke", AutomationController.class, "revokeToken");
         // api
+        router.addMapper("/api/admin/ip/info", AdminController.class, "ipInfo");
         router.addMapper("/api" + AdminConstants.ADMIN_URI_BASE_PATH, AdminController.class);
         router.addMapper(
                 "/api" + AdminConstants.ADMIN_URI_BASE_PATH + "/403",

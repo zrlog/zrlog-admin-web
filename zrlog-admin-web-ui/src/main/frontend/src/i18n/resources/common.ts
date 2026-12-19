@@ -1,6 +1,36 @@
 import type { I18nShape } from "../types";
 
 export const zhCN = {
+    ipDetails: {
+        title: "IP 详情",
+        type: "地址类型",
+        public: "公网地址",
+        private: "私有地址",
+        loopback: "本机回环地址",
+        special: "特殊用途地址",
+        location: "大致位置",
+        company: "网络组织",
+        asn: "自治系统",
+        timezone: "时区",
+        hostname: "主机名",
+        notice: "查询时，服务器会将此 IP 发送至 ipapi.is。位置仅供参考",
+        source: "数据来自 ipapi.is，位置仅供参考",
+        lookup: "查询归属地和网络信息",
+        failed: "暂时无法查询，请稍后重试",
+        quota: "已达到免费查询上限，请明天再试",
+    },
+    editorTools: {
+        bold: "加粗",
+        strikethrough: "删除线",
+        italic: "斜体",
+        quote: "引用",
+        heading2: "二级标题",
+        heading3: "三级标题",
+        heading4: "四级标题",
+        unorderedList: "无序列表",
+        orderedList: "有序列表",
+        horizontalRule: "分隔线",
+    },
     common: {
         operationCompleted: "操作已完成",
         preset: "预设",
@@ -88,6 +118,36 @@ export const zhCN = {
 } as const;
 
 export const enUS: I18nShape<typeof zhCN> = {
+    ipDetails: {
+        title: "IP details",
+        type: "Address type",
+        public: "Public",
+        private: "Private",
+        loopback: "Loopback",
+        special: "Special use",
+        location: "Approximate location",
+        company: "Organization",
+        asn: "Autonomous system",
+        timezone: "Time zone",
+        hostname: "Hostname",
+        notice: "The server sends this IP to ipapi.is for lookup. Locations are approximate",
+        source: "Source: ipapi.is. Locations are approximate",
+        lookup: "Look up location and network",
+        failed: "Lookup failed. Try again later",
+        quota: "Daily free limit reached. Try again tomorrow",
+    },
+    editorTools: {
+        bold: "Bold",
+        strikethrough: "Strikethrough",
+        italic: "Italic",
+        quote: "Quote",
+        heading2: "Heading 2",
+        heading3: "Heading 3",
+        heading4: "Heading 4",
+        unorderedList: "Bulleted list",
+        orderedList: "Numbered list",
+        horizontalRule: "Horizontal rule",
+    },
     common: {
         operationCompleted: "Operation completed",
         preset: "Preset",

@@ -1,10 +1,11 @@
+import SettingsSection from "../../common/SettingsSection";
 import { Button, Collapse, Descriptions, Space, Typography } from "antd";
 import Switch from "@zrlog/ui/antd/Switch";
 import Tag from "@zrlog/ui/antd/Tag";
 import { getRes } from "../../../utils/constants";
 import { formatDateTime } from "../../../utils/date-time";
 import TaskPermissions from "./TaskPermissions";
-import TaskIcon from "./TaskIcon";
+
 import { useAssistantSettingsStyles } from "./settings-styles";
 import type { Definition, Plan, Task } from "./types";
 
@@ -28,13 +29,12 @@ export default function SystemTasks({
     const date = (time?: number) => (time ? formatDateTime(time) : res.none);
     if (!tasks.length) return null;
     return (
-        <section className={styles.section} aria-label={res.systemTasks}>
-            <header className={styles.label}>
-                <h3 className={styles.title}>{res.systemTasks}</h3>
-                <p className={styles.help}>{res.systemHelp}</p>
-            </header>
+        <SettingsSection title={res.systemTasks} divided>
+            <p className={styles.help}>{res.systemHelp}</p>
             <Collapse
-                style={{ background: "transparent" }}
+                ghost
+                className={styles.disclosures}
+                expandIconPlacement="end"
                 items={tasks.map((task) => {
                     const definition = definitions.find((item) => item.type === task.type);
                     const title = definition?.title ?? task.name;
@@ -46,8 +46,7 @@ export default function SystemTasks({
                         label: (
                             <div className={styles.label}>
                                 <div className={styles.taskTitle}>
-                                    <TaskIcon type={task.type} />
-                                    <Typography.Text strong>{title}</Typography.Text>
+                                    <Typography.Text style={{ fontWeight: 500 }}>{title}</Typography.Text>
                                     {(task.activeRunId || review || status === "failed") && (
                                         <Tag color={review ? "warning" : status === "failed" ? "error" : undefined}>
                                             {res.statuses[status as keyof typeof res.statuses] ?? status}
@@ -125,6 +124,6 @@ export default function SystemTasks({
                     };
                 })}
             />
-        </section>
+        </SettingsSection>
     );
 }

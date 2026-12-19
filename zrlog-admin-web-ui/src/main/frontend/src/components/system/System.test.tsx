@@ -1,3 +1,5 @@
+import { SettingsFrame } from "../common/SettingsLayout";
+import { getSettingsNavigation } from "../common/settings-groups";
 import { SettingsHeader, SettingsSaveTarget } from "../../layout/settings-header";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -560,6 +562,7 @@ test.each([true, false])(
         expect(menus).toHaveLength(3);
         menus.forEach((menu) => {
             expect(menu.querySelectorAll('a[aria-current="page"]')).toHaveLength(1);
+            expect(!!menu.querySelector("button.admin-nav-heading[aria-expanded=true]")).toBe(expanded);
             menu.querySelectorAll("a").forEach((link) => {
                 const icon = link.querySelector<HTMLElement>(".admin-nav-icon");
                 expect(icon?.style.fontSize).toBe(expanded ? "18px" : "20px");
@@ -776,4 +779,39 @@ test("independent actions stay in the top bar when save and undo appear", async 
     expect(container.querySelector(".settings-page-header button")).toBeNull();
     await show(false);
     expect(saveTarget.textContent).toBe("Test");
+});
+
+test.each(["/website", "/user"])("keeps navigation mounted while %s loads and changes pages", async (path) => {
+    const renderPage = async (url: string, ready: boolean) => {
+        const nav = getSettingsNavigation(url, "#1677ff")!;
+        const page =
+            url === "/user" ? (
+                <UserSettingsLayout activeKey="profile">Profile</UserSettingsLayout>
+            ) : url === "/user/security" ? (
+                <UserSettingsLayout activeKey="security">Security</UserSettingsLayout>
+            ) : (
+                <AdminSettingsLayout activeKey={url === "/website" ? "basic" : "blog"}>Website</AdminSettingsLayout>
+            );
+        await act(async () => {
+            root.render(
+                <MemoryRouter initialEntries={[path]}>
+                    <SettingsFrame activeKey={nav.activeKey} groups={nav.groups} title={getSettingsPageTitle(url)}>
+                        {ready ? page : <div>Loading</div>}
+                    </SettingsFrame>
+                </MemoryRouter>
+            );
+        });
+    };
+    await renderPage(path, false);
+    const sidebar = container.querySelector(".settings-sidebar nav");
+    expect(sidebar).toBeTruthy();
+    await renderPage(path, true);
+    expect(container.querySelectorAll(".settings-sidebar")).toHaveLength(1);
+    expect(container.querySelector(".settings-sidebar nav")).toBe(sidebar);
+    const next = path === "/user" ? "/user/security" : "/website/blog";
+    await renderPage(next, false);
+    expect(container.querySelector(".settings-sidebar nav")).toBe(sidebar);
+    await renderPage(next, true);
+    expect(container.querySelector(".settings-sidebar nav")).toBe(sidebar);
+    expect(sidebar?.querySelector('[aria-current="page"]')?.getAttribute("href")).toContain(next);
 });

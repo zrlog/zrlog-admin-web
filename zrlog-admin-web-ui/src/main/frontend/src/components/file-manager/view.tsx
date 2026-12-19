@@ -180,7 +180,9 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
             >
                 <Flex align="center" justify="space-between" wrap gap={8}>
                     <Flex align="center" gap={8}>
-                        <h1 style={{ ...adminType.page, margin: 0 }}>{res.title}</h1>
+                        <h1 className="admin-local-page-title" style={{ ...adminType.page, margin: 0 }}>
+                            {res.title}
+                        </h1>
                         <Dropdown
                             trigger={["click"]}
                             disabled={!shortcuts.length}

@@ -43,7 +43,7 @@ export const zhCN = {
         aiReasoningEnabled: "推理过程",
         aiEnabled: "启用 AI 助手",
         aiEnabledTip: "停用会保留连接设置并停止新的文本和图片请求，已发出的请求仍可能完成",
-        aiReasoningEnabledTip: "请求并显示模型提供的推理内容。OpenAI 提供摘要。停用后不保存或显示这些内容。",
+        aiReasoningEnabledTip: "请求并显示模型提供的推理内容。OpenAI 提供摘要。停用后不保存或显示这些内容",
         imageModel: "图片模型",
         globalSettings: "通用设置",
         globalPrompt: "默认提示词",

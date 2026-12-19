@@ -1,18 +1,17 @@
-import {useAxiosBaseInstance} from "../base/AppBase";
-import {useEffect} from "react";
-import {getLabelValueSeparator, getRealRouteUrl, getRes} from "../utils/constants";
-import BaseTable, {PageDataSource} from "../common/BaseTable";
-import TextArea from "antd/es/input/TextArea";
-import {removeBackgroundTaskByKey} from "../utils/background-task-store";
-import {Grid, Space, Typography} from "antd";
-import {Link} from "react-router-dom";
+import IpAddress from "./common/IpAddress";
+import { useAxiosBaseInstance } from "../base/AppBase";
+import { useEffect } from "react";
+import { getLabelValueSeparator, getRealRouteUrl, getRes } from "../utils/constants";
+import BaseTable, { PageDataSource } from "../common/BaseTable";
 
-const {Text} = Typography;
+import { removeBackgroundTaskByKey } from "../utils/background-task-store";
+import { Space, Typography } from "antd";
+import { Link } from "react-router-dom";
 
-const Comment = ({data, offline}: { data: PageDataSource; offline: boolean }) => {
+const { Text } = Typography;
+
+const Comment = ({ data, offline }: { data: PageDataSource; offline: boolean }) => {
     const axiosInstance = useAxiosBaseInstance();
-    const screens = Grid.useBreakpoint();
-    const compactCommentTable = screens.md !== true;
 
     useEffect(() => {
         if (offline) {
@@ -33,28 +32,26 @@ const Comment = ({data, offline}: { data: PageDataSource; offline: boolean }) =>
         return <Link to={getRealRouteUrl(`/article-edit?id=${logId}`)}>{`${getRes().comment.article} #${logId}`}</Link>;
     };
 
-    const renderCommentContent = (text: string, record: any, compact: boolean) => {
+    const renderCommentContent = (text: string, record: any) => {
         const commentContent = (
-            <TextArea
-                autoSize={{minRows: 1, maxRows: 6}}
-                variant="borderless"
-                style={{minWidth: 0}}
-                readOnly={true}
-                value={text}
-            />
+            <div role="group" aria-label={getRes().comment.content} style={{ whiteSpace: "pre-wrap" }}>
+                {text}
+            </div>
         );
-        if (!compact) {
-            return commentContent;
-        }
         return (
-            <div style={{display: "flex", flexDirection: "column", gap: 8, minWidth: 0}}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
                 {commentContent}
                 <Space size={[8, 4]} wrap>
-                    {record.userName ? <Text strong>{record.userName}</Text> : null}
+                    <Text type="secondary">#{record.id}</Text>
+                    {record.userName ? (
+                        <Text strong title={getRes().comment.nickName}>
+                            {record.userName}
+                        </Text>
+                    ) : null}
                     {renderArticleLink(record.logId)}
                     {record.userMail ? <Text type="secondary">{record.userMail}</Text> : null}
                     {record.userHome ? (
-                        <Text type="secondary" style={{wordBreak: "break-all"}}>
+                        <Text type="secondary" style={{ wordBreak: "break-all" }}>
                             {getRes().comment.userHome}
                             {getLabelValueSeparator()}
                             {record.userHome}
@@ -64,7 +61,7 @@ const Comment = ({data, offline}: { data: PageDataSource; offline: boolean }) =>
                         <Text type="secondary">
                             {getRes().comment.ip}
                             {getLabelValueSeparator()}
-                            {record.userIp}
+                            <IpAddress value={record.userIp} />
                         </Text>
                     ) : null}
                     {record.commTime ? (
@@ -79,62 +76,6 @@ const Comment = ({data, offline}: { data: PageDataSource; offline: boolean }) =>
         );
     };
 
-    const getColumns = () => {
-        if (compactCommentTable) {
-            return [
-                {
-                    title: getRes().comment.content,
-                    dataIndex: "userComment",
-                    key: "userComment",
-                    width: 280,
-                    render: (text: string, record: any) => renderCommentContent(text, record, true),
-                },
-            ];
-        }
-
-        return [
-            {
-                title: getRes().comment.content,
-                dataIndex: "userComment",
-                key: "userComment",
-                width: 600,
-                render: (text: string, record: any) => renderCommentContent(text, record, false),
-            },
-            {
-                title: getRes().comment.article,
-                dataIndex: "logId",
-                key: "logId",
-                width: 120,
-                render: (logId: number) => renderArticleLink(logId),
-            },
-            {
-                title: getRes().comment.nickName,
-                dataIndex: "userName",
-                key: "userName",
-            },
-            {
-                title: getRes().comment.userHome,
-                key: "userHome",
-                dataIndex: "userHome",
-            },
-            {
-                title: getRes().comment.ip,
-                key: "userIp",
-                dataIndex: "userIp",
-            },
-            {
-                title: getRes().user.email,
-                key: "userMail",
-                dataIndex: "userMail",
-            },
-            {
-                title: getRes().comment.date,
-                key: "commTime",
-                dataIndex: "commTime",
-            },
-        ];
-    };
-
     const getDeleteApiUri = () => {
         return "/api/admin/comment/delete";
     };
@@ -145,9 +86,7 @@ const Comment = ({data, offline}: { data: PageDataSource; offline: boolean }) =>
                 defaultPageSize={10}
                 offline={offline}
                 datasource={data}
-                columns={getColumns()}
-                actionColumnWidth={compactCommentTable ? 72 : undefined}
-                hideId={compactCommentTable}
+                renderItem={(record) => renderCommentContent(record.userComment, record)}
                 deleteApi={getDeleteApiUri()}
             />
         </>

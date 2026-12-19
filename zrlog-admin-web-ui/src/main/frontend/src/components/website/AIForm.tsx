@@ -1,3 +1,4 @@
+import SettingsSection from "../common/SettingsSection";
 import SettingItem from "../common/SettingItem";
 import { useSettingsDraft } from "../common/use-settings-draft";
 import { Alert } from "antd";
@@ -143,6 +144,7 @@ const AIForm = ({
             <AIConnections data={data} disabled={disabled} pending={loading} onChange={onConnectionChange} />
 
             <Form
+                style={{ marginTop: theme.marginLG }}
                 id={formId}
                 form={form}
                 {...formLayout}
@@ -162,76 +164,68 @@ const AIForm = ({
                     })
                 }
             >
-                <h3
-                    style={{
-                        color: theme.colorText,
-                        fontSize: theme.fontSizeLG,
-                        fontWeight: 600,
-                        margin: "24px 0 16px",
-                    }}
-                >
-                    {res.globalSettings}
-                </h3>
-                <SettingItem
-                    name="ai_enabled"
-                    valuePropName="checked"
-                    label={res.aiEnabled}
-                    description={res.aiEnabledTip}
-                >
-                    <Switch aria-label={res.aiEnabled} />
-                </SettingItem>
-                <SettingItem
-                    wideControl
-                    name="ai_max_completion_tokens"
-                    label={res.aiMaxCompletionTokens}
-                    description={res.aiMaxCompletionTokensTip}
-                >
-                    <InputNumber min={1} precision={0} placeholder={res.aiMaxCompletionTokensPlaceholder} />
-                </SettingItem>
-                <SettingItem
-                    valuePropName="checked"
-                    name="ai_reasoning_enabled"
-                    label={res.aiReasoningEnabled}
-                    description={res.aiReasoningEnabledTip}
-                >
-                    <Switch />
-                </SettingItem>
-                <SettingItem stacked label={res.globalPrompt} description={res.aiPromptTip}>
-                    <Form.Item name="ai_prompt" hidden noStyle>
-                        <Input />
-                    </Form.Item>
-                    <div
-                        style={{
-                            minHeight: 120,
-                            maxHeight: 160,
-                            overflow: "auto",
-                            border: `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorder}`,
-                            borderRadius: theme.borderRadius,
-                            padding: 12,
-                            background: theme.colorBgContainer,
-                            cursor: disabled || loading ? "not-allowed" : "pointer",
-                        }}
-                        onClick={openPromptEditor}
+                <SettingsSection title={res.globalSettings} divided>
+                    <SettingItem
+                        name="ai_enabled"
+                        valuePropName="checked"
+                        label={res.aiEnabled}
+                        description={res.aiEnabledTip}
                     >
-                        {prompt ? (
-                            <HtmlPreviewPanel
-                                htmlContent={promptHtml}
-                                dark={getAppState().dark}
-                                style={{ overflow: "visible" }}
-                            />
-                        ) : (
-                            <div style={{ color: theme.colorTextTertiary }}>{res.aiPromptEmpty}</div>
-                        )}
-                    </div>
-                    <Button
-                        type="link"
-                        icon={<EditIcon />}
-                        style={{ padding: 0, height: "auto", marginTop: 4, color: getAppState().colorPrimary }}
-                        onClick={openPromptEditor}
+                        <Switch aria-label={res.aiEnabled} />
+                    </SettingItem>
+                    <SettingItem
+                        wideControl
+                        name="ai_max_completion_tokens"
+                        label={res.aiMaxCompletionTokens}
+                        description={res.aiMaxCompletionTokensTip}
                     >
-                        {res.editAiPrompt}
-                    </Button>
-                </SettingItem>
+                        <InputNumber min={1} precision={0} placeholder={res.aiMaxCompletionTokensPlaceholder} />
+                    </SettingItem>
+                    <SettingItem
+                        valuePropName="checked"
+                        name="ai_reasoning_enabled"
+                        label={res.aiReasoningEnabled}
+                        description={res.aiReasoningEnabledTip}
+                    >
+                        <Switch />
+                    </SettingItem>
+                    <SettingItem stacked label={res.globalPrompt} description={res.aiPromptTip}>
+                        <Form.Item name="ai_prompt" hidden noStyle>
+                            <Input />
+                        </Form.Item>
+                        <div
+                            style={{
+                                minHeight: 120,
+                                maxHeight: 160,
+                                overflow: "auto",
+                                border: `${theme.lineWidth}px ${theme.lineType} ${theme.colorBorder}`,
+                                borderRadius: theme.borderRadius,
+                                padding: 12,
+                                background: theme.colorBgContainer,
+                                cursor: disabled || loading ? "not-allowed" : "pointer",
+                            }}
+                            onClick={openPromptEditor}
+                        >
+                            {prompt ? (
+                                <HtmlPreviewPanel
+                                    htmlContent={promptHtml}
+                                    dark={getAppState().dark}
+                                    style={{ overflow: "visible" }}
+                                />
+                            ) : (
+                                <div style={{ color: theme.colorTextTertiary }}>{res.aiPromptEmpty}</div>
+                            )}
+                        </div>
+                        <Button
+                            type="link"
+                            icon={<EditIcon />}
+                            style={{ padding: 0, height: "auto", marginTop: 4, color: getAppState().colorPrimary }}
+                            onClick={openPromptEditor}
+                        >
+                            {res.editAiPrompt}
+                        </Button>
+                    </SettingItem>
+                </SettingsSection>
                 <WebsiteSubmitBar {...draft} formId={formId} loading={loading} disabled={disabled} />
             </Form>
             <Modal

@@ -1,22 +1,21 @@
-import {CSSProperties, FunctionComponent, useEffect, useState} from "react";
-import {getAppState} from "../base/ConfigProviderApp";
+import { CSSProperties, FunctionComponent, useEffect, useState } from "react";
+import { getAppState } from "../base/ConfigProviderApp";
 
 type MyLoadingComponentProps = {
     delayMs?: number;
     mode?: "immediate" | "delayed";
 };
 
-const MyLoadingComponent: FunctionComponent<MyLoadingComponentProps> = ({delayMs = 200, mode = "immediate"}) => {
+const MyLoadingComponent: FunctionComponent<MyLoadingComponentProps> = ({ delayMs = 200, mode = "immediate" }) => {
     const delayed = mode === "delayed";
     const [visible, setVisible] = useState(!delayed || delayMs <= 0);
     const colorPrimary = getAppState().colorPrimary;
     const topBarShellStyle: CSSProperties = {
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
+        position: "fixed",
+        top: "var(--admin-loading-top, 0px)",
+        insetInlineStart: "var(--admin-loading-start, 0px)",
+        insetInlineEnd: 0,
         zIndex: 10,
-        width: "100%",
         height: 2,
         backgroundColor: `${colorPrimary}26`,
         overflow: "hidden",
@@ -53,8 +52,8 @@ const MyLoadingComponent: FunctionComponent<MyLoadingComponentProps> = ({delayMs
                     }
                 `}
             </style>
-            <div style={topBarShellStyle}>
-                <div style={topBarIndicatorStyle}/>
+            <div className="admin-route-progress" style={topBarShellStyle}>
+                <div style={topBarIndicatorStyle} />
             </div>
         </>
     );

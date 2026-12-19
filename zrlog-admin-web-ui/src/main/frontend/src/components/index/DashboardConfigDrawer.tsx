@@ -736,6 +736,7 @@ const DashboardConfigDrawer: FunctionComponent<DashboardConfigDrawerProps> = ({
             <Tooltip title={res.entry}>
                 <Button
                     icon={<SettingsIcon />}
+                    aria-label={res.entry}
                     type={subtle ? "text" : "default"}
                     style={subtle ? { color: "inherit" } : undefined}
                     onClick={() => setOpen(true)}

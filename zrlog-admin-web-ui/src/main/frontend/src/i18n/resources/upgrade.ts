@@ -8,7 +8,7 @@ export const zhCN = {
             confirmed: "已确认安装目标版本",
             manual: "手动更新",
             assistant: "助手自动更新",
-            detail: "手动更新与助手共用执行记录。请检查服务和目标版本状态，再刷新检查。",
+            detail: "手动更新与助手共用执行记录。请检查服务和目标版本状态，再刷新检查",
             review: "我已核实上次执行已结束及部署状态，明确允许再次更新",
         },
         wizard: "更新向导",
@@ -39,9 +39,9 @@ export const zhCN = {
         staticSyncFailedDetail: "新版本已启动，但后台静态资源同步失败。进入后台后可手动同步静态资源",
         risk: {
             title: "更新风险确认",
-            description: "更新会替换当前程序并可能造成短暂服务中断。请先备份数据库和重要配置，并确认具备手动恢复条件。",
+            description: "更新会替换当前程序并可能造成短暂服务中断。请先备份数据库和重要配置，并确认具备手动恢复条件",
             rollback:
-                "更新或恢复失败时，先停止操作并保留现有数据库、附件和配置，再按当前部署方式回退程序；不要用失败流程产生的数据覆盖现有数据。",
+                "更新或恢复失败时，先停止操作并保留现有数据库、附件和配置，再按当前部署方式回退程序；不要用失败流程产生的数据覆盖现有数据",
             acceptance: "我已完成必要备份，了解并同意承担本次更新风险",
         },
         maintenance: {
@@ -54,7 +54,7 @@ export const zhCN = {
             refresh: "刷新检查",
             manageBackups: "管理备份",
             lastChecked: "最近检查",
-            refreshFailed: "检查失败，当前仍显示上次记录；该状态不代表最新检查结果。",
+            refreshFailed: "检查失败，当前仍显示上次记录；该状态不代表最新检查结果",
             offlineUnavailable: "离线时不可用",
             runtimeMode: {
                 docker: "Docker",

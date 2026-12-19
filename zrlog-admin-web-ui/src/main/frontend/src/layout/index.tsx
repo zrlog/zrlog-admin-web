@@ -1,3 +1,5 @@
+import { SettingsFrame } from "../components/common/SettingsLayout";
+import { getSettingsNavigation } from "../components/common/settings-groups";
 import { adminGutter } from "../base/admin-metrics";
 import { SettingsHeader, ExpandSettingsSidebar, SettingsSaveTarget } from "./settings-header";
 import { Alert, FloatButton, Layout } from "antd";
@@ -30,7 +32,7 @@ import { useAssistantNotices } from "./use-assistant-notices";
 import { syncMessageCenterNotices } from "../utils/message-center-notice-sync";
 import { getNavigation, getNavigationPath, getSettingsPageTitle, isSettingsRoute } from "./admin-navigation-model";
 import { SettingsOrigin } from "./settings-return";
-import { SidebarExpanded, useSidebarPreference } from "./sidebar-state";
+import { SidebarExpanded, SidebarGroupStorage, useSidebarPreference } from "./sidebar-state";
 import { getContextPath } from "../utils/helpers";
 import {
     getMessageCenterStatus,
@@ -43,6 +45,7 @@ const NAVIGATION_SIZE = 64;
 const MESSAGE_CENTER_REFRESH_INTERVAL = 30 * 1000;
 
 type AdminManageLayoutProps = PropsWithChildren & {
+    applicationAdministrator?: boolean;
     loading: boolean;
     fullScreen?: boolean;
     offline: boolean;
@@ -54,6 +57,7 @@ type AdminManageLayoutProps = PropsWithChildren & {
 
 const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     offline,
+    applicationAdministrator,
     children,
     loading,
     fullScreen,
@@ -70,7 +74,7 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const [saveTarget, setSaveTarget] = useState<HTMLDivElement | null>(null);
     const [settingsTitle, setSettingsTitle] = useState<HTMLDivElement | null>(null);
     const [drawerOpen, setDrawerOpen] = useState(false);
-    const { collapsed, toggleSidebar } = useSidebarPreference(getContextPath(), basicUserInfo.userId);
+    const { collapsed, toggleSidebar, groupStorage } = useSidebarPreference(getContextPath(), basicUserInfo.userId);
     const secondary = isSettingsRoute(location.pathname);
     const hidePrimaryNavigation = fullScreen || secondary;
     const showSidebar = secondary ? screens.md === true : screens.lg === true;
@@ -161,6 +165,9 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
     const { primary, groups } = getNavigation();
     const path = getNavigationPath(location.pathname);
     const settings = secondary ? getSettingsPageTitle(path) : undefined;
+    const settingsNav = secondary
+        ? getSettingsNavigation(path, theme.colorPrimary, applicationAdministrator)
+        : undefined;
     const group = groups.find(({ entries }) => entries.some((entry) => entry.path === path));
     const page = (group?.entries || primary).find((entry) => entry.path === path);
     const sectionTitle = group?.label;
@@ -200,6 +207,8 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                 style={
                     {
                         "--admin-panel-width": siderWidth + "px",
+                        "--admin-loading-start": showSidebar && !fullScreen ? "var(--admin-panel-width)" : "0px",
+                        "--admin-loading-top": headerHeight + "px",
                         "--admin-sidebar-duration": theme.motionDurationMid,
                         "--admin-navigation-size": NAVIGATION_SIZE + "px",
                     } as CSSProperties
@@ -336,53 +345,74 @@ const AdminManageLayout: FunctionComponent<AdminManageLayoutProps> = ({
                     </div>
                 </Header>
 
-                <Layout hasSider style={{ minHeight: mainHeight }}>
-                    {!hidePrimaryNavigation && !drawerMode && (
-                        <Sider
-                            width={siderWidth}
-                            style={{
-                                position: "sticky",
-                                top: headerHeight,
-                                height: mainHeight,
-                                backgroundColor: theme.colorBgContainer,
-                                borderRight: borderSecondary,
-                                overflow: "hidden",
-                            }}
+                <SidebarGroupStorage.Provider value={groupStorage}>
+                    <Layout hasSider style={{ minHeight: mainHeight }}>
+                        {!hidePrimaryNavigation && !drawerMode && (
+                            <Sider
+                                width={siderWidth}
+                                style={{
+                                    position: "sticky",
+                                    top: headerHeight,
+                                    height: mainHeight,
+                                    backgroundColor: theme.colorBgContainer,
+                                    borderRight: borderSecondary,
+                                    overflow: "hidden",
+                                }}
+                            >
+                                {navigation}
+                            </Sider>
+                        )}
+                        <Layout
+                            style={{ minWidth: 0, minHeight: mainHeight, overflow: fullScreen ? "hidden" : "auto" }}
+                        >
+                            <Content
+                                style={
+                                    {
+                                        position: "relative",
+                                        padding: contentPadding(),
+                                        "--admin-content-height": `calc(100dvh - ${
+                                            headerHeight + 2 * contentPadding()
+                                        }px)`,
+                                    } as CSSProperties
+                                }
+                            >
+                                {loading && <MyLoadingComponent mode="delayed" />}
+                                <SidebarExpanded.Provider value={expanded}>
+                                    <SettingsOrigin.Provider value={previousPage.current}>
+                                        <SettingsHeader.Provider value={settingsTitle}>
+                                            <ExpandSettingsSidebar.Provider value={toggleSidebar}>
+                                                <SettingsSaveTarget.Provider value={saveTarget}>
+                                                    {settingsNav ? (
+                                                        <SettingsFrame
+                                                            key={settingsNav.section}
+                                                            desktop={showSidebar}
+                                                            title={getPageTitle()}
+                                                            activeKey={settingsNav.activeKey}
+                                                            groups={settingsNav.groups}
+                                                        >
+                                                            {children}
+                                                        </SettingsFrame>
+                                                    ) : (
+                                                        children
+                                                    )}
+                                                </SettingsSaveTarget.Provider>
+                                            </ExpandSettingsSidebar.Provider>
+                                        </SettingsHeader.Provider>
+                                    </SettingsOrigin.Provider>
+                                </SidebarExpanded.Provider>
+                            </Content>
+                        </Layout>
+                    </Layout>
+                    {!hidePrimaryNavigation && drawerMode && (
+                        <AdminNavigationDrawer
+                            open={drawerOpen}
+                            width={panelWidth}
+                            onClose={() => setDrawerOpen(false)}
                         >
                             {navigation}
-                        </Sider>
+                        </AdminNavigationDrawer>
                     )}
-                    <Layout style={{ minWidth: 0, minHeight: mainHeight, overflow: fullScreen ? "hidden" : "auto" }}>
-                        <Content
-                            style={
-                                {
-                                    position: "relative",
-                                    padding: contentPadding(),
-                                    "--admin-content-height": `calc(100dvh - ${headerHeight + 2 * contentPadding()}px)`,
-                                } as CSSProperties
-                            }
-                        >
-                            {loading && <MyLoadingComponent mode="delayed" />}
-                            <SidebarExpanded.Provider value={expanded}>
-                                <SettingsOrigin.Provider value={previousPage.current}>
-                                    <SettingsHeader.Provider value={settingsTitle}>
-                                        <ExpandSettingsSidebar.Provider value={toggleSidebar}>
-                                            <SettingsSaveTarget.Provider value={saveTarget}>
-                                                {children}
-                                            </SettingsSaveTarget.Provider>
-                                        </ExpandSettingsSidebar.Provider>
-                                    </SettingsHeader.Provider>
-                                </SettingsOrigin.Provider>
-                            </SidebarExpanded.Provider>
-                        </Content>
-                    </Layout>
-                </Layout>
-                {!hidePrimaryNavigation && drawerMode && (
-                    <AdminNavigationDrawer open={drawerOpen} width={panelWidth} onClose={() => setDrawerOpen(false)}>
-                        {navigation}
-                    </AdminNavigationDrawer>
-                )}
-
+                </SidebarGroupStorage.Provider>
                 {(syncStaticSite || !mobileMode) && (
                     <FloatButton.Group>
                         {syncStaticSite && (
