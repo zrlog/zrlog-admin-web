@@ -35,7 +35,9 @@ export const zhCN = {
     },
     title: "写文章",
     new: "新文章",
-    inputTitle: "输入文章标题，最多 100 个字符",
+    inputTitle: "输入文章标题",
+    titleLimit: "输入文章标题，最多 100 个字符",
+    selectCategory: "选择分类",
     inputAlias: "请输入别名",
     articleLink: "文章链接",
     arrangement: {
@@ -129,6 +131,10 @@ export const zhCN = {
     editExitWithoutSave: "文章未保存，无法离开页面",
     editor: {
         placeholder: "开始撰写文章",
+        characters: "{count} 字",
+        lines: "{count} 行",
+        draftSaved: "草稿已保存",
+        unsynced: "尚未同步",
     },
     digest: {
         label: "摘要",
@@ -252,7 +258,9 @@ export const enUS: I18nShape<typeof zhCN> = {
     },
     title: "Write Article",
     new: "New Article",
-    inputTitle: "Enter an article title, up to 100 characters",
+    inputTitle: "Enter an article title",
+    titleLimit: "Enter an article title, up to 100 characters",
+    selectCategory: "Category",
     inputAlias: "Enter an alias",
     articleLink: "Article link",
     arrangement: {
@@ -349,6 +357,10 @@ export const enUS: I18nShape<typeof zhCN> = {
     editExitWithoutSave: "The article has not been saved. You cannot leave this page",
     editor: {
         placeholder: "Start writing your article",
+        characters: "Chars {count}",
+        lines: "Lines {count}",
+        draftSaved: "Draft saved",
+        unsynced: "Not synced",
     },
     digest: {
         label: "Summary",

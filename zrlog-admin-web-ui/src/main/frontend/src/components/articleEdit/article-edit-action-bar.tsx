@@ -3,6 +3,7 @@ import SendIcon from "@zrlog/ui/icons/send";
 import { isModuleEnabled } from "../../utils/module-capabilities";
 import { hasAction } from "../../utils/account-access";
 import { Button } from "antd";
+import { isAxiosError } from "axios";
 
 import { getRes } from "../../utils/constants";
 import { ArticleEditState, ArticleEntry } from "./index.types";
@@ -14,7 +15,6 @@ import WritingAssistantButton, {
     getWritingAssistantDrawerOpen,
     WritingAssistantState,
 } from "../assistant/writing/writing-assistant-button";
-import useArticleEditorScreens from "./use-article-editor-screens";
 
 type ArticleEditActionBarProps = {
     data: ArticleEditState;
@@ -59,7 +59,17 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
     const enterBtnRef = useRef<HTMLAnchorElement | HTMLButtonElement>(null);
     const saveDraftBtnRef = useRef<HTMLButtonElement>(null);
 
-    const screens = useArticleEditorScreens();
+    const publishLabel = data.article.privacy ? getRes().common.save : getRes().articleEdit.actions.release;
+
+    const save = async (release: boolean) => {
+        try {
+            await onSubmit(data.article, release, false, false);
+        } catch (error) {
+            // The shared HTTP handler has already shown the request error.
+            // Leave the unsynced draft in place for the next manual save.
+            if (!isAxiosError(error)) throw error;
+        }
+    };
 
     useEffect(() => {
         const handleKeyPress = (event: KeyboardEvent) => {
@@ -136,22 +146,17 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
     ]);
 
     return (
-        <div
-            style={{
-                display: "flex",
-                justifyContent: "end",
-                gap: 8,
-            }}
-        >
+        <>
             <Button
                 ref={saveDraftBtnRef}
-                type="default"
+                className="article-edit-save"
+                type="text"
                 aria-label={getRes().articleEdit.actions.saveAsDraft}
                 title={getShortcutTitle(getRes().articleEdit.actions.saveAsDraft, {
                     ctrlOrCmd: true,
                     key: "S",
                 })}
-                icon={<SaveIcon />}
+                icon={<SaveIcon size={20} />}
                 loading={data.saving.rubbishSaving && !data.saving.autoSaving}
                 disabled={
                     offline ||
@@ -159,7 +164,7 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
                     draftAiPending ||
                     (data.saving.rubbishSaving && !data.saving.autoSaving)
                 }
-                onClick={async () => await onSubmit(data.article, false, false, false)}
+                onClick={() => save(false)}
             />
             {isModuleEnabled("ai") && writingAssistant && (
                 <WritingAssistantButton
@@ -176,34 +181,22 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
                 <Button
                     ref={enterBtnRef}
                     type="primary"
-                    style={{ width: screens.sm ? 120 : undefined }}
-                    title={getShortcutTitle(
-                        data.article.privacy === true ? getRes().common.save : getRes().articleEdit.actions.release,
-                        {
-                            ctrlOrCmd: true,
-                            key: "Enter",
-                        }
-                    )}
+                    className="article-edit-publish"
+                    title={getShortcutTitle(publishLabel, { ctrlOrCmd: true, key: "Enter" })}
                     disabled={offline || draftAiPending || data.saving.releaseSaving}
-                    icon={<SendIcon />}
+                    icon={<SendIcon size={20} />}
                     onClick={async () => {
                         if (data.article.privacy === true) {
-                            await onSubmit(data.article, true, false, false);
+                            await save(true);
                             return;
                         }
                         onRequestPublish();
                     }}
                 >
-                    {screens.sm && (
-                        <span>
-                            {data.article.privacy === true
-                                ? getRes().common.save
-                                : getRes().articleEdit.actions.release}
-                        </span>
-                    )}
+                    <span>{publishLabel}</span>
                 </Button>
             )}
-        </div>
+        </>
     );
 };
 export default ArticleEditActionBar;

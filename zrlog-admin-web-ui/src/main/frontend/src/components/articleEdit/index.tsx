@@ -24,9 +24,9 @@ import { getEditorUser } from "../../utils/helpers";
 import { useLocation } from "react-router";
 import { addToCache, getCacheByKey } from "../../utils/cache";
 import { getAppState } from "../../base/ConfigProviderApp";
-import Editor, { insertTextAtCursor } from "../editor/AdminEditor";
-import EditorStatusBar from "@zrlog/editor/dist/editor/editor-statistics-info";
-import { toStatisticsByMarkdown } from "@zrlog/editor/dist/editor/utils/editor-utils";
+import { insertTextAtCursor } from "../editor/AdminEditor";
+import ArticleMarkdownEditor from "./article-markdown-editor";
+import ArticleEditorFooter from "./article-editor-footer";
 import { EditorView } from "@uiw/react-codemirror";
 import { Locale } from "@zrlog/editor/dist/editor/lang/editor-lang";
 import { AIStateCache } from "@zrlog/editor/dist/ai/AIStateCache";
@@ -53,7 +53,6 @@ import { createDraftAiSaveGate } from "./draft-ai-save-gate";
 import useArticleEditorDocument from "./use-article-editor-document";
 import ArticleImageModal, { ImageSelection } from "./article-image-modal";
 import { hasAction } from "../../utils/account-access";
-import useArticleEditorScreens from "./use-article-editor-screens";
 import useArticleEditorHeight from "./use-article-editor-height";
 
 const Index: FunctionComponent<ArticleEditProps> = ({
@@ -198,12 +197,6 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         : state.article.privacy
         ? getRes().articleEdit.status.private
         : getRes().articleEdit.status.published;
-    const statusBarLastUpdateDate =
-        state.contentSource !== "server" && state.contentSourceUpdatedAt
-            ? state.contentSourceUpdatedAt
-            : state.article.lastUpdateDate
-            ? state.article.lastUpdateDate
-            : 0;
 
     const updatePublishStatusOpen = (open: boolean) => {
         updatePublishStatus((previousState) => ({
@@ -345,9 +338,6 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         }
     };
 
-    const screens = useArticleEditorScreens();
-    const editorActionGroupGap = screens.sm ? 8 : 6;
-
     const editorLayout = useArticleEditorHeight();
 
     const insertAssetToMarkdown = (path: string) => {
@@ -433,13 +423,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         return width;
     };
 
-    const getEditorPreviewState = (): boolean => {
-        const open = getCacheByKey<boolean>(editorPreviewStateKey);
-        if (open === null || open === undefined) {
-            return window.innerWidth > 600;
-        }
-        return open;
-    };
+    const [initialPreview] = useState(() => getCacheByKey<boolean>(editorPreviewStateKey) ?? false);
 
     const updateAiDrawerWidth = (size: number) => {
         addToCache(aiDrawerCacheKey, size);
@@ -573,8 +557,6 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                         fullScreen={fullScreen}
                         offline={offline}
                         shortcutsDisabled={publishReviewOpen}
-                        screens={screens}
-                        editorActionGroupGap={editorActionGroupGap}
                         editCardRef={editCardRef}
                         getFullScreenElement={() => editCardRef.current}
                         titleRef={titleRef}
@@ -688,7 +670,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                             selectImages(files);
                         }}
                     >
-                        <Editor
+                        <ArticleMarkdownEditor
                             config={
                                 {
                                     lang: getAppState().lang as Locale,
@@ -696,7 +678,8 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                                     onPreviewChange: (preview: boolean) => {
                                         addToCache(editorPreviewStateKey, preview);
                                     },
-                                    preview: getEditorPreviewState(),
+                                    preview: initialPreview,
+                                    disableStatusBar: true,
                                     colorPrimary: getAppState().colorPrimary,
                                     uploadConfig: {
                                         buildUploadUrl: (type: string) => {
@@ -759,32 +742,19 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                         />
                     </div>
                 </div>
-                <div style={{ flex: "none" }}>
-                    <EditorStatusBar
-                        rubbish={state.article.rubbish}
-                        offline={offline}
-                        lastUpdateDate={statusBarLastUpdateDate}
-                        data={toStatisticsByMarkdown(state.article.markdown)}
-                        fullScreen={fullScreen}
-                        dark={getAppState().dark}
-                        extra={
-                            <PublishStatusBar
-                                saving={state.saving}
-                                publishStatus={publishStatus}
-                                onOpenChange={updatePublishStatusOpen}
-                                onClose={closePublishStatus}
-                                onOpenAssistant={
-                                    isModuleEnabled("ai") && !fullScreen
-                                        ? () => updateArticleAssistantOpen(true)
-                                        : undefined
-                                }
-                                onLocatePublishCheckTarget={locatePublishCheckTarget}
-                                getContainer={() => editCardRef.current as HTMLDivElement}
-                            />
+                <ArticleEditorFooter state={state} offline={offline}>
+                    <PublishStatusBar
+                        saving={state.saving}
+                        publishStatus={publishStatus}
+                        onOpenChange={updatePublishStatusOpen}
+                        onClose={closePublishStatus}
+                        onOpenAssistant={
+                            isModuleEnabled("ai") && !fullScreen ? () => updateArticleAssistantOpen(true) : undefined
                         }
-                        extraPlacement="right"
+                        onLocatePublishCheckTarget={locatePublishCheckTarget}
+                        getContainer={() => editCardRef.current as HTMLDivElement}
                     />
-                </div>
+                </ArticleEditorFooter>
             </Card>
             {styleText !== undefined && userId && canSuggest && !offline && !state.contentConflict && (
                 <AuthorStyleModal

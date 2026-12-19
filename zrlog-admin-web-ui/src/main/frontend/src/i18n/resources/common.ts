@@ -30,6 +30,9 @@ export const zhCN = {
         unorderedList: "无序列表",
         orderedList: "有序列表",
         horizontalRule: "分隔线",
+        expand: "展开工具栏",
+        collapse: "收起工具栏",
+        closePreview: "收起预览",
     },
     common: {
         itemCount: "共 {count} 项",
@@ -149,6 +152,9 @@ export const enUS: I18nShape<typeof zhCN> = {
         unorderedList: "Bulleted list",
         orderedList: "Numbered list",
         horizontalRule: "Horizontal rule",
+        expand: "Expand toolbar",
+        collapse: "Collapse toolbar",
+        closePreview: "Close preview",
     },
     common: {
         itemCount: "Items ({count})",

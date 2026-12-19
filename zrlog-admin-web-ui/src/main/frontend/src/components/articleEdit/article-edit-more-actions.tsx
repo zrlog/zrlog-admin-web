@@ -376,10 +376,10 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
                 onOpenChange={setMoreActionsOpen}
             >
                 <Button
-                    type="default"
+                    type="text"
                     aria-label={getRes().articleEdit.actions.more}
                     title={getRes().articleEdit.actions.more}
-                    icon={<MoreIcon />}
+                    icon={<MoreIcon size={20} />}
                 />
             </Dropdown>
             {outlineOpen && (

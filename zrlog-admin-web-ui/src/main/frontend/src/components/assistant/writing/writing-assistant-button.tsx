@@ -8,9 +8,7 @@ import { Button } from "antd";
 import AiWritingIcon from "@zrlog/ui/icons/ai-writing";
 import { FunctionComponent, useEffect, useMemo, useState } from "react";
 import AIButton, { AIStateCache, getAIButtonDrawerOpen } from "@zrlog/editor/core/ai/AIButton";
-import useArticleEditorScreens from "../../articleEdit/use-article-editor-screens";
 import { getRealRouteUrl, getRes } from "../../../utils/constants";
-import { useTheme } from "antd-style";
 import { getShortcutTitle, isTouchLikeDevice } from "../../articleEdit/shortcut-utils";
 
 export type WritingAssistantState = {
@@ -52,8 +50,6 @@ const WritingAssistantButton: FunctionComponent<WritingAssistantButtonProps> = (
     const [innerOpen, setInnerOpen] = useState(() =>
         new URLSearchParams(window.location.search).has("assistantSession")
     );
-    const screens = useArticleEditorScreens();
-    const theme = useTheme();
     const mergedOpen = open ?? innerOpen;
     const updateOpen = (nextOpen: boolean) => {
         setInnerOpen(nextOpen);
@@ -98,19 +94,15 @@ const WritingAssistantButton: FunctionComponent<WritingAssistantButtonProps> = (
 
     const trigger = (
         <Button
-            type="primary"
-            className="btn"
-            style={{
-                width: screens.sm ? 120 : undefined,
-                background: `linear-gradient(135deg, ${theme.colorInfo}, ${theme.colorPrimary})`,
-                border: "none",
-            }}
+            color="primary"
+            variant="filled"
+            className="article-edit-assistant"
             onClick={aiConfigured ? () => updateOpen(true) : undefined}
-            icon={<AiWritingIcon selected={mergedOpen} />}
+            icon={<AiWritingIcon size={20} selected={mergedOpen} />}
             title={getShortcutTitle(getRes().assistant.writingAssistant, AI_ASSISTANT_SHORTCUT)}
             aria-label={getRes().assistant.writingAssistant}
         >
-            {screens.sm && <span>{getRes().assistant.writingAssistant}</span>}
+            <span className="article-edit-assistant-label">{getRes().assistant.writingAssistant}</span>
         </Button>
     );
 

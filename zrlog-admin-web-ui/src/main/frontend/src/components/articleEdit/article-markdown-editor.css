@@ -1,0 +1,240 @@
+.article-markdown {
+    container: writing / inline-size;
+    position: relative;
+}
+
+/* @zrlog/editor exposes stable semantic icon slots. Scope changes to its main
+   formatting row so the selection toolbar and dialog buttons keep their layout. */
+.article-markdown :is(.editor-light, .editor-dark) > div:has(> button [data-editor-icon^="preview"]) {
+    min-height: 42px;
+    color: var(--writing-muted);
+    background: var(--writing-soft);
+    align-content: center;
+}
+
+.article-markdown :is(.editor-light, .editor-dark) > div:has(> button [data-editor-icon^="preview"]) button {
+    width: 36px !important;
+    height: 36px !important;
+    font-size: 19px !important;
+    border-radius: var(--writing-radius) !important;
+}
+
+.article-markdown div:has(> button [data-editor-icon^="preview"]) > .ant-divider-vertical {
+    margin-inline: 5px !important;
+}
+
+.article-markdown .ant-btn:has([data-editor-icon^="preview"]) {
+    margin-inline-start: auto;
+    min-width: 112px;
+}
+
+.article-markdown [data-editor-icon^="preview"] {
+    align-items: center;
+    gap: 6px;
+}
+
+.article-markdown [data-editor-icon^="preview"]::after {
+    content: var(--writing-preview);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.article-markdown [data-editor-icon="previewOff"]::after {
+    content: var(--writing-close);
+}
+
+.article-markdown .ant-btn:has([data-editor-icon="previewOff"]),
+.article-markdown .article-markdown-expand[aria-expanded="true"] {
+    color: var(--writing-accent) !important;
+    background: var(--writing-highlight);
+}
+
+.article-markdown .article-markdown-expand {
+    display: none;
+}
+
+.article-markdown .cm-editor {
+    font-size: 16px;
+    color: var(--writing-text);
+}
+
+.article-markdown .cm-editor .cm-scroller {
+    line-height: 1.78;
+}
+
+.article-markdown .cm-editor .cm-content {
+    padding-block: 15px;
+}
+
+.article-markdown .cm-editor .cm-line {
+    padding-inline: 20px;
+}
+
+.article-markdown .cm-editor .cm-gutters {
+    background: var(--writing-soft) !important;
+    color: var(--writing-muted);
+    border-inline-end: 1px solid var(--writing-line);
+}
+
+.article-markdown .cm-editor .cm-lineNumbers .cm-gutterElement {
+    min-width: 28px;
+    text-align: center;
+    padding-inline: 3px;
+    font-size: 12px;
+    line-height: 28px;
+    font-variant-numeric: tabular-nums;
+}
+
+.article-markdown .cm-editor:not(.cm-focused) :is(.cm-activeLine, .cm-activeLineGutter) {
+    background: transparent;
+}
+
+.article-markdown :is(.cm-theme-light, .cm-theme-dark) + .ant-divider-vertical {
+    margin: 0 !important;
+}
+
+.article-markdown :is(.cm-theme-light, .cm-theme-dark) ~ div:has(> .markdown-body) {
+    padding: 14px 20px !important;
+    font-size: 16px;
+    line-height: 1.8 !important;
+}
+
+.article-markdown .markdown-body :is(h1, h2, h3, h4) {
+    line-height: 1.4;
+    border: none;
+    padding: 0;
+}
+
+.article-markdown .markdown-body h2 {
+    font-size: 1.4em;
+}
+
+.article-markdown .markdown-body blockquote {
+    border-inline-start: 3px solid var(--writing-accent);
+    background: var(--writing-soft);
+    color: var(--writing-muted);
+    padding: 8px 14px;
+}
+
+@supports selector(:has(button)) {
+    /* Reserve the right end of the first row for expansion and preview. */
+    @container writing (max-width: 850px) {
+        .article-markdown :is(.editor-light, .editor-dark) > div:has(> button [data-editor-icon^="preview"]) {
+            padding-inline: 4px 94px !important;
+            max-height: max(120px, 35dvh) !important;
+        }
+
+        .article-markdown .article-markdown-expand,
+        .article-markdown .ant-btn:has([data-editor-icon^="preview"]) {
+            display: inline-flex;
+            position: absolute;
+            inset-block-start: 1px;
+            inset-inline-end: 6px;
+            width: 40px;
+            height: 40px;
+            min-width: 40px;
+            font-size: 20px;
+            padding: 0;
+            z-index: 1;
+        }
+
+        .article-markdown .article-markdown-expand.ant-btn:not(:hover):not([aria-expanded="true"]) {
+            background: transparent !important;
+        }
+
+        .article-markdown .article-markdown-expand {
+            inset-inline-end: 52px;
+            color: var(--writing-muted);
+        }
+
+        .article-markdown .article-markdown-expand[aria-expanded="true"] svg {
+            transform: rotate(180deg);
+        }
+
+        .article-markdown [data-editor-icon^="preview"]::after,
+        .article-markdown
+            :is(.editor-light, .editor-dark)
+            > div:has(> button [data-editor-icon^="preview"])
+            > .ant-divider {
+            display: none;
+        }
+
+        .article-markdown :is(.editor-light, .editor-dark) > div:has(> button [data-editor-icon^="preview"]) button {
+            width: 40px !important;
+            height: 40px !important;
+        }
+
+        /* Collapse after a whole tool group, keeping the preview toggle reachable.
+       The package also wraps its image control in an upload progress indicator. */
+        .article-markdown[data-expanded="false"]
+            div:has(> button [data-editor-icon^="preview"])
+            > :has([data-editor-icon="image"])
+            ~ :not(:has([data-editor-icon^="preview"])) {
+            display: none !important;
+        }
+
+        /* Overlay the preview on narrow screens. Keeping CodeMirror mounted at full
+       width preserves its scroll position, cursor and measured editor height. */
+        .article-markdown :is(.editor-light, .editor-dark) > div:has(> :is(.cm-theme-light, .cm-theme-dark)) {
+            position: relative;
+        }
+
+        .article-markdown :is(.cm-theme-light, .cm-theme-dark):has(~ .ant-divider) {
+            min-width: 100% !important;
+            visibility: hidden;
+        }
+
+        .article-markdown :is(.cm-theme-light, .cm-theme-dark) + .ant-divider {
+            display: none;
+        }
+
+        .article-markdown :is(.cm-theme-light, .cm-theme-dark) ~ div:has(> .markdown-body) {
+            position: absolute;
+            inset: 0;
+            width: 100% !important;
+            padding: 12px 16px !important;
+        }
+
+        .article-markdown:has([data-editor-icon="previewOff"]) .article-markdown-expand,
+        .article-markdown
+            div:has(> button [data-editor-icon="previewOff"])
+            > :not(:has([data-editor-icon="previewOff"])) {
+            display: none !important;
+        }
+
+        .article-markdown div:has(> button [data-editor-icon="previewOff"])::before {
+            content: "Markdown";
+            padding-inline-start: 10px;
+            font-size: 14px;
+        }
+
+        .article-markdown [data-editor-icon="previewOff"]::after {
+            display: block;
+        }
+
+        .article-markdown .ant-btn:has([data-editor-icon="previewOff"]) {
+            min-width: 120px;
+        }
+    }
+
+    @container writing (max-width: 590px) {
+        .article-markdown[data-expanded="false"]
+            button:has([data-editor-icon="heading3"])
+            ~ :not(:has([data-editor-icon^="preview"])) {
+            display: none !important;
+        }
+        .article-markdown .cm-editor .cm-line {
+            padding-inline: 12px;
+        }
+        .article-markdown .cm-editor .cm-lineNumbers .cm-gutterElement {
+            min-width: 22px;
+        }
+    }
+
+    @container writing (max-width: 342px) {
+        .article-markdown[data-expanded="false"]
+            button:has([data-editor-icon="heading2"], [data-editor-icon="heading3"]) {
+            display: none !important;
+        }
+    }
+}
