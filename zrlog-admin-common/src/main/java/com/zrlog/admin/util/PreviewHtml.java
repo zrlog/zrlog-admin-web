@@ -2,16 +2,24 @@ package com.zrlog.admin.util;
 
 import org.jsoup.Jsoup;
 
-/** Noninteractive document for the sandboxed admin preview. */
+/** Prepare HTML only for the sandboxed admin preview, never for the parent DOM. */
 public final class PreviewHtml {
     private PreviewHtml() {}
 
     public static String sanitize(String html) {
+        return prepare(html, false);
+    }
+
+    public static String themeHomepage(String html) {
+        return prepare(html, true);
+    }
+
+    private static String prepare(String html, boolean themeHomepage) {
         var document = Jsoup.parse(html);
         document.outputSettings().prettyPrint(false);
-        document.select(
-                        "base,meta[http-equiv],script,iframe,object,embed,link:not([rel=stylesheet])")
+        document.select("base,meta[http-equiv],iframe,object,embed,link:not([rel=stylesheet])")
                 .remove();
+        if (!themeHomepage) document.select("script").remove();
         document.select("a,area").removeAttr("href").removeAttr("ping");
         document.select("form").removeAttr("action");
         return document.outerHtml();

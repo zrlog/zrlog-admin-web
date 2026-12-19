@@ -5,12 +5,10 @@ import { getLabelValueSeparator, getRealRouteUrl, getRes } from "../utils/consta
 import BaseTable, { PageDataSource } from "../common/BaseTable";
 
 import { removeBackgroundTaskByKey } from "../utils/background-task-store";
-import { Space, Typography } from "antd";
+import ManagementPage from "../common/ManagementPage";
 import { Link } from "react-router-dom";
 
-const { Text } = Typography;
-
-const Comment = ({ data, offline }: { data: PageDataSource; offline: boolean }) => {
+const Comment = ({ data, offline, offlineData }: { data: PageDataSource; offline: boolean; offlineData?: boolean }) => {
     const axiosInstance = useAxiosBaseInstance();
 
     useEffect(() => {
@@ -33,63 +31,58 @@ const Comment = ({ data, offline }: { data: PageDataSource; offline: boolean }) 
     };
 
     const renderCommentContent = (text: string, record: any) => {
-        const commentContent = (
-            <div role="group" aria-label={getRes().comment.content} style={{ whiteSpace: "pre-wrap" }}>
-                {text}
-            </div>
-        );
+        const res = getRes().comment;
+        const name: string = record.userName?.trim() || getRes().index.board.guest;
         return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-                {commentContent}
-                <Space size={[8, 4]} wrap>
-                    <Text type="secondary">#{record.id}</Text>
-                    {record.userName ? (
-                        <Text strong title={getRes().comment.nickName}>
-                            {record.userName}
-                        </Text>
-                    ) : null}
-                    {renderArticleLink(record.logId)}
-                    {record.userMail ? <Text type="secondary">{record.userMail}</Text> : null}
-                    {record.userHome ? (
-                        <Text type="secondary" style={{ wordBreak: "break-all" }}>
-                            {getRes().comment.userHome}
-                            {getLabelValueSeparator()}
-                            {record.userHome}
-                        </Text>
-                    ) : null}
-                    {record.userIp ? (
-                        <Text type="secondary">
-                            {getRes().comment.ip}
-                            {getLabelValueSeparator()}
-                            <IpAddress value={record.userIp} />
-                        </Text>
-                    ) : null}
-                    {record.commTime ? (
-                        <Text type="secondary">
-                            {getRes().comment.date}
-                            {getLabelValueSeparator()}
-                            {record.commTime}
-                        </Text>
-                    ) : null}
-                </Space>
+            <div className="management-entry comment-entry">
+                <span className="management-badge" aria-hidden>
+                    {Array.from(name)[0]}
+                </span>
+                <div className="management-content">
+                    <div className="comment-byline">
+                        <strong className="management-name" title={res.nickName}>
+                            {name}
+                        </strong>
+                        <span className="management-note">#{record.id}</span>
+                        {record.commTime && <time title={res.date}>{record.commTime}</time>}
+                    </div>
+                    <div className="comment-text" role="group" aria-label={res.content}>
+                        {text}
+                    </div>
+                    <div className="management-meta">
+                        {renderArticleLink(record.logId)}
+                        {record.userMail && <span>{record.userMail}</span>}
+                        {record.userHome && (
+                            <span>
+                                {res.userHome}
+                                {getLabelValueSeparator()}
+                                {record.userHome}
+                            </span>
+                        )}
+                        {record.userIp && (
+                            <span>
+                                {res.ip}
+                                {getLabelValueSeparator()}
+                                <IpAddress value={record.userIp} />
+                            </span>
+                        )}
+                    </div>
+                </div>
             </div>
         );
-    };
-
-    const getDeleteApiUri = () => {
-        return "/api/admin/comment/delete";
     };
 
     return (
-        <>
+        <ManagementPage className="comment-page">
             <BaseTable
+                showTotal
                 defaultPageSize={10}
-                offline={offline}
+                offline={offline || !!offlineData}
                 datasource={data}
                 renderItem={(record) => renderCommentContent(record.userComment, record)}
-                deleteApi={getDeleteApiUri()}
+                deleteApi="/api/admin/comment/delete"
             />
-        </>
+        </ManagementPage>
     );
 };
 

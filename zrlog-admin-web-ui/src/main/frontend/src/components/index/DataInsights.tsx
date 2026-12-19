@@ -1,134 +1,77 @@
-import PieChartIcon from "@zrlog/ui/icons/pie-chart";
-import { Card, Empty, Tooltip, Typography } from "antd";
-import { formatLabelValue, getRes } from "../../utils/constants";
-
 import { useTheme } from "antd-style";
+import { Link } from "react-router-dom";
+import { getRealRouteUrl, getRes } from "../../utils/constants";
+import { StatisticsInfoState } from "../../type";
+import { BoardCard } from "./RecentContent";
+import DashboardCardAction from "./DashboardCardAction";
+import { hasAction } from "../../utils/account-access";
 
-type DataInsightsProps = {
-    data?: {
-        typeData?: { typeName: string; alias: string; typeamount: number }[];
-        tagData?: { text: string; count: number }[];
-    };
-};
-
-const DataInsights = ({ data }: DataInsightsProps) => {
-    const theme = useTheme();
-    const chartColors = [
-        theme.colorPrimary,
-        theme.colorSuccess,
-        theme.colorInfo,
-        theme.colorWarning,
-        theme.colorError,
-        theme.colorTextSecondary,
-    ];
-
-    // Filter out items with 0 count for the visualization
-    const activeTypes =
-        data?.typeData?.filter((t) => t.typeamount > 0).sort((a, b) => b.typeamount - a.typeamount) || [];
-    const activeTags = data?.tagData?.filter((t) => t.count > 0).sort((a, b) => b.count - a.count) || [];
-
-    const totalArticles = activeTypes.reduce((acc, curr) => acc + curr.typeamount, 0);
-
+export default function DataInsights({ data }: { data?: Partial<Pick<StatisticsInfoState, "typeData" | "tagData">> }) {
+    const t = useTheme(),
+        r = getRes().index;
+    const colors = [t.colorPrimary, t.colorSuccess, t.colorWarning, t.colorError, t.colorInfo, t.colorTextSecondary];
+    const types = (data?.typeData || [])
+        .filter((item) => item.typeamount > 0)
+        .sort((a, b) => b.typeamount - a.typeamount);
+    const tags = (data?.tagData || [])
+        .filter((item) => item.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15);
+    const total = types.reduce((n, item) => n + Number(item.typeamount), 0);
+    let end = 0;
+    const slices = types.map((item, i) => {
+        const start = end;
+        end += (item.typeamount / total) * 100;
+        return colors[i % colors.length] + " " + start + "% " + end + "%";
+    });
     return (
-        <Card
-            title={
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <PieChartIcon />
-                    <span>{getRes().index.insight.label}</span>
-                </div>
+        <BoardCard
+            title={r.insight.label}
+            action={
+                hasAction("taxonomy.manage") ? (
+                    <DashboardCardAction to={getRealRouteUrl("/article-type")}>
+                        {getRes().articleType.title}
+                    </DashboardCardAction>
+                ) : null
             }
-            bordered={false}
-            className="dashboard-card"
         >
-            <div style={{ marginBottom: 32 }}>
-                <Typography.Text type="secondary" style={{ display: "block", marginBottom: 12, fontSize: 13 }}>
-                    {getRes().index.insight.categoryDistribution}
-                </Typography.Text>
-                {activeTypes.length > 0 ? (
-                    <div
-                        style={{
-                            display: "flex",
-                            height: 24,
-                            borderRadius: theme.borderRadiusLG,
-                            overflow: "hidden",
-                            backgroundColor: theme.colorFillQuaternary,
-                        }}
-                    >
-                        {activeTypes.map((type, index) => {
-                            const percentage = (type.typeamount / totalArticles) * 100;
-                            return (
-                                <Tooltip
-                                    key={type.alias}
-                                    title={`${formatLabelValue(type.typeName, type.typeamount)} (${percentage.toFixed(
-                                        1
-                                    )}%)`}
-                                >
-                                    <div
-                                        style={{
-                                            width: `${percentage}%`,
-                                            backgroundColor: chartColors[index % chartColors.length],
-                                            transition: "all 0.3s",
-                                        }}
-                                    />
-                                </Tooltip>
-                            );
-                        })}
-                    </div>
-                ) : (
-                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={getRes().index.insight.empty.category} />
-                )}
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 12 }}>
-                    {activeTypes.slice(0, 6).map((type, index) => (
-                        <div key={type.alias} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                            <div
-                                style={{
-                                    width: 8,
-                                    height: 8,
-                                    borderRadius: "50%",
-                                    backgroundColor: chartColors[index % chartColors.length],
-                                }}
-                            />
-                            <Typography.Text style={{ fontSize: 12 }}>{type.typeName}</Typography.Text>
+            {types.length ? (
+                <div className="board-types" aria-label={r.insight.categoryDistribution}>
+                    <div className="board-donut" style={{ background: "conic-gradient(" + slices.join(",") + ")" }}>
+                        <div>
+                            <strong>{total}</strong>
+                            {r.board.byType}
                         </div>
-                    ))}
+                    </div>
+                    <div className="board-categories">
+                        {types.map((item, i) => (
+                            <Link
+                                key={item.alias}
+                                to={getRealRouteUrl("/article?types=" + encodeURIComponent(item.alias))}
+                            >
+                                <i style={{ background: colors[i % colors.length] }} />
+                                <span>{item.typeName}</span>
+                                <b>{item.typeamount}</b>
+                                <small>{Math.round((item.typeamount * 100) / total)}%</small>
+                            </Link>
+                        ))}
+                    </div>
                 </div>
+            ) : (
+                <p className="board-empty">{r.insight.empty.category}</p>
+            )}
+            <div className="board-tags">
+                <small>{r.insight.hotTags}</small>
+                {tags.length ? (
+                    tags.map((tag) => (
+                        <span key={tag.text} title={String(tag.count)}>
+                            # {tag.text}
+                        </span>
+                    ))
+                ) : (
+                    <small>{r.insight.empty.tag}</small>
+                )}
             </div>
-
-            <div>
-                <Typography.Text type="secondary" style={{ display: "block", marginBottom: 12, fontSize: 13 }}>
-                    {getRes().index.insight.hotTags}
-                </Typography.Text>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 12px", alignItems: "baseline" }}>
-                    {activeTags.length > 0 ? (
-                        activeTags.slice(0, 15).map((tag) => {
-                            const maxCount = activeTags[0].count;
-                            const size = Math.max(13, Math.min(18, 13 + (tag.count / maxCount) * 5));
-                            const opacity = Math.max(0.64, Math.min(0.92, 0.64 + (tag.count / maxCount) * 0.28));
-
-                            return (
-                                <span
-                                    key={tag.text}
-                                    style={{
-                                        fontSize: size,
-                                        opacity: opacity,
-                                        fontWeight: tag.count === maxCount ? 600 : 500,
-                                        lineHeight: 1.65,
-                                        color: theme.colorText,
-                                        cursor: "default",
-                                        transition: "all 0.2s",
-                                    }}
-                                >
-                                    {tag.text}
-                                </span>
-                            );
-                        })
-                    ) : (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={getRes().index.insight.empty.tag} />
-                    )}
-                </div>
-            </div>
-        </Card>
+        </BoardCard>
     );
-};
-
-export default DataInsights;
+}

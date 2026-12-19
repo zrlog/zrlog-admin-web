@@ -12,10 +12,10 @@ jest.mock("../../utils/account-access", () => ({ hasAction: require("@jest/globa
 jest.mock("antd", () => {
     const React = require("react") as typeof import("react");
     return {
-        Button: React.forwardRef(({ children, icon, ...props }: any, ref: any) =>
-            React.createElement("button", { ...props, ref }, icon, children)
+        Button: React.forwardRef(({ children, icon, loading, ...props }: any, ref: any) =>
+            React.createElement("button", { ...props, ref, "aria-busy": loading }, icon, children)
         ),
-        Grid: { useBreakpoint: () => ({ sm: true }) },
+        Grid: { useBreakpoint: () => ({ sm: false }) },
     };
 });
 
@@ -144,6 +144,28 @@ describe("ArticleEditActionBar", () => {
 
         expect(onRequestPublish).toHaveBeenCalledTimes(1);
         expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("allows a retry after a reported draft request failure", async () => {
+        const onSubmit = jest.fn(async () => true).mockRejectedValueOnce({ isAxiosError: true });
+        renderActionBar(state, onSubmit);
+        const save = container.querySelector<HTMLButtonElement>(".article-edit-save")!;
+        await act(async () => save.click());
+        await act(async () => save.click());
+        expect(onSubmit).toHaveBeenCalledTimes(2);
+        expect(onSubmit).toHaveBeenLastCalledWith(state.article, false, false, false);
+    });
+
+    it("keeps the primary action label visible and disables it while publishing", () => {
+        const { onRequestPublish } = renderActionBar({
+            ...state,
+            saving: { ...state.saving, releaseSaving: true },
+        });
+        const publish = container.querySelector<HTMLButtonElement>('button[title="Publish"]')!;
+        expect(publish.textContent).toBe("Publish");
+        expect(publish.disabled).toBe(true);
+        act(() => publish.click());
+        expect(onRequestPublish).not.toHaveBeenCalled();
     });
 
     it("routes Ctrl+Enter through the same public review entry", () => {

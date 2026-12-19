@@ -1,0 +1,198 @@
+.article-edit-header {
+    container: article-heading / inline-size;
+}
+.article-edit-heading,
+.article-edit-title,
+.article-edit-status,
+.article-edit-controls,
+.article-edit-actions {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.article-edit-heading {
+    box-sizing: border-box;
+    padding: 8px 10px 8px 18px;
+    gap: 12px;
+    min-height: 60px;
+}
+.article-edit-title {
+    flex: 1;
+    gap: 12px;
+}
+.article-edit-title label {
+    flex: 1;
+    min-width: 0;
+}
+.article-edit-title-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+}
+.article-edit-title input.ant-input {
+    height: 40px;
+    min-width: 0;
+    padding: 0;
+    font-size: 20px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+}
+.article-edit-title input::placeholder {
+    color: var(--article-header-muted);
+    font-weight: 400;
+}
+.article-edit-title label:focus-within {
+    box-shadow: inset 0 -2px var(--article-header-primary);
+}
+.article-edit-status {
+    gap: 4px;
+    max-width: 58%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+.article-edit-status .ant-tag {
+    margin-inline-end: 0;
+}
+.article-edit-controls {
+    gap: 10px;
+}
+.article-edit-controls .article-edit-category.ant-select {
+    width: 124px;
+    height: 40px;
+    min-width: 0;
+    font-size: 14px;
+}
+.article-edit-controls .article-edit-category .ant-select-placeholder {
+    color: var(--article-header-muted);
+}
+.article-edit-category:focus-within {
+    outline: 2px solid var(--article-header-primary);
+    outline-offset: -2px;
+}
+.article-edit-actions {
+    flex: none;
+    gap: 6px;
+}
+.article-edit-actions::before {
+    content: "";
+    height: 20px;
+    width: 1px;
+    background: var(--article-header-line);
+}
+.article-edit-actions .ant-btn {
+    height: 40px;
+    font-size: 14px;
+}
+.article-edit-actions .ant-btn.ant-btn-icon-only {
+    width: 40px;
+    padding-inline: 0;
+}
+.article-edit-actions .ant-btn-text:not(:disabled):not(:hover) {
+    color: var(--article-header-muted);
+}
+.article-edit-actions .ant-btn.article-edit-save:not(:disabled):not(:hover) {
+    color: var(--article-header-primary);
+}
+.article-edit-actions .article-edit-assistant {
+    padding-inline: 16px;
+}
+.article-edit-actions .article-edit-publish {
+    padding-inline: 20px;
+}
+@container article-heading (max-width: 920px) {
+    .article-edit-heading {
+        gap: 6px;
+    }
+    .article-edit-actions,
+    .article-edit-controls {
+        gap: 4px;
+    }
+    .article-edit-controls .article-edit-category.ant-select {
+        width: 108px;
+    }
+    .article-edit-actions .article-edit-assistant {
+        width: 40px;
+        padding-inline: 0;
+    }
+    .article-edit-assistant-label,
+    .article-edit-recommended > :last-child {
+        display: none;
+    }
+    .article-edit-actions .article-edit-publish {
+        padding-inline: 14px;
+    }
+}
+@container article-heading (max-width: 670px) {
+    .article-edit-heading {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 6px;
+        gap: 4px;
+    }
+    .article-edit-title {
+        padding-inline: 8px;
+        gap: 8px;
+    }
+    .article-edit-title input.ant-input {
+        font-size: 18px;
+    }
+    .article-edit-status {
+        max-width: 50%;
+    }
+    .article-edit-controls {
+        justify-content: space-between;
+    }
+    .article-edit-controls .article-edit-category.ant-select {
+        flex: 1 1 auto;
+        max-width: 160px;
+        padding-inline: 6px;
+    }
+    .article-edit-actions::before {
+        display: none;
+    }
+    .article-edit-actions {
+        gap: 2px;
+    }
+    .article-edit-actions .ant-btn.article-edit-assistant:not(:hover) {
+        color: var(--article-header-primary);
+        background: transparent;
+    }
+    .article-edit-actions .article-edit-publish {
+        padding-inline: 10px;
+        gap: 5px;
+    }
+}
+@container article-heading (max-width: 365px) {
+    .article-edit-controls .article-edit-category.ant-select {
+        column-gap: 0;
+        padding-inline: 4px 0;
+    }
+    .article-edit-category.ant-select .ant-select-content {
+        margin-inline-end: 0;
+    }
+    .article-edit-actions .ant-btn.ant-btn-icon-only,
+    .article-edit-actions .article-edit-assistant {
+        width: 36px;
+    }
+}
+@container article-heading (max-width: 350px) {
+    .article-edit-heading {
+        padding-inline: 4px;
+    }
+    .article-edit-controls,
+    .article-edit-actions {
+        gap: 0;
+    }
+    .article-edit-controls .article-edit-category.ant-select {
+        font-size: 13px;
+    }
+    .article-edit-actions .article-edit-publish {
+        padding-inline: 8px;
+        font-size: 13px;
+    }
+    .article-edit-actions .article-edit-publish .ant-btn-icon {
+        display: none;
+    }
+}

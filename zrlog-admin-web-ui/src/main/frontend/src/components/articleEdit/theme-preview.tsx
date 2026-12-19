@@ -1,9 +1,8 @@
 import { Alert, Spin } from "antd";
 import type { AxiosInstance } from "axios";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { previewDocument, PreviewFrame } from "../preview-frame";
+import { PreviewFrame } from "../preview-frame";
 import { getRes } from "../../utils/constants";
-import { resolveApplicationServerUrl } from "../../utils/application-server-url";
 import type { ArticleEntry } from "./index.types";
 
 type Props = {
@@ -52,7 +51,7 @@ export default function ThemePreview({ client, article, content, children, mobil
                 const html = data?.error === 0 && typeof data.data === "string" && data.data;
                 setResult({
                     snapshot,
-                    document: html ? previewDocument(html, resolveApplicationServerUrl(undefined, "")) : "",
+                    document: html || "",
                 });
             })
             .catch(() => {

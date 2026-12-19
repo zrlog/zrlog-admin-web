@@ -57,7 +57,7 @@ export default function Audit({
                 </Button>
             }
         >
-            <Flex vertical gap={24}>
+            <Flex vertical gap={12}>
                 <Input
                     aria-label={text.search}
                     placeholder={text.search}

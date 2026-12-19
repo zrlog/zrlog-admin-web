@@ -1,26 +1,18 @@
-import HistoryIcon from "@zrlog/ui/icons/history";
-import { Card } from "antd";
+import { BoardCard } from "./RecentContent";
 import { getRealRouteUrl, getRes } from "../../utils/constants";
 import { AdminAuditLogEntry } from "../../type";
 import DashboardCardAction from "./DashboardCardAction";
 import AuditTimeline from "../system/AuditTimeline";
 
 const AuditTrail = ({ data }: { data?: { auditLogs?: AdminAuditLogEntry[]; loading?: boolean } }) => (
-    <Card
-        title={
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <HistoryIcon />
-                <span>{getRes().index.audit.label}</span>
-            </div>
+    <BoardCard
+        title={getRes().index.audit.label}
+        action={
+            <DashboardCardAction to={getRealRouteUrl("/system/audit")}>{getRes().index.board.all}</DashboardCardAction>
         }
-        extra={
-            <DashboardCardAction to={getRealRouteUrl("/system/audit")}>{getRes().index.audit.more}</DashboardCardAction>
-        }
-        bordered={false}
-        className="dashboard-card"
     >
         <AuditTimeline logs={(data?.auditLogs || []).slice(0, 3)} loading={data?.loading} />
-    </Card>
+    </BoardCard>
 );
 
 export default AuditTrail;

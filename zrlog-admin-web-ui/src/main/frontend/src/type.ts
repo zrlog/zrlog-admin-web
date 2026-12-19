@@ -126,6 +126,8 @@ export type AdminAuditLogEntry = {
 };
 
 export type StatisticsInfoState = {
+    dailyComments?: number[];
+    hourlyComments?: number[];
     clickCount: number;
     articleCount: number;
     commCount: number;
@@ -299,7 +301,7 @@ export type FirstUseChecklist = {
 };
 
 export type AdminDashboardCardConfig = {
-    id: "welcome" | "localDraft" | "quickAction" | "statistics" | "activity" | "pluginPanels" | "auditTrail" | "dataInsights" | string;
+    id: "welcome" | "localDraft" | "quickAction" | "statistics" | "activity" | "pluginPanels" | "auditTrail" | "dataInsights" | "recentArticles" | "recentComments" | "systemInfo" | string;
     enabled: boolean;
     sort?: number;
     title?: string;

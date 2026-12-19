@@ -1,5 +1,6 @@
 import { FunctionComponent } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
+import ManagementPage from "../common/ManagementPage";
 import { AdminCommonProps } from "../type";
 import FileManager, { FileManagerData } from "./file-manager";
 
@@ -16,7 +17,11 @@ const FileManagerPage: FunctionComponent<AdminCommonProps<FileManagerData>> = ({
         next.set("path", params.get("resourceType") === "external" ? "/external" : "/attached");
         return <Navigate replace to={{ search: next.toString() }} />;
     }
-    return <FileManager data={data} style={{ height: "var(--admin-content-height)" }} />;
+    return (
+        <ManagementPage>
+            <FileManager data={data} style={{ height: "var(--admin-content-height)" }} />
+        </ManagementPage>
+    );
 };
 
 export default FileManagerPage;

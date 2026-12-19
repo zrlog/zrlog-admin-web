@@ -1,210 +1,85 @@
-import {theme} from "antd";
-import React, {useMemo} from "react";
-import {getRes} from "../../utils/constants";
+import { useState } from "react";
+import { Select } from "antd";
+import { getRes } from "../../utils/constants";
+import { BoardCard } from "./RecentContent";
 
 export interface ActivityDay {
     date: string;
     count: number;
 }
-
-interface ActivityGraphProps {
-    data: ActivityDay[];
-}
-
-const ActivityGraph: React.FC<ActivityGraphProps> = ({data}) => {
-    const {token} = theme.useToken();
-    const daysInWeek = 7;
-    const res = getRes();
-    const cellSize = 10;
-    const cellGap = 2;
-    const weekdayColumnWidth = 28;
-
-    const activityGrid = useMemo(() => {
-        const grid: ActivityDay[][] = [];
-        let currentWeek: ActivityDay[] = [];
-
-        const firstDate = new Date(data[0]?.date);
-        const firstDayOfWeek = firstDate.getDay();
-        const offsetStart = (firstDayOfWeek + 6) % 7;
-
-        for (let i = 0; i < offsetStart; i++) {
-            currentWeek.push({date: "", count: 0});
-        }
-
-        data.forEach((day) => {
-            currentWeek.push(day);
-
-            if (currentWeek.length === daysInWeek) {
-                grid.push(currentWeek);
-                currentWeek = [];
-            }
-        });
-
-        while (currentWeek.length > 0 && currentWeek.length < daysInWeek) {
-            currentWeek.push({date: "", count: 0});
-        }
-        if (currentWeek.length === daysInWeek) {
-            grid.push(currentWeek);
-        }
-
-        return grid;
-    }, [data]);
-
-    const getColor = (count: number) => {
-        if (count === 0) return token.colorFillSecondary;
-        if (count < 2) return token.colorSuccessBg;
-        if (count < 4) return token.colorSuccessBorder;
-        if (count < 8) return token.colorSuccess;
-        return token.colorSuccessActive;
-    };
-
-    const monthLabelByWeek = useMemo(() => {
-        const month = res.index.activityGraph.month;
-        const monthNames = [
-            month.jan,
-            month.feb,
-            month.mar,
-            month.apr,
-            month.may,
-            month.jun,
-            month.jul,
-            month.aug,
-            month.sep,
-            month.oct,
-            month.nov,
-            month.dec,
-        ];
-        const labelMap = new Map<number, string>();
-        let currentMonth = -1;
-
-        activityGrid.forEach((week, weekIndex) => {
-            week.forEach((day) => {
-                if (!day.date) {
-                    return;
-                }
-                const date = new Date(day.date);
-                const monthIndex = date.getMonth();
-                if (monthIndex !== currentMonth) {
-                    currentMonth = monthIndex;
-                    labelMap.set(weekIndex, monthNames[monthIndex]);
-                }
-            });
-        });
-
-        return labelMap;
-    }, [activityGrid, res.index.activityGraph.month]);
-
-    const weekdayLabels = new Map<number, string>([
-        [0, res.index.activityGraph.weekday.mon],
-        [2, res.index.activityGraph.weekday.wed],
-        [4, res.index.activityGraph.weekday.fri],
-    ]);
-    const weekCount = Math.max(activityGrid.length, 1);
-    const graphWidth = weekCount * cellSize + Math.max(weekCount - 1, 0) * cellGap;
-    const graphHeight = daysInWeek * cellSize + (daysInWeek - 1) * cellGap;
-    const monthColumnStyle = {
-        display: "grid",
-        gridTemplateColumns: `repeat(${weekCount}, ${cellSize}px)`,
-        gap: cellGap,
-        width: graphWidth,
-        color: token.colorTextSecondary,
-        fontSize: 11,
-        lineHeight: "16px",
-        marginLeft: weekdayColumnWidth,
-    };
-    const gridStyle = {
-        display: "grid",
-        gridTemplateColumns: `repeat(${weekCount}, ${cellSize}px)`,
-        gridTemplateRows: `repeat(${daysInWeek}, ${cellSize}px)`,
-        gap: cellGap,
-        width: graphWidth,
-        height: graphHeight,
-    };
-    const weekdayStyle = {
-        display: "grid",
-        gridTemplateRows: `repeat(${daysInWeek}, ${cellSize}px)`,
-        gap: cellGap,
-        width: weekdayColumnWidth,
-        color: token.colorTextSecondary,
-        fontSize: 11,
-        lineHeight: `${cellSize}px`,
-        flexShrink: 0,
-    };
-
+const key = (date: Date) =>
+    [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join(
+        "-"
+    );
+export const generateCompleteData = (partialData: ActivityDay[], today = new Date()): ActivityDay[] => {
+    const start = new Date(today.getFullYear() - 1, today.getMonth(), 1);
+    const counts = new Map(partialData.map((d) => [d.date, d.count]));
+    const days: ActivityDay[] = [];
+    for (const date = start; date <= today; date.setDate(date.getDate() + 1)) {
+        const day = key(date);
+        days.push({ date: day, count: counts.get(day) || 0 });
+    }
+    return days;
+};
+export default function ActivityGraph({ data }: { data: ActivityDay[] }) {
+    const [months, setMonths] = useState(12);
+    const r = getRes().index,
+        g = r.activityGraph;
+    const today = new Date(),
+        start = new Date(today.getFullYear(), today.getMonth() - months + 1, 1);
+    const days = data.filter((d) => d.date >= key(start));
+    const offset = (start.getDay() + 6) % 7,
+        weeks = Math.ceil((days.length + offset) / 7);
+    const labels = Object.values(g.month);
+    const total = days.reduce((n, d) => n + d.count, 0);
+    const action = (
+        <Select
+            variant="borderless"
+            size="small"
+            aria-label={r.activity}
+            value={months}
+            onChange={setMonths}
+            options={[12, 6, 3].map((n) => ({ value: n, label: r.board.months.replace("{months}", String(n)) }))}
+        />
+    );
     return (
-        <div
-            aria-label={res.index.activity}
-            className="activity-graph"
-            role="img"
-            style={{width: "100%", overflowX: "auto", paddingBottom: 2}}
-        >
-            <div style={{width: graphWidth + weekdayColumnWidth}}>
-                <div style={monthColumnStyle}>
-                    {Array.from({length: weekCount}).map((_, weekIndex) => (
-                        <span key={weekIndex} style={{whiteSpace: "nowrap"}}>
-                            {monthLabelByWeek.get(weekIndex) || ""}
-                        </span>
+        <BoardCard title={r.activity} action={action}>
+            <div className="board-calendar">
+                <div className="board-months">
+                    {Array.from({ length: months }, (_, i) => (
+                        <span key={i}>{labels[(start.getMonth() + i) % 12]}</span>
                     ))}
                 </div>
-                <div style={{display: "flex", gap: 0, marginTop: 4}}>
-                    <div style={weekdayStyle}>
-                        {Array.from({length: daysInWeek}).map((_, dayIndex) => (
-                            <span key={dayIndex}>{weekdayLabels.get(dayIndex) || ""}</span>
-                        ))}
-                    </div>
-                    <div style={gridStyle}>
-                        {activityGrid.flatMap((week, weekIndex) =>
-                            week.map((day, dayIndex) => {
-                                const cellTitle = day.date
-                                    ? `${day.date}: ${day.count} ${res.article.label}`
-                                    : res.index.activityGraph.noData;
-                                return (
-                                    <span
-                                        aria-label={cellTitle}
-                                        key={`${weekIndex}-${day.date || dayIndex}`}
-                                        title={cellTitle}
-                                        style={{
-                                            width: cellSize,
-                                            height: cellSize,
-                                            borderRadius: token.borderRadiusXS,
-                                            background: day.date ? getColor(day.count) : "transparent",
-                                            border: `${token.lineWidth}px ${token.lineType} ${
-                                                day.date ? token.colorBorderSecondary : "transparent"
-                                            }`,
-                                            boxSizing: "border-box",
-                                            display: "block",
-                                        }}
-                                    />
-                                );
-                            })
-                        )}
-                    </div>
+                <div className="board-weekdays">
+                    <span>{g.weekday.mon}</span>
+                    <span>{g.weekday.wed}</span>
+                    <span>{g.weekday.fri}</span>
+                </div>
+                <div className="board-days" style={{ gridTemplateColumns: "repeat(" + weeks + ",minmax(0,1fr))" }}>
+                    {days.map(({ count, date }, i) => (
+                        <i
+                            key={date}
+                            title={date + " · " + count}
+                            style={{ gridColumn: Math.floor((i + offset) / 7) + 1, gridRow: ((i + offset) % 7) + 1 }}
+                            data-count={count >= 8 ? 4 : count >= 4 ? 3 : count >= 2 ? 2 : count}
+                        />
+                    ))}
                 </div>
             </div>
-        </div>
+            <div className="board-legend">
+                <small>
+                    {r.board.active
+                        .replace("{days}", String(days.filter((d) => d.count > 0).length))
+                        .replace("{count}", String(total))}
+                </small>
+                <small>
+                    {r.board.less}
+                    {[0, 1, 2, 3, 4].map((n) => (
+                        <i key={n} data-count={n} />
+                    ))}
+                    {r.board.more}
+                </small>
+            </div>
+        </BoardCard>
     );
-};
-
-export const generateCompleteData = (partialData: ActivityDay[]): ActivityDay[] => {
-    const today = new Date();
-    const startDate = new Date(today);
-    startDate.setFullYear(today.getFullYear() - 1);
-    startDate.setDate(1);
-
-    const completeData: ActivityDay[] = [];
-    const partialDataMap = new Map(partialData.map((item) => [item.date, item.count]));
-
-    const currentDate = startDate;
-    while (currentDate <= today) {
-        const dateStr = currentDate.toISOString().split("T")[0];
-        completeData.push({
-            date: dateStr,
-            count: partialDataMap.get(dateStr) || 0, // 填充缺失数据为 0
-        });
-        currentDate.setDate(currentDate.getDate() + 1);
-    }
-
-    return completeData;
-};
-
-export default ActivityGraph;
+}

@@ -310,6 +310,35 @@ public class AdminDashboardServiceTest {
     }
 
     @Test
+    public void existingDashboardKeepsItsOrderAndAddsNewCardsAtTheEnd() {
+        var cards =
+                layout.mergeCards(
+                        List.of(
+                                cardConfig("activity", true, 30),
+                                cardConfig("statistics", false, 7),
+                                cardConfig("welcome", true, 0)));
+        assertEquals(Integer.valueOf(7), findCard(cards, "statistics").getSort());
+        assertEquals(Boolean.FALSE, findCard(cards, "statistics").getEnabled());
+        assertEquals(Integer.valueOf(30), findCard(cards, "activity").getSort());
+        for (String id : List.of("recentArticles", "recentComments", "systemInfo")) {
+            assertTrue(findCard(cards, id).getSort() > 30);
+        }
+    }
+
+    @Test
+    public void missingActorDoesNotGetRecentContentOrSystemCards() throws Exception {
+        try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
+            applicationConfig = db.config();
+            var dashboard = db.component(com.zrlog.admin.web.di.AdminComponent.class).dashboard();
+            var cards = dashboard.getConfig(null, null, token()).getCards();
+            for (String id :
+                    List.of("recentArticles", "recentComments", "auditTrail", "systemInfo")) {
+                assertNull(findDashboardItem(cards, id));
+            }
+        }
+    }
+
+    @Test
     public void shouldMergeDefaultDashboardCardsWithSavedOverrides() throws Exception {
 
         AdminDashboardCardConfigResponse welcome = cardConfig("welcome", false, 90);
@@ -320,7 +349,7 @@ public class AdminDashboardServiceTest {
         List<AdminDashboardCardConfigResponse> cards =
                 layout.mergeCards(List.of(welcome, localDraft, unknown, missing));
 
-        assertEquals(7, cards.size());
+        assertEquals(10, cards.size());
         assertEquals("localDraft", cards.get(0).getId());
         assertEquals(false, cards.get(0).getEnabled());
         assertEquals(Integer.valueOf(5), cards.get(0).getSort());
@@ -546,7 +575,7 @@ public class AdminDashboardServiceTest {
                                     null,
                                     token());
 
-            assertEquals(7, fallback.getCards().size());
+            assertEquals(10, fallback.getCards().size());
             assertNotNull(findDashboardItem(fallback.getCards(), "welcome"));
         }
     }

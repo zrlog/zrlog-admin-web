@@ -111,7 +111,7 @@ const FileManagerSearchInput: FunctionComponent<FileManagerSearchInputProps> = (
             onPressEnter={(event) => {
                 if (!composingRef.current) commit(event.currentTarget.value);
             }}
-            style={{ width: "100%", borderRadius: 10 }}
+            style={{ width: "100%" }}
             onCompositionStart={() => {
                 composingRef.current = true;
                 clearTimer();
@@ -160,7 +160,7 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
     );
     const directories = visibleEntries.filter((entry) => entry.type === "directory");
     const files = visibleEntries.filter((entry) => entry.type !== "directory");
-    const gap = mobileMode ? 10 : 20;
+    const gap = mobileMode ? 12 : 16;
     const grid: CSSProperties = {
         display: "grid",
         gap,
@@ -172,13 +172,13 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
                 style={{
                     display: "flex",
                     flexDirection: "column",
-                    gap: mobileMode ? 12 : 18,
+                    gap,
                     minHeight: 0,
                     overflow: "auto",
                     ...style,
                 }}
             >
-                <Flex align="center" justify="space-between" wrap gap={8}>
+                <div className="management-toolbar" style={{ justifyContent: "space-between" }}>
                     <Flex align="center" gap={8}>
                         <h1 className="admin-local-page-title" style={{ ...adminType.page, margin: 0 }}>
                             {res.title}
@@ -213,9 +213,9 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
                     <Flex wrap align="center" gap={8}>
                         {toolbarActions}
                     </Flex>
-                </Flex>
-                <Flex align="center" gap={8} wrap>
-                    <div style={{ flex: "1 1 170px", maxWidth: mobileMode ? undefined : 224, minWidth: 0 }}>
+                </div>
+                <div className="management-toolbar">
+                    <div style={{ flex: "1 1 170px", maxWidth: mobileMode ? undefined : 320, minWidth: 0 }}>
                         {searchInput}
                     </div>
                     <span style={{ color: token.colorTextSecondary, fontSize: 13, whiteSpace: "nowrap" }}>{total}</span>
@@ -272,7 +272,7 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
                             </Tooltip>
                         )}
                     </Flex>
-                </Flex>
+                </div>
                 {!!breadcrumbItems.length && (
                     <div style={{ overflowWrap: "anywhere" }}>
                         <Breadcrumb items={breadcrumbItems} />
@@ -283,6 +283,7 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
                 )}
                 <div
                     ref={contentKeyboardRef}
+                    className="file-manager-entries"
                     style={{ flex: 1, minHeight: 160, overflow: "auto", padding: 2, overscrollBehaviorY: "contain" }}
                     {...contentKeyboardProps}
                 >
@@ -290,19 +291,16 @@ const FileManagerView: FunctionComponent<FileManagerViewProps> = ({
                         <Spin />
                     ) : !count ? (
                         emptyUpload || (
-                            <Empty
-                                description={searchValue ? res.searchEmpty : res.empty}
-                                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            />
+                            <div className="management-panel">
+                                <Empty
+                                    style={{ paddingBlock: token.paddingXL }}
+                                    description={searchValue ? res.searchEmpty : res.empty}
+                                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                />
+                            </div>
                         )
                     ) : viewMode === "list" ? (
-                        <div
-                            style={{
-                                background: token.colorBgContainer,
-                                borderRadius: token.borderRadiusLG,
-                                paddingInline: mobileMode ? 8 : 16,
-                            }}
-                        >
+                        <div className="management-panel" style={{ overflow: "hidden" }}>
                             {visibleEntries.map(renderListItem)}
                         </div>
                     ) : (

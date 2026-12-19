@@ -8,6 +8,7 @@ import com.hibegin.common.dao.dto.PageRequest;
 import com.hibegin.common.dao.dto.PageRequestImpl;
 import com.hibegin.common.util.StringUtils;
 import com.zrlog.admin.data.dto.ArticleCounts;
+import com.zrlog.admin.data.dto.DashboardArticle;
 import com.zrlog.data.dto.ArticleBasicDTO;
 import com.zrlog.data.exception.DAOException;
 import com.zrlog.data.repository.CommentRepository;
@@ -210,6 +211,17 @@ public class AdminLogRepository extends LogRepository {
                         throw new DAOException(e);
                     }
                 });
+    }
+
+    /** Only for administrators with dashboard and article access. Do not fetch article bodies. */
+    public List<DashboardArticle> recentForDashboard() throws SQLException {
+        return queryList(
+                "select l.logId as id,l.title,l.thumbnail,t.typeName,l.rubbish,l.privacy,"
+                        + "coalesce(l.last_update_date,l.releaseTime) as updated from "
+                        + tableName
+                        + " l inner join type t on t.typeId=l.typeId inner join user u on u.userId=l.userId"
+                        + " order by updated desc,l.logId desc limit 5",
+                DashboardArticle.class);
     }
 
     public ArticleCounts getCounts() throws SQLException {

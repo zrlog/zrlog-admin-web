@@ -1,9 +1,10 @@
+import { useAdminScreens } from "./useAdminScreens";
 import Popconfirm from "@zrlog/ui/antd/Popconfirm";
 import Table from "@zrlog/ui/antd/Table";
 import { useUiMessage } from "@zrlog/ui/feedback";
 import DeleteIcon from "@zrlog/ui/icons/delete";
 import Pagination from "@zrlog/ui/antd/Pagination";
-import { Button, Empty, theme, Grid, PaginationProps, Space, TableColumnsType } from "antd";
+import { Button, Empty, PaginationProps, Space, TableColumnsType } from "antd";
 import { ReactNode, FunctionComponent, useEffect, useState } from "react";
 import { mapToQueryString } from "../utils/helpers";
 
@@ -26,6 +27,7 @@ type ManagementListProps = {
 
     offline: boolean;
     defaultPageSize: number;
+    showTotal?: boolean;
     addBtnRender?: (addSuccessCall: () => void) => any;
     editBtnRender?: (id: number, record: any, editSuccessCall: () => void) => any;
     deleteDisabledTip?: (record: any) => string | undefined;
@@ -73,6 +75,7 @@ const ManagementList: FunctionComponent<ManagementListProps> = ({
     canDelete = true,
     editBtnRender,
     addBtnRender,
+    showTotal = false,
     columns,
     renderItem,
     datasource,
@@ -86,8 +89,7 @@ const ManagementList: FunctionComponent<ManagementListProps> = ({
 }) => {
     const navigate = useNavigate();
     const location = useLocation();
-    const screens = Grid.useBreakpoint();
-    const { token } = theme.useToken();
+    const screens = useAdminScreens();
     const compactTable = screens.md !== true;
 
     const buildJumpUrl = (page: number, size: number, searchKey: string | undefined, sorter: string[]) => {
@@ -234,6 +236,7 @@ const ManagementList: FunctionComponent<ManagementListProps> = ({
                             danger
                             type="text"
                             size={columns ? "small" : "middle"}
+                            aria-label={getRes().common.delete}
                             title={disabledDeleteTip || getRes().deleteTips}
                             icon={<DeleteIcon />}
                         />
@@ -286,115 +289,107 @@ const ManagementList: FunctionComponent<ManagementListProps> = ({
     return (
         <>
             {contextHolder}
-            {addBtnRender
-                ? addBtnRender(() => {
-                      fetchDataWithReload(
-                          tableDataState.pagination.page,
-                          tableDataState.pagination.size,
-                          tableDataState.query,
-                          tableDataState.pagination.sort
-                      );
-                  })
-                : undefined}
+            {(showTotal || addBtnRender) && (
+                <div className="management-toolbar">
+                    {showTotal && (
+                        <span className="management-total">
+                            {getRes().common.itemCount.replace(
+                                "{count}",
+                                String(datasource?.totalElements ?? tableDataState.rows.length)
+                            )}
+                        </span>
+                    )}
+                    {addBtnRender?.(() =>
+                        fetchDataWithReload(
+                            tableDataState.pagination.page,
+                            tableDataState.pagination.size,
+                            tableDataState.query,
+                            tableDataState.pagination.sort
+                        )
+                    )}
+                </div>
+            )}
             {!columns ? (
                 <>
                     {tableDataState.rows.length ? (
-                        <ul
-                            className="management-list"
-                            style={{
-                                listStyle: "none",
-                                padding: 0,
-                                margin: 0,
-                                background: token.colorBgContainer,
-                                borderRadius: token.borderRadiusLG,
-                            }}
-                        >
-                            {tableDataState.rows.map((record: any, i) => (
-                                <li
-                                    key={record.id}
-                                    style={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        flexWrap: "wrap",
-                                        gap: token.marginXS,
-                                        padding: token.paddingSM,
-                                        borderTop: i ? "1px solid " + token.colorBorderSecondary : undefined,
-                                    }}
-                                >
-                                    <div style={{ minWidth: 0, flex: "1 1 192px", overflowWrap: "anywhere" }}>
-                                        {renderItem(record)}
-                                    </div>
-                                    <div style={{ marginInlineStart: "auto" }}>{renderActions(record.id, record)}</div>
+                        <ul className="management-panel management-list">
+                            {tableDataState.rows.map((record: any) => (
+                                <li className="management-row" key={record.id}>
+                                    <div className="management-content">{renderItem(record)}</div>
+                                    <div className="management-actions">{renderActions(record.id, record)}</div>
                                 </li>
                             ))}
                         </ul>
                     ) : (
-                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ paddingBlock: token.paddingXL }} />
+                        <div className="management-panel management-empty">
+                            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                        </div>
                     )}
                     <Pagination
                         {...tableDataState.tablePagination}
                         hideOnSinglePage
                         simple={compactTable}
                         align="end"
-                        style={{ marginTop: token.margin }}
                         onChange={(page, size) =>
                             fetchData(page, size, tableDataState.query, tableDataState.pagination.sort)
                         }
                     />
                 </>
             ) : (
-                <Table
-                    onChange={(pagination, _filter, sorter) => {
-                        const sort =
-                            (sorter as SorterResult) && (sorter as SorterResult).field
-                                ? [
-                                      (sorter as SorterResult).field +
-                                          "," +
-                                          ((sorter as SorterResult).order === "descend" ? "DESC" : "ASC"),
-                                  ]
-                                : [];
-                        if (sort.length > 0) {
-                            setTableDataState({
-                                ...tableDataState,
-                                pagination: {
-                                    ...tableDataState.pagination,
-                                    sort: sort,
-                                },
-                            });
-                        }
-                        fetchData(
-                            pagination.current ? pagination.current : 1,
-                            pagination.pageSize ? pagination.pageSize : 10,
-                            tableDataState.query,
-                            sort
-                        );
-                    }}
-                    style={{ minHeight: compactTable ? 360 : 512 }}
-                    columns={tableColumns}
-                    pagination={{
-                        hideOnSinglePage: true,
-                        simple: compactTable,
-                        ...tableDataState.tablePagination,
-                        itemRender: (page, _type, e) => {
-                            return (
-                                <Link
-                                    key={page}
-                                    to={buildJumpUrl(
-                                        page,
-                                        datasource?.size ? datasource.size : 10,
-                                        tableDataState.query,
-                                        datasource?.sort ? datasource.sort : []
-                                    )}
-                                >
-                                    {e}
-                                </Link>
+                <div className="management-table">
+                    <Table
+                        rowKey="id"
+                        onChange={(pagination, _filter, sorter) => {
+                            const sort =
+                                (sorter as SorterResult) && (sorter as SorterResult).field
+                                    ? [
+                                          (sorter as SorterResult).field +
+                                              "," +
+                                              ((sorter as SorterResult).order === "descend" ? "DESC" : "ASC"),
+                                      ]
+                                    : [];
+                            if (sort.length > 0) {
+                                setTableDataState({
+                                    ...tableDataState,
+                                    pagination: {
+                                        ...tableDataState.pagination,
+                                        sort: sort,
+                                    },
+                                });
+                            }
+                            fetchData(
+                                pagination.current ? pagination.current : 1,
+                                pagination.pageSize ? pagination.pageSize : 10,
+                                tableDataState.query,
+                                sort
                             );
-                        },
-                    }}
-                    dataSource={tableDataState.rows}
-                    scroll={{ x: scrollX }}
-                    size={compactTable ? "small" : undefined}
-                />
+                        }}
+                        columns={tableColumns}
+                        pagination={{
+                            hideOnSinglePage: true,
+                            simple: compactTable,
+                            ...tableDataState.tablePagination,
+                            itemRender: (page, _type, e) => {
+                                return (
+                                    <Link
+                                        key={page}
+                                        to={buildJumpUrl(
+                                            page,
+                                            datasource?.size ? datasource.size : 10,
+                                            tableDataState.query,
+                                            datasource?.sort ? datasource.sort : []
+                                        )}
+                                    >
+                                        {e}
+                                    </Link>
+                                );
+                            },
+                        }}
+                        dataSource={tableDataState.rows}
+                        scroll={{ x: scrollX }}
+                        size={compactTable ? "small" : undefined}
+                    />
+                </div>
             )}
         </>
     );

@@ -30,8 +30,12 @@ export const zhCN = {
         unorderedList: "无序列表",
         orderedList: "有序列表",
         horizontalRule: "分隔线",
+        expand: "展开工具栏",
+        collapse: "收起工具栏",
+        closePreview: "收起预览",
     },
     common: {
+        itemCount: "共 {count} 项",
         operationCompleted: "操作已完成",
         preset: "预设",
         tips: "提示",
@@ -75,6 +79,7 @@ export const zhCN = {
         short: "已离线",
     },
     nav: {
+        add: "添加导航",
         title: "导航",
         name: "导航名称",
         link: "链接",
@@ -147,8 +152,12 @@ export const enUS: I18nShape<typeof zhCN> = {
         unorderedList: "Bulleted list",
         orderedList: "Numbered list",
         horizontalRule: "Horizontal rule",
+        expand: "Expand toolbar",
+        collapse: "Collapse toolbar",
+        closePreview: "Close preview",
     },
     common: {
+        itemCount: "Items ({count})",
         operationCompleted: "Operation completed",
         preset: "Preset",
         tips: "Notice",
@@ -192,6 +201,7 @@ export const enUS: I18nShape<typeof zhCN> = {
         short: "Offline",
     },
     nav: {
+        add: "Add navigation item",
         title: "Navigation",
         name: "Navigation Name",
         link: "Link",

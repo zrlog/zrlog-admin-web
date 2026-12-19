@@ -1,0 +1,13 @@
+/* Keep the label in layout and replace it visually while the request is pending. */
+.ant-btn.admin-text-action > .ant-btn-icon {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    display: grid;
+    place-items: center;
+    height: 1em;
+    width: 1em;
+}
+.ant-btn.admin-text-action.ant-btn-loading > span:not(.ant-btn-icon) {
+    opacity: 0;
+}

@@ -1,10 +1,10 @@
-import { Alert, Button, Grid, Modal, Segmented, Space, Spin } from "antd";
+import { useAdminScreens } from "../../common/useAdminScreens";
+import { Alert, Button, Modal, Segmented, Space, Spin } from "antd";
 import { useEffect, useState } from "react";
 import EyeIcon from "@zrlog/ui/icons/eye";
 import { useAxiosBaseInstance } from "../../base/AppBase";
-import { resolveApplicationServerUrl } from "../../utils/application-server-url";
 import { getRes } from "../../utils/constants";
-import { PreviewFrame, previewDocument } from "../preview-frame";
+import { PreviewFrame } from "../preview-frame";
 import type { ConfigValues } from "./template-config-model";
 
 export default function HomepagePreview({ values, disabled }: { values: ConfigValues; disabled: boolean }) {
@@ -56,7 +56,7 @@ export function HomepagePreviewDialog({
 }) {
     const res = getRes().templateConfig;
     const devices = getRes().articleEdit.publishReview;
-    const screens = Grid.useBreakpoint();
+    const screens = useAdminScreens();
     const [width, setWidth] = useState<number>();
     const viewport = width ?? (screens.md === false ? 390 : 1280);
     return (
@@ -75,10 +75,7 @@ export function HomepagePreviewDialog({
                 {html === undefined ? (
                     <Spin />
                 ) : html ? (
-                    <PreviewFrame
-                        html={previewDocument(html, resolveApplicationServerUrl(undefined, ""))}
-                        width={viewport}
-                    />
+                    <PreviewFrame themeHomepage html={html} width={viewport} />
                 ) : (
                     <Alert
                         type="warning"
