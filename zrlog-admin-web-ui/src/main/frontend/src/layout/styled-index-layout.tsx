@@ -555,6 +555,10 @@ const StyledIndexLayout = styled.div<StyledIndexLayoutProps>`
         margin-top: 14px;
     }
 
+    .admin-nav-group > .admin-nav-item + .admin-nav-item {
+        margin-block-start: 4px;
+    }
+
     .admin-nav-item {
         font-weight: 400;
     }
