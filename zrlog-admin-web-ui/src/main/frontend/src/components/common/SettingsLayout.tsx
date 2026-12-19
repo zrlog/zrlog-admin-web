@@ -6,7 +6,7 @@ import SearchIcon from "@zrlog/ui/icons/search";
 import { createPortal } from "react-dom";
 import { SettingsHeader, ExpandSettingsSidebar, SettingsSaveTarget } from "../../layout/settings-header";
 import { confirmSettingsLeave } from "./settings-leave";
-import { ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Button, Grid, Select, theme, Tooltip } from "antd";
 import ArrowLeftIcon from "@zrlog/ui/icons/arrow-left";
 import { Link, useNavigate } from "react-router-dom";
@@ -29,30 +29,30 @@ type SettingsLayoutProps = {
     replaceNavigation?: boolean;
 };
 
-const SettingsLayout = ({
+const Frame = createContext<{ groups: SidebarGroup[]; compact: boolean; mobileTarget: HTMLDivElement | null } | null>(
+    null
+);
+
+export const useSettingsGroups = () => useContext(Frame)?.groups;
+export const SettingsFrame = ({
     activeKey,
     title,
-    summary,
-    extra,
     groups,
     children,
-    footer,
-    wide = false,
     replaceNavigation = false,
-}: SettingsLayoutProps) => {
+    desktop,
+}: { desktop?: boolean } & Pick<
+    SettingsLayoutProps,
+    "activeKey" | "title" | "groups" | "children" | "replaceNavigation"
+>) => {
     const navigate = useNavigate();
     const settingsReturnTo = useSettingsReturnTo();
     const state = { settingsReturnTo };
     const screens = Grid.useBreakpoint();
     const { token } = theme.useToken();
-    const compact = screens.md !== true;
-    // Keep the scrollbar at the edge while centering the 800px form and its actions.
-    const gutter = compact ? token.padding : token.paddingLG;
-    const paddingInline = wide ? gutter : `max(${gutter}px, (100% - 800px) / 2)`;
+    const compact = !(desktop ?? screens.md);
     const sidebarExpanded = useContext(SidebarExpanded);
     const expanded = compact || sidebarExpanded;
-    const header = useContext(SettingsHeader);
-    const actionTarget = useContext(SettingsSaveTarget);
     const expandSidebar = useContext(ExpandSettingsSidebar);
     const focusSearch = useRef(false);
     const searchInput = useRef<InputRef>(null);
@@ -81,10 +81,6 @@ const SettingsLayout = ({
               .filter((group) => group.items.length)
         : groups;
     const searchLabel = getRes().common.searchSettings;
-    const titleTarget = !compact && header;
-    const showTitle =
-        !compact || !groups.some((group) => group.items.some((item) => item.key === activeKey && item.label === title));
-    const border = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
     const [target, setTarget] = useState<HTMLDivElement | null>(null);
     const submitSlot = <div className="settings-submit-slot" ref={setTarget} />;
     const height = "var(--admin-content-height)";
@@ -104,7 +100,6 @@ const SettingsLayout = ({
             label: <SidebarNavItem icon={item.icon} label={item.label} />,
         })),
     }));
-    const description = summary && <div style={{ ...adminType.body, color: token.colorTextSecondary }}>{summary}</div>;
     return (
         <div
             style={{
@@ -183,64 +178,98 @@ const SettingsLayout = ({
                         expanded={expanded}
                         activeKey={activeKey}
                         groups={visibleGroups}
+                        filtering={!!keyword}
                         linkProps={{ replace: replaceNavigation, state }}
                     />
                 </aside>
             )}
-            <div
-                key={activeKey}
-                style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}
-            >
-                <>{titleTarget && createPortal(<strong aria-current="page">{title}</strong>, titleTarget)}</>
-                <>{actionTarget && extra && createPortal(extra, actionTarget)}</>
-                <SettingsFields
-                    $borderColor={token.colorBorderSecondary}
-                    className="settings-page-body"
-                    style={{
-                        flex: 1,
-                        minHeight: 0,
-                        overflow: "auto",
-                        paddingInline,
-                        paddingTop: titleTarget ? 0 : gutter,
-                        paddingBottom: `calc(${token.paddingLG}px + env(safe-area-inset-bottom))`,
-                    }}
-                >
-                    {(showTitle || (!actionTarget && extra)) && (
-                        <div
-                            className="settings-page-header"
-                            style={{
-                                minHeight: titleTarget ? 48 : undefined,
-                                paddingTop: titleTarget ? token.padding : 0,
-                                marginBottom: titleTarget ? token.marginXS : token.margin,
-                            }}
-                        >
-                            <div style={{ flex: 1, minWidth: 0 }}>
-                                {!titleTarget && showTitle && <h2 style={{ ...adminType.page, margin: 0 }}>{title}</h2>}
-                                {!compact && description}
-                            </div>
-                            {!actionTarget && extra}
-                            {!compact && submitSlot}
-                        </div>
-                    )}
-                    {compact && description && <div style={{ marginBottom: token.margin }}>{description}</div>}
-                    <SettingsSubmitTarget.Provider value={target}>{children}</SettingsSubmitTarget.Provider>
-                </SettingsFields>
-                {footer && (
-                    <div
-                        style={{
-                            flexShrink: 0,
-                            borderTop: border,
-                            paddingTop: token.padding,
-                            paddingInline,
-                            paddingBottom: `calc(${token.padding}px + env(safe-area-inset-bottom))`,
-                        }}
-                    >
-                        {footer}
-                    </div>
-                )}
-            </div>
+            <Frame.Provider value={{ groups, compact, mobileTarget: target }}>{children}</Frame.Provider>
         </div>
     );
 };
 
+const SettingsContent = ({
+    activeKey,
+    title,
+    summary,
+    extra,
+    groups,
+    children,
+    footer,
+    wide = false,
+}: SettingsLayoutProps) => {
+    const frame = useContext(Frame);
+    const { token } = theme.useToken();
+    const [target, setTarget] = useState<HTMLDivElement | null>(null);
+    const submitSlot = <div className="settings-submit-slot" ref={setTarget} />;
+    const compact = frame?.compact ?? false;
+    // Keep the scrollbar at the edge while centering the 800px form and its actions.
+    const gutter = compact ? token.padding : token.paddingLG;
+    const paddingInline = wide ? gutter : `max(${gutter}px, (100% - 800px) / 2)`;
+    const header = useContext(SettingsHeader);
+    const actionTarget = useContext(SettingsSaveTarget);
+    const titleTarget = !compact && header;
+    const showTitle =
+        !compact || !groups.some((group) => group.items.some((item) => item.key === activeKey && item.label === title));
+    const border = `${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary}`;
+    const description = summary && <div style={{ ...adminType.body, color: token.colorTextSecondary }}>{summary}</div>;
+    return (
+        <div key={activeKey} style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+            <>{titleTarget && createPortal(<strong aria-current="page">{title}</strong>, titleTarget)}</>
+            <>{actionTarget && extra && createPortal(extra, actionTarget)}</>
+            <SettingsFields
+                $borderColor={token.colorBorderSecondary}
+                className="settings-page-body"
+                style={{
+                    flex: 1,
+                    minHeight: 0,
+                    overflow: "auto",
+                    paddingInline,
+                    paddingTop: titleTarget ? 0 : gutter,
+                    paddingBottom: `calc(${token.paddingLG}px + env(safe-area-inset-bottom))`,
+                }}
+            >
+                {(showTitle || (!actionTarget && extra)) && (
+                    <div
+                        className="settings-page-header"
+                        style={{
+                            minHeight: titleTarget ? 48 : undefined,
+                            paddingTop: titleTarget ? token.padding : 0,
+                            marginBottom: titleTarget ? token.marginXS : token.margin,
+                        }}
+                    >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                            {!titleTarget && showTitle && <h2 style={{ ...adminType.page, margin: 0 }}>{title}</h2>}
+                            {!compact && description}
+                        </div>
+                        {!actionTarget && extra}
+                        {!compact && submitSlot}
+                    </div>
+                )}
+                {compact && description && <div style={{ marginBottom: token.margin }}>{description}</div>}
+                <SettingsSubmitTarget.Provider value={compact ? frame?.mobileTarget ?? null : target}>
+                    {children}
+                </SettingsSubmitTarget.Provider>
+            </SettingsFields>
+            {footer && (
+                <div
+                    style={{
+                        flexShrink: 0,
+                        borderTop: border,
+                        paddingTop: token.padding,
+                        paddingInline,
+                        paddingBottom: `calc(${token.padding}px + env(safe-area-inset-bottom))`,
+                    }}
+                >
+                    {footer}
+                </div>
+            )}
+        </div>
+    );
+};
+const SettingsLayout = (props: SettingsLayoutProps) => {
+    const frame = useContext(Frame);
+    const content = <SettingsContent {...props} />;
+    return frame ? content : <SettingsFrame {...props}>{content}</SettingsFrame>;
+};
 export default SettingsLayout;

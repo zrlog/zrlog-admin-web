@@ -1,9 +1,8 @@
 import { ReactNode } from "react";
 import { theme } from "antd";
-import { getRes } from "../../utils/constants";
-import { AdminSettingsPage, getAdminSettingsItems, getVisibleSettingsItems } from "../../utils/settings-navigation";
-import { renderAdminDashboardRouteIcon } from "../admin-dashboard-routes";
-import SettingsLayout from "./SettingsLayout";
+import { AdminSettingsPage, getAdminSettingsItems } from "../../utils/settings-navigation";
+import { getAdminGroups } from "./settings-groups";
+import SettingsLayout, { useSettingsGroups } from "./SettingsLayout";
 
 const AdminSettingsLayout = ({
     activeKey,
@@ -21,23 +20,8 @@ const AdminSettingsLayout = ({
     footer?: ReactNode;
 }) => {
     const { token } = theme.useToken();
-    const res = getRes();
     const activeMeta = getAdminSettingsItems().find((item) => item.key === activeKey)!;
-    const visibleItems = getVisibleSettingsItems(activeKey);
-    const groups = [res.website.nav.site, res.website.nav.feature, res.websiteLab.title, res.website.nav.system]
-        .map((label) => ({
-            label,
-            items: visibleItems
-                .filter((item) => item.group === label)
-                .map((item) => ({
-                    key: item.key,
-                    label: item.text,
-                    path: item.path,
-                    icon: renderAdminDashboardRouteIcon(item.iconKey, item.key === activeKey),
-                })),
-        }))
-        .filter((group) => group.items.length > 0);
-
+    const groups = useSettingsGroups() ?? getAdminGroups(activeKey);
     return (
         <SettingsLayout
             activeKey={activeKey}

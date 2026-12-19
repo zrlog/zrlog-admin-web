@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef } from "react";
+import { useSidebarGroups } from "../../layout/sidebar-state";
 import { Tooltip } from "antd";
 import { Link, LinkProps } from "react-router-dom";
 import { getRealRouteUrl } from "../../utils/constants";
@@ -14,7 +15,7 @@ type SidebarItem = {
 };
 
 export type SidebarGroup = {
-    key?: string;
+    key: string;
     label: string;
     items: SidebarItem[];
 };
@@ -25,7 +26,7 @@ type SidebarNavigationProps = {
     activeKey: string;
     primary?: SidebarItem[];
     groups: SidebarGroup[];
-    collapsible?: boolean;
+    filtering?: boolean;
     linkProps?: Pick<LinkProps, "replace" | "state" | "onClick">;
 };
 
@@ -35,10 +36,10 @@ const SidebarNavigation = ({
     activeKey,
     primary,
     groups,
-    collapsible = false,
+    filtering = false,
     linkProps,
 }: SidebarNavigationProps) => {
-    const [folded, setFolded] = useState<Record<string, boolean>>({});
+    const { folded, toggleGroup } = useSidebarGroups(activeKey);
     const iconSize = expanded ? SIDEBAR_ICON_SIZE.labeled : SIDEBAR_ICON_SIZE.collapsed;
     const currentItem = useRef<HTMLAnchorElement>(null);
     useEffect(() => {
@@ -71,17 +72,17 @@ const SidebarNavigation = ({
             {primary?.map(renderItem)}
             {groups.map(({ key, label, items }) => {
                 if (!items.length) return null;
-                const id = key ?? label;
-                const hidden = expanded && collapsible && folded[id];
+                const current = items.some((item) => item.key === activeKey);
+                const hidden = expanded && !filtering && folded(key, current);
                 return (
-                    <div key={id} className="admin-nav-group">
+                    <div key={key} className="admin-nav-group">
                         {expanded &&
-                            (collapsible ? (
+                            (!filtering ? (
                                 <button
                                     type="button"
                                     className="admin-nav-heading"
                                     aria-expanded={!hidden}
-                                    onClick={() => setFolded((prev) => ({ ...prev, [id]: !prev[id] }))}
+                                    onClick={() => toggleGroup(key, hidden, current)}
                                 >
                                     {label}
                                 </button>
