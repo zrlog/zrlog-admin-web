@@ -9,6 +9,7 @@ import com.zrlog.admin.business.rest.response.*;
 import com.zrlog.admin.business.service.AdminAuditService;
 import com.zrlog.admin.business.service.AdminDashboardService;
 import com.zrlog.admin.business.service.AdminPageDataFactory;
+import com.zrlog.admin.business.service.IpInfoService;
 import com.zrlog.admin.business.type.AdminAuditAction;
 import com.zrlog.admin.web.annotation.RefreshCache;
 import com.zrlog.admin.web.annotation.RequiresAction;
@@ -22,6 +23,7 @@ import com.zrlog.data.security.AccountAction;
 import com.zrlog.util.I18nUtil;
 import jakarta.inject.Inject;
 import java.sql.SQLException;
+import java.util.Map;
 
 public class AdminController extends BaseController {
     private final AdminRequestIdentity requestIdentity;
@@ -31,9 +33,11 @@ public class AdminController extends BaseController {
     private final AdminPageDataFactory pages;
 
     private final AdminDashboardService dashboardService;
+    private final IpInfoService ipInfoService;
 
     @Inject
     public AdminController(
+            IpInfoService ipInfoService,
             AdminDashboardService dashboardService,
             AdminPageDataFactory pages,
             AdminAuditService adminAuditService,
@@ -43,6 +47,14 @@ public class AdminController extends BaseController {
 
         this.pages = pages;
         this.dashboardService = dashboardService;
+        this.ipInfoService = ipInfoService;
+    }
+
+    @ResponseBody
+    @RequestMethod(method = HttpMethod.POST)
+    @RequiresAction(value = AccountAction.COMMENT_MANAGE, descriptionKey = "ip.info")
+    public ApiStandardResponse<Map<String, String>> ipInfo() {
+        return new ApiStandardResponse<>(ipInfoService.lookup(request.getParaToStr("ip", "")));
     }
 
     /** 触发更新缓存 */

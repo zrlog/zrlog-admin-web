@@ -1,3 +1,4 @@
+import IpAddress from "./common/IpAddress";
 import { useAxiosBaseInstance } from "../base/AppBase";
 import { useEffect } from "react";
 import { getLabelValueSeparator, getRealRouteUrl, getRes } from "../utils/constants";
@@ -60,7 +61,7 @@ const Comment = ({ data, offline }: { data: PageDataSource; offline: boolean }) 
                         <Text type="secondary">
                             {getRes().comment.ip}
                             {getLabelValueSeparator()}
-                            {record.userIp}
+                            <IpAddress value={record.userIp} />
                         </Text>
                     ) : null}
                     {record.commTime ? (

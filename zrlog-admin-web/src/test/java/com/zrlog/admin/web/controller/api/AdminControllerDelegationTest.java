@@ -1155,6 +1155,7 @@ public class AdminControllerDelegationTest {
     public void shouldReturnSimpleAdminControllerPageResponses() throws Exception {
         AdminController controller =
                 new AdminController(
+                        new com.zrlog.admin.business.service.IpInfoService(),
                         new AdminDashboardService(
                                 new WebsiteKvService(
                                         () -> {
@@ -1986,6 +1987,7 @@ public class AdminControllerDelegationTest {
             setAdminToken();
             AdminController controller =
                     new AdminController(
+                            new com.zrlog.admin.business.service.IpInfoService(),
                             new AdminDashboardService(
                                     new WebsiteKvService(
                                             () -> new WebSiteRepository(db.dataSource())),
@@ -2100,6 +2102,7 @@ public class AdminControllerDelegationTest {
             setAdminToken();
             AdminController controller =
                     new AdminController(
+                            new com.zrlog.admin.business.service.IpInfoService(),
                             new AdminDashboardService(
                                     new WebsiteKvService(
                                             () -> new WebSiteRepository(ignored.dataSource())),
