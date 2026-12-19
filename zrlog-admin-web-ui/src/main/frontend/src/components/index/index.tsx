@@ -232,7 +232,7 @@ const Index: FunctionComponent<IndexProps> = ({ data, updateCache, offline }) =>
     const activityDays = activity ? generateCompleteData(activity) : undefined;
     const statistics = getCardData<StatisticsInfoState>(active("statistics"));
     const text = getRes().index.board;
-    const { date, period } = useWelcomeTime();
+    const { date, period, scene } = useWelcomeTime();
     const lang = getRes().lang === "zh_CN" ? "zh-CN" : "en-US";
     const name = getSsDate().user?.userName;
     const greeting = text[period];
@@ -273,7 +273,7 @@ const Index: FunctionComponent<IndexProps> = ({ data, updateCache, offline }) =>
     } as CSSProperties;
     return (
         <div className="admin-board" style={tokens}>
-            <section className="board-welcome" data-period={period}>
+            <section className="board-welcome" data-scene={scene}>
                 <div className="board-date">
                     <CalendarIcon />
                     {date.toLocaleDateString(lang, { year: "numeric", month: "long", day: "numeric", weekday: "long" })}

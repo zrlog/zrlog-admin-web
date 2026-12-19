@@ -18,24 +18,36 @@
     color: var(--board-sub);
 }
 .board-welcome {
+    --welcome-tint: color-mix(in srgb, var(--board-bg) 88%, var(--board-primary));
     --welcome-image: url("../../assets/dashboard-lake.webp");
     position: relative;
     isolation: isolate;
     padding: 22px 28px;
     overflow: hidden;
-    background: var(--board-tint);
+    background: var(--welcome-tint);
     border-radius: var(--board-radius);
 }
-.board-welcome[data-period="evening"] {
+.board-welcome[data-scene="dawn"] {
+    --welcome-image: url("../../assets/dashboard-dawn.webp");
+}
+.board-welcome[data-scene="afternoon"] {
+    --welcome-image: url("../../assets/dashboard-afternoon.webp");
+}
+.board-welcome[data-scene="sunset"] {
+    --welcome-image: url("../../assets/dashboard-sunset.webp");
+}
+.board-welcome[data-scene="dusk"] {
+    --welcome-image: url("../../assets/dashboard-dusk.webp");
+}
+.board-welcome[data-scene="night"] {
     --welcome-image: url("../../assets/dashboard-night.webp");
-    --welcome-focus: 14%;
 }
 .board-welcome:before {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, var(--board-tint) 39%, transparent 70%),
-        var(--welcome-image) right var(--welcome-focus, 54%)/62% auto no-repeat;
+    background: linear-gradient(90deg, var(--welcome-tint) 39%, transparent 70%),
+        var(--welcome-image) right 54%/62% auto no-repeat;
     opacity: var(--board-art-opacity);
     z-index: -1;
 }
@@ -549,8 +561,8 @@
         padding: 18px 20px;
     }
     .board-welcome:before {
-        background: linear-gradient(90deg, var(--board-tint) 25%, transparent 82%),
-            var(--welcome-image) right var(--welcome-focus, 54%)/80% auto no-repeat;
+        background: linear-gradient(90deg, var(--welcome-tint) 25%, transparent 82%),
+            var(--welcome-image) right 54%/80% auto no-repeat;
     }
 }
 /* Use the same padding for both columns even when only one card is narrow. */
@@ -568,11 +580,11 @@
     .board-welcome:before {
         background: linear-gradient(
                 96deg,
-                var(--board-tint) 8%,
-                color-mix(in srgb, var(--board-tint) 78%, transparent) 45%,
+                var(--welcome-tint) 8%,
+                color-mix(in srgb, var(--welcome-tint) 78%, transparent) 45%,
                 transparent 94%
             ),
-            var(--welcome-image) 66% var(--welcome-focus, center)/cover no-repeat;
+            var(--welcome-image) 66% center/cover no-repeat;
     }
     .board-date {
         font-size: 12px;
