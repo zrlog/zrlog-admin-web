@@ -19,19 +19,6 @@ export const useEncryptedBodyStyles = createStyles(({ token, css }) => ({
         align-items: center;
         gap: ${token.marginSM}px;
     `,
-    text: css`
-        padding: ${token.padding}px ${token.paddingLG}px;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        line-height: 1.78;
-        & table {
-            border-collapse: collapse;
-        }
-        & :is(td, th) {
-            padding: ${token.paddingXXS}px ${token.paddingXS}px;
-            border: ${token.lineWidth}px ${token.lineType} ${token.colorBorderSecondary};
-        }
-    `,
     editorSlot: css`
         flex: 1 1 0;
         min-height: 120px;

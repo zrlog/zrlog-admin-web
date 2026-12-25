@@ -1,9 +1,10 @@
 import {Empty} from "antd";
+import HtmlPreviewPanel from "@zrlog/editor/core/editor/html-preview-panel";
+import {getAppState} from "../../../base/ConfigProviderApp";
 import {getRes} from "../../../utils/constants";
-import { useEncryptedBodyStyles } from "./encrypted-body-styles";
 
 // A preview must not send URLs, embedded scripts, images or secret-bearing attributes to a host.
-// Parse in an inert template, then rebuild only formatting elements and text with no attributes.
+// Parse in an inert template, then rebuild only formatting elements, text and local code-highlight classes.
 export function safePreview(html: string) {
     const template = document.createElement("template");
     template.innerHTML = html;
@@ -20,7 +21,13 @@ export function safePreview(html: string) {
         const tag = node.tagName.toUpperCase();
         if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "META", "LINK", "BASE", "SVG", "MATH", "TEMPLATE"].includes(tag)) return;
         const target = allowed.has(tag) ? document.createElement(tag.toLowerCase()) : parent;
-        if (target !== parent) parent.appendChild(target);
+        if (target !== parent) {
+            if (["CODE", "SPAN"].includes(tag)) {
+                const highlight = Array.from(node.classList).filter(name => /^hljs(?:-[a-z0-9_-]+)?$/.test(name));
+                if (highlight.length) (target as Element).setAttribute("class", highlight.join(" "));
+            }
+            parent.appendChild(target);
+        }
         node.childNodes.forEach(child => copy(child, target));
     };
     template.content.childNodes.forEach(node => copy(node, output));
@@ -29,8 +36,9 @@ export function safePreview(html: string) {
 
 // Reuse the normal preview container, but never insert unfiltered decrypted HTML.
 export default function SafeArticlePreview({html}: {html: string}) {
-    const { styles } = useEncryptedBodyStyles();
     const content = safePreview(html);
-    return content.trim() ? <div className={styles.text} data-encrypted-body="unlocked" dangerouslySetInnerHTML={{__html: content}}/>
+    return content.trim() ? <div data-encrypted-body="unlocked">
+        <HtmlPreviewPanel htmlContent={content} dark={getAppState().dark} style={{width: "100%"}}/>
+    </div>
         : <Empty description={getRes().article.previewSnapshot.empty}/>;
 }
