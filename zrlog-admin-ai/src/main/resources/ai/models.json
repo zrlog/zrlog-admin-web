@@ -151,13 +151,17 @@
           "name": "gpt-5",
           "capabilities": [
             "TEXT"
-          ]
+          ],
+          "retired": true,
+          "retirementSource": "https://developers.openai.com/api/docs/deprecations"
         },
         {
           "name": "gpt-5-mini",
           "capabilities": [
             "TEXT"
-          ]
+          ],
+          "retired": true,
+          "retirementSource": "https://developers.openai.com/api/docs/deprecations"
         },
         {
           "name": "gpt-4.1",
@@ -175,13 +179,17 @@
           "name": "gpt-image-1.5",
           "capabilities": [
             "IMAGE_GENERATION"
-          ]
+          ],
+          "retired": true,
+          "retirementSource": "https://developers.openai.com/api/docs/deprecations"
         },
         {
           "name": "gpt-image-1-mini",
           "capabilities": [
             "IMAGE_GENERATION"
-          ]
+          ],
+          "retired": true,
+          "retirementSource": "https://developers.openai.com/api/docs/deprecations"
         }
       ]
     },
