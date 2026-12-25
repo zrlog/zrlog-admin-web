@@ -241,4 +241,25 @@ describe("ArticleEditActionBar", () => {
         expect(onRequestPublish).not.toHaveBeenCalled();
         expect(onSubmit).toHaveBeenCalledWith(privateState.article, true, false, false);
     });
+    it("uses only the protected save action for both editor save shortcuts", async () => {
+        const article = { ...state.article, privacy: true, rubbish: false };
+        const onSubmit = jest.fn(async () => true);
+        const onRequestPublish = jest.fn();
+        const renderProtected = (disabled: boolean) => act(() => root.render(
+            <ArticleEditActionBar data={{article, saving: state.saving}} draftAiPending={false}
+                fullScreen={false} offline={false} encryptedSave={{allowed: true, disabled}}
+                onSubmit={onSubmit} onRequestPublish={onRequestPublish}/>
+        ));
+        const shortcut = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", {key, ctrlKey: true}));
+        renderProtected(true);
+        expect(container.querySelector(".article-edit-save")).toBeNull();
+        expect(container.querySelector<HTMLButtonElement>(".article-edit-publish")?.disabled).toBe(true);
+        await act(async () => { shortcut("s"); shortcut("Enter"); });
+        expect(onSubmit).not.toHaveBeenCalled();
+        renderProtected(false);
+        await act(async () => { shortcut("s"); shortcut("Enter"); });
+        expect(onSubmit).toHaveBeenCalledTimes(2);
+        expect(onSubmit).toHaveBeenLastCalledWith(article, true, false, false);
+        expect(onRequestPublish).not.toHaveBeenCalled();
+    });
 });

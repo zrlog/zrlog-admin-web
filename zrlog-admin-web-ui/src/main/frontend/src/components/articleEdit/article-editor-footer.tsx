@@ -8,7 +8,7 @@ import { formatDateTime } from "../../utils/date-time";
 import type { ArticleEditState } from "./index.types";
 import "./article-editor-footer.css";
 
-type Props = { state: ArticleEditState; offline: boolean; children: ReactNode };
+type Props = { state: Pick<ArticleEditState, "article" | "contentSource" | "contentSourceUpdatedAt" | "saving" | "contentConflict">; offline: boolean; children?: ReactNode; locked?: boolean };
 
 function DraftStatus({ state, offline }: Omit<Props, "children">) {
     const theme = useTheme();
@@ -38,11 +38,11 @@ function DraftStatus({ state, offline }: Omit<Props, "children">) {
     );
 }
 
-export default function ArticleEditorFooter({ state, offline, children }: Props) {
+export default function ArticleEditorFooter({ state, offline, children, locked }: Props) {
     const theme = useTheme();
     const labels = getRes().articleEdit.editor;
     const { markdown } = state.article;
-    const stats = useMemo(() => toStatisticsByMarkdown(markdown), [markdown]);
+    const stats = useMemo(() => toStatisticsByMarkdown(locked ? "" : markdown), [locked, markdown]);
     return (
         <div
             className="article-editor-footer"
@@ -52,10 +52,10 @@ export default function ArticleEditorFooter({ state, offline, children }: Props)
                 fontSize: theme.fontSizeSM,
             }}
         >
-            <div className="article-editor-counts">
+            {!locked && <div className="article-editor-counts">
                 <span>{labels.characters.replace("{count}", String(stats.contentWordsLength))}</span>
                 <span>{labels.lines.replace("{count}", String(stats.contentLinesLength))}</span>
-            </div>
+            </div>}
             {children}
             <div className="article-editor-sync" role="status">
                 <DraftStatus state={state} offline={offline} />

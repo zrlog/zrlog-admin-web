@@ -41,6 +41,9 @@ type ArticleVersionDrawerProps = {
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
     showTrigger?: boolean;
+    decodeCompare?: (result: CompareResponse) => Promise<CompareResponse>;
+    restoreLabel?: string;
+    restoreDisabled?: boolean;
 };
 
 const PRIMARY_DIFF_FIELDS = new Set(["title", "markdown", "content"]);
@@ -80,6 +83,9 @@ const ArticleVersionDrawer: React.FC<ArticleVersionDrawerProps> = ({
     open,
     onOpenChange,
     showTrigger = true,
+    decodeCompare,
+    restoreLabel,
+    restoreDisabled,
 }) => {
     const theme = useTheme();
     const screens = Grid.useBreakpoint();
@@ -90,7 +96,7 @@ const ArticleVersionDrawer: React.FC<ArticleVersionDrawerProps> = ({
     const [compareLoading, setCompareLoading] = useState(false);
     const [selectedVersion, setSelectedVersion] = useState<number | undefined>(undefined);
     const [compareData, setCompareData] = useState<CompareResponse | null>(null);
-    const { modal } = useUiApp();
+    const { modal, message } = useUiApp();
     const drawerOpen = open ?? innerOpen;
     const mobileMode = screens.sm !== true;
     const drawerWidth = screens.lg ? 960 : screens.md ? 720 : "100%";
@@ -132,22 +138,30 @@ const ArticleVersionDrawer: React.FC<ArticleVersionDrawerProps> = ({
     }, [drawerOpen, logId, currentVersion]);
 
     useEffect(() => {
+        let active = true;
         const loadCompare = async () => {
             if (!drawerOpen || !logId || selectedVersion === undefined) {
                 return;
             }
             setCompareLoading(true);
+            if (decodeCompare) setCompareData(null);
             try {
                 const { data } = await axiosInstance.get(
                     `/api/admin/article-version/compare?id=${logId}&fromVersion=${selectedVersion}&toVersion=${currentVersion}`
                 );
-                setCompareData(data.data as CompareResponse);
+                if (!active) return;
+                const result = decodeCompare ? await decodeCompare(data.data as CompareResponse) : data.data as CompareResponse;
+                if (active) setCompareData(result);
+            } catch (error) {
+                if (!decodeCompare) throw error;
+                if (active) void message.error(getRes().articleEdit.encryption.operationFailed);
             } finally {
-                setCompareLoading(false);
+                if (active) setCompareLoading(false);
             }
         };
         void loadCompare();
-    }, [drawerOpen, logId, selectedVersion, currentVersion]);
+        return () => { active = false; };
+    }, [drawerOpen, logId, selectedVersion, currentVersion, decodeCompare]);
 
     const versionOptions = versions
         .filter((item) => item.version !== currentVersion)
@@ -302,8 +316,12 @@ const ArticleVersionDrawer: React.FC<ArticleVersionDrawerProps> = ({
                                 placeholder="v0"
                             />
                             {selectedVersion !== undefined && (
-                                <Button icon={<UndoIcon />} onClick={() => openRollbackConfirm(selectedVersion)}>
-                                    {getRes().articleEdit.version.rollback.label}
+                                <Button icon={<UndoIcon />} disabled={restoreDisabled || Boolean(decodeCompare && (compareLoading || !compareData))} onClick={() => {
+                                    if (restoreLabel) {
+                                        void onRollback(selectedVersion).then(() => updateOpen(false));
+                                    } else openRollbackConfirm(selectedVersion);
+                                }}>
+                                    {restoreLabel || getRes().articleEdit.version.rollback.label}
                                 </Button>
                             )}
                         </Space>

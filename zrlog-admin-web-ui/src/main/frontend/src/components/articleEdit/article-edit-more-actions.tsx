@@ -14,6 +14,7 @@ import HistoryIcon from "@zrlog/ui/icons/history";
 import ShareIcon from "@zrlog/ui/icons/share";
 import { hasAction } from "../../utils/account-access";
 import { Button, Dropdown, Modal } from "antd";
+import type { MenuProps } from "antd";
 import useArticleEditorScreens from "./use-article-editor-screens";
 
 import { ChangeEvent, FunctionComponent, RefObject, useCallback, useEffect, useRef, useState } from "react";
@@ -67,6 +68,29 @@ type ArticleEditMoreActionsProps = {
     onEncrypt?: () => void;
     encryptDisabled?: boolean;
 };
+
+export function ArticleEditMoreMenu({items, selectedKeys, containerRef, open, onOpenChange}: {
+    items: MenuProps["items"]; selectedKeys?: string[]; containerRef: RefObject<HTMLDivElement>;
+    open?: boolean; onOpenChange?: (open: boolean) => void;
+}) {
+    return (
+            <Dropdown
+                menu={{ items, selectedKeys }}
+                trigger={["click"]}
+                getPopupContainer={() => containerRef.current as HTMLElement}
+                placement="bottomRight"
+                open={open}
+                onOpenChange={onOpenChange}
+            >
+                <Button
+                    type="text"
+                    aria-label={getRes().articleEdit.actions.more}
+                    title={getRes().articleEdit.actions.more}
+                    icon={<MoreIcon size={20} />}
+                />
+            </Dropdown>
+    );
+}
 
 const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = ({
     fullScreen,
@@ -382,21 +406,9 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
                 hidden
                 onChange={(event) => void readMarkdownFile(event)}
             />
-            <Dropdown
-                menu={{ items, selectedKeys: importMarkdownIntent ? ["import-markdown"] : [] }}
-                trigger={["click"]}
-                getPopupContainer={() => containerRef.current as HTMLElement}
-                placement="bottomRight"
-                open={moreActionsOpen}
-                onOpenChange={setMoreActionsOpen}
-            >
-                <Button
-                    type="text"
-                    aria-label={getRes().articleEdit.actions.more}
-                    title={getRes().articleEdit.actions.more}
-                    icon={<MoreIcon size={20} />}
-                />
-            </Dropdown>
+            <ArticleEditMoreMenu items={items} selectedKeys={importMarkdownIntent ? ["import-markdown"] : []}
+                containerRef={containerRef} open={moreActionsOpen} onOpenChange={setMoreActionsOpen}/>
+
             {outlineOpen && (
                 <ArticleOutlineModal
                     containerRef={containerRef}
