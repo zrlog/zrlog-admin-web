@@ -296,12 +296,13 @@ public class ArticleQueryService {
         response.setArticleCoverAspectRatio(editor.coverAspectRatio);
         response.setArticleEditAutoSaveInterval(editor.autoSaveInterval);
         Integer articleId = response.getArticle().getId();
-        response =
-                Objects.requireNonNullElse(editorDecorator.get(), ArticleEditorDecorator.NONE)
-                        .enrichEditor(
-                                response,
-                                articleId == null ? draftContextId : articleId,
-                                access.getUserId());
+        if (response.getArticle().getEncryption() == null)
+            response =
+                    Objects.requireNonNullElse(editorDecorator.get(), ArticleEditorDecorator.NONE)
+                            .enrichEditor(
+                                    response,
+                                    articleId == null ? draftContextId : articleId,
+                                    access.getUserId());
         AdminPageDataResponse<ArticleGlobalResponse> standardResponse =
                 pages.response(access, response);
         StringJoiner sj = new StringJoiner(AdminConstants.ADMIN_TITLE_CHAR);
@@ -360,8 +361,22 @@ public class ArticleQueryService {
                                             "admin.article.preview.error.forbidden")
                             : canonicalUrl + "?v=" + loadEditArticleResponse.getVersion());
         }
-        loadEditArticleResponse.setSocialPreview(
-                buildSocialPreview(loadEditArticleResponse, request));
+        boolean encrypted =
+                EncryptedArticle.sealed(loadEditArticleResponse.getContent())
+                        || EncryptedArticle.sealed(loadEditArticleResponse.getMarkdown())
+                        || log.getExtensions() != null
+                                && log.getExtensions().containsKey("encryption");
+        if (encrypted) {
+            Object value =
+                    log.getExtensions() == null ? null : log.getExtensions().get("encryption");
+            loadEditArticleResponse.setEncryption(value instanceof String ? (String) value : "");
+            loadEditArticleResponse.setPrivacy(true);
+            loadEditArticleResponse.setPreviewUrl(null);
+            loadEditArticleResponse.setCanonicalUrl(null);
+        } else {
+            loadEditArticleResponse.setSocialPreview(
+                    buildSocialPreview(loadEditArticleResponse, request));
+        }
         return loadEditArticleResponse;
     }
 
@@ -408,6 +423,13 @@ public class ArticleQueryService {
         }
         var row = permissionService.article(access, log.getLogId(), false);
         var response = toResponse(log, request);
+        if (EncryptedArticle.isEncrypted(row)) {
+            response.setEncryption(Objects.toString(EncryptedArticle.metadata(row), ""));
+            response.setPrivacy(true);
+            response.setPreviewUrl(null);
+            response.setCanonicalUrl(null);
+            response.setSocialPreview(null);
+        }
         response.setEditorType(row.getEditorType());
         ArticlePublishingService.inferEditorType(response);
         return response;

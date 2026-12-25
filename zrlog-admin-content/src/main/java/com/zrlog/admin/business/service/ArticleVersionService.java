@@ -562,6 +562,7 @@ public class ArticleVersionService {
     private LoadEditArticleResponse cloneArticle(LoadEditArticleResponse current) {
         LoadEditArticleResponse snapshot = BeanUtil.convert(current, LoadEditArticleResponse.class);
         snapshot.setVersion(current.getVersion());
+        snapshot.setEncryption(current.getEncryption());
         snapshot.setLogId(current.getLogId());
         snapshot.setPreviewUrl(current.getPreviewUrl());
         snapshot.setCanonicalUrl(current.getCanonicalUrl());

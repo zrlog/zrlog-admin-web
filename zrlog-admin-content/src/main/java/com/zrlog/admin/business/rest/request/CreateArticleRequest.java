@@ -27,6 +27,24 @@ public class CreateArticleRequest implements Validator {
     private Long publishAt;
     private String conversationId;
     private String publishId;
+    private String encryption;
+    private String encryptionSignature;
+
+    public String getEncryption() {
+        return encryption;
+    }
+
+    public void setEncryption(String encryption) {
+        this.encryption = encryption;
+    }
+
+    public String getEncryptionSignature() {
+        return encryptionSignature;
+    }
+
+    public void setEncryptionSignature(String encryptionSignature) {
+        this.encryptionSignature = encryptionSignature;
+    }
 
     public String getPublishId() {
         return publishId;

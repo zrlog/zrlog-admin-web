@@ -86,6 +86,7 @@ public final class ArticleDraftService {
             throw new ArgsException("draftId/draftVersion");
         }
         body.doValid();
+        if (EncryptedArticle.requested(body)) throw new ArgsException("encryptedArticle");
         var lock = articles.lockForWrite(logId);
         try {
             Log row = editable(actor, logId);

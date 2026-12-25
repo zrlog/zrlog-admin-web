@@ -25,6 +25,8 @@ export type ArticleEntry = ChangedContent &
     transparentPublish?: boolean;
     publishAt?: number;
     editorType?: string;
+    encryption?: string;
+    encryptionSignature?: string;
 };
 
 export type SocialPreview = {

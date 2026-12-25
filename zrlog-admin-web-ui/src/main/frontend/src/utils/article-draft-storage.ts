@@ -149,3 +149,13 @@ export const removeTabArticleDraft = (articleKey: string) => {
     sessionStorage.removeItem(sessionKey(articleKey));
     return entry;
 };
+
+/** Irreversible conversion removes every local recovery slot for this article, including old tabs' slots. */
+export const purgeArticleDraftsForEncryption = (articleKey: string) => {
+    for (const storage of [localStorage, sessionStorage]) {
+        const keys = Array.from({length: storage.length}, (_, index) => storage.key(index));
+        for (const key of keys) {
+            if (key?.startsWith(prefix()) && key.endsWith(":" + articleKey)) storage.removeItem(key);
+        }
+    }
+};

@@ -178,6 +178,8 @@ public final class ContentToolService {
             int id = args.get("id").getAsInt();
             version = args.get("version").getAsInt();
             old = publication.updateTarget(account, id, version);
+            if (EncryptedArticle.isEncrypted(old))
+                throw new com.zrlog.common.exception.ArgsException("encryptedArticle");
             body = ArticlePublication.updateRequest(old, id, version);
         }
         patch(args, body);
