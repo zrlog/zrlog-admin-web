@@ -24,13 +24,21 @@ export type RecentComment = {
     readFlag: boolean;
 };
 
-export function BoardCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function BoardCard({ title, action, children, flushBody = false, className }: {
+    title?: string;
+    action?: ReactNode;
+    children: ReactNode;
+    flushBody?: boolean;
+    className?: string;
+}) {
     return (
-        <section className="board-card">
-            <div className="board-heading">
-                <h2>{title}</h2>
-                {action}
-            </div>
+        <section className={["board-card", flushBody && "board-card-flush", className].filter(Boolean).join(" ")}>
+            {(title || action) && (
+                <div className="board-heading">
+                    {title && <h2>{title}</h2>}
+                    {action}
+                </div>
+            )}
             {children}
         </section>
     );

@@ -1,5 +1,6 @@
 import { useUiApp } from "@zrlog/ui/feedback";
-import { Card, Empty } from "antd";
+import { Empty } from "antd";
+import { BoardCard } from "./RecentContent";
 import { AxiosInstance } from "axios";
 import { FunctionComponent, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
@@ -85,19 +86,15 @@ const PluginSurfacePanels: FunctionComponent<{
     return (
         <>
             {enabledPanels.map((panel) => (
-                <Card
+                <BoardCard
                     key={panel.id || panel.surfaceUrl}
                     title={
                         panel.type === "view"
                             ? (panel.data as { title?: string } | undefined)?.title || panel.title
                             : undefined
                     }
-                    bordered={false}
                     className="dashboard-card"
-                    style={{
-                        overflow: "hidden",
-                    }}
-                    styles={panel.type === "view" ? { body: { padding: 0 } } : undefined}
+                    flushBody={panel.type === "view"}
                 >
                     {panel.type === "view" ? (
                         panel.pluginName || panel.viewUrl ? (
@@ -134,7 +131,7 @@ const PluginSurfacePanels: FunctionComponent<{
                     ) : (
                         <Empty description={res.empty} image={Empty.PRESENTED_IMAGE_SIMPLE} />
                     )}
-                </Card>
+                </BoardCard>
             ))}
         </>
     );

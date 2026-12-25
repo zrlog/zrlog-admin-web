@@ -192,9 +192,25 @@
     padding: 17px 22px;
     color: var(--board-text);
 }
-.board-grid .board-card,
-.board-grid .dashboard-card {
+.board-card {
+    --board-card-padding-block: 17px;
+    --board-card-padding-inline: 22px;
+    padding: var(--board-card-padding-block) var(--board-card-padding-inline);
+}
+.board-grid .board-card {
     height: 100%;
+}
+.dashboard-card {
+    overflow: hidden;
+}
+/* Embedded plugin views keep their own content padding. The shared frame,
+   including its border and corner radius, remains the same. */
+.board-card-flush {
+    padding: 0;
+}
+.board-card-flush > .board-heading {
+    padding: var(--board-card-padding-block) var(--board-card-padding-inline);
+    margin-bottom: 0;
 }
 .board-heading,
 .board-legend,
@@ -568,12 +584,13 @@
 /* Use the same padding for both columns even when only one card is narrow. */
 @container dashboard (max-width:960px) {
     .board-card {
-        padding: 13px 15px;
+        --board-card-padding-block: 13px;
+        --board-card-padding-inline: 15px;
     }
 }
 @container dashboard (max-width:340px) {
     .board-card {
-        padding-inline: 11px;
+        --board-card-padding-inline: 11px;
     }
 }
 @container (max-width:530px) {
