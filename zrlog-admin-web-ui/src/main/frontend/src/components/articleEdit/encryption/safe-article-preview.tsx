@@ -1,6 +1,6 @@
 import {Empty} from "antd";
 import {getRes} from "../../../utils/constants";
-import "./encrypted-body.css";
+import { useEncryptedBodyStyles } from "./encrypted-body-styles";
 
 // A preview must not send URLs, embedded scripts, images or secret-bearing attributes to a host.
 // Parse in an inert template, then rebuild only formatting elements and text with no attributes.
@@ -29,7 +29,8 @@ export function safePreview(html: string) {
 
 // Reuse the normal preview container, but never insert unfiltered decrypted HTML.
 export default function SafeArticlePreview({html}: {html: string}) {
+    const { styles } = useEncryptedBodyStyles();
     const content = safePreview(html);
-    return content.trim() ? <div className="encrypted-body-text" data-encrypted-body="unlocked" dangerouslySetInnerHTML={{__html: content}}/>
+    return content.trim() ? <div className={styles.text} data-encrypted-body="unlocked" dangerouslySetInnerHTML={{__html: content}}/>
         : <Empty description={getRes().article.previewSnapshot.empty}/>;
 }

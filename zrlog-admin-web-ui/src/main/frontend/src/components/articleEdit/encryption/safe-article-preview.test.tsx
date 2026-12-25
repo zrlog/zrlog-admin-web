@@ -2,6 +2,7 @@ import {describe, expect, it, jest} from "@jest/globals";
 import {safePreview} from "./safe-article-preview";
 
 jest.mock("antd", () => ({Empty: () => null}));
+jest.mock("./encrypted-body-styles", () => ({useEncryptedBodyStyles: () => ({styles: {}})}));
 jest.mock("../../../utils/constants", () => ({getRes: () => ({})}));
 
 describe("encrypted article local preview", () => {

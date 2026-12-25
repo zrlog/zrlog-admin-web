@@ -1,12 +1,10 @@
 import {Alert, Button, Form, Input, Space, Typography} from "antd";
 import {useEffect, useId, useRef, useState} from "react";
-import {useTheme} from "antd-style";
-import type {CSSProperties} from "react";
 import LockIcon from "@zrlog/ui/icons/lock";
 import {getRes} from "../../../utils/constants";
 import type {ArticleEntry} from "../index.types";
 import {ArticleSession, createArticleSession, openArticleBodies, unlockArticle} from "./article-crypto";
-import "./encrypted-body.css";
+import { useEncryptedBodyStyles } from "./encrypted-body-styles";
 
 export type UnlockedBodies = {content: string; markdown: string};
 
@@ -19,7 +17,7 @@ export default function EncryptedBodyPassword({article, setup = false, onReady, 
     onCancel?: () => void;
 }) {
     const res = getRes().articleEdit.encryption;
-    const theme = useTheme();
+    const { styles } = useEncryptedBodyStyles();
     const [password, setPassword] = useState("");
     const [confirm, setConfirm] = useState("");
     const [busy, setBusy] = useState(false);
@@ -69,10 +67,10 @@ export default function EncryptedBodyPassword({article, setup = false, onReady, 
         }
     };
 
-    return <div className="encrypted-body-access" data-encrypted-body="locked" style={{"--encrypted-body-padding": theme.paddingLG + "px", "--encrypted-body-gap": theme.marginSM + "px"} as CSSProperties}>
-        <div className="encrypted-body-form">
+    return <div className={styles.access} data-encrypted-body="locked">
+        <div className={styles.form}>
             <Space direction="vertical" size="middle" style={{width: "100%"}}>
-                <div className="encrypted-body-heading">
+                <div className={styles.heading}>
                     <LockIcon size={26}/>
                     <Typography.Title level={4} style={{margin: 0}}>{setup ? res.setPrompt : res.unlockPrompt}</Typography.Title>
                 </div>

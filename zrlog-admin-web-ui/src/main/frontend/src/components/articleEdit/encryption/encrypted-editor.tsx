@@ -1,6 +1,4 @@
 import {useEffect, useRef, useState} from "react";
-import {useTheme} from "antd-style";
-import type {CSSProperties} from "react";
 import {Alert, Button, Divider, Empty, Input, Select, Typography} from "antd";
 import {useUiApp} from "@zrlog/ui/feedback";
 import {getErrorMessage, getResponseMessage, ApiResponseError} from "../../../utils/error-message";
@@ -14,6 +12,7 @@ import {ArticleEditFrame, ArticleEditHeading} from "../article-edit-frame";
 import EncryptedBodyPassword, {UnlockedBodies} from "./encrypted-body-password";
 import SafeArticlePreview from "./safe-article-preview";
 import ProtectedBodyEditor from "./protected-body-editor";
+import { useEncryptedBodyStyles } from "./encrypted-body-styles";
 import {markdownToHtml} from "@zrlog/editor/dist/editor/utils/marked-utils";
 import {useAxiosBaseInstance} from "../../../base/AppBase";
 import {createUri, getRealRouteUrl, getRes, updateUri} from "../../../utils/constants";
@@ -45,7 +44,7 @@ type Version = {version: number; current: boolean; title: string};
 
 export default function EncryptedEditor({data, offline, updateCache, cancelNew, fullScreen, onExitFullScreen}: Props) {
     const res = getRes().articleEdit.encryption;
-    const theme = useTheme();
+    const { styles, cx } = useEncryptedBodyStyles();
     const api = useAxiosBaseInstance();
     const {modal} = useUiApp();
     const [showVersions, setShowVersions] = useState(false);
@@ -235,14 +234,14 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
         if (preview) {setPreview(false); setPreviewHtml("");}
         else void showPreview();
     };
-    return <ArticleEditFrame fullScreen={fullScreen} className="encrypted-article-frame">
+    return <ArticleEditFrame fullScreen={fullScreen} className={styles.frame}>
         <ArticleEditHeading
             title={<label><span className="article-edit-title-label">{getRes().title}</span>
                 <Input variant="borderless" size="large" maxLength={100} aria-label={getRes().title}
                     placeholder={getRes().articleEdit.inputTitle} value={metadata.title || ""} readOnly={readOnly}
                     onChange={e => change({title: e.target.value})}/></label>}
             status={<Tag variant="filled" title={res.title} icon={<LockIcon/>}>{unlocked ? res.unlockedStatus : res.lockedStatus}</Tag>}
-            category={readOnly ? <Typography.Text aria-label={getRes().articleEdit.selectCategory} className="encrypted-body-category">
+            category={readOnly ? <Typography.Text aria-label={getRes().articleEdit.selectCategory} className={styles.category}>
                 {(data.types || []).find(type => type.id === metadata.typeId)?.typeName || getRes().articleEdit.selectCategory}
                 </Typography.Text> : <Select className="article-edit-category" aria-label={getRes().articleEdit.selectCategory} variant="borderless" size="large"
                 value={metadata.typeId} placeholder={getRes().articleEdit.selectCategory}
@@ -257,27 +256,27 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
                 <Button type="primary" disabled={saveDisabled} loading={saving} onClick={save} icon={<SaveIcon/>}>{getRes().common.save}</Button>
             </>}
         />
-        <div className="encrypted-body-meta" style={{"--encrypted-body-padding": theme.paddingSM + "px", "--encrypted-body-gap": theme.marginSM + "px"} as CSSProperties}>
+        <div className={styles.meta}>
             <Typography.Text type="secondary">{getRes().article.previewSnapshot.keywords}</Typography.Text>
             {readOnly ? <Tags keywords={metadata.keywords || ""} closeable={false}/> : <Input size="small" style={{width: 240, maxWidth: "100%"}}
                 aria-label={getRes().article.previewSnapshot.keywords} value={metadata.keywords || ""} onChange={e => change({keywords: e.target.value})}/>}
         </div>
         <Divider style={{margin: 0, flex: "none"}}/>
-        {showVersions && <div className="encrypted-body-meta" style={{"--encrypted-body-padding": theme.paddingSM + "px", "--encrypted-body-gap": theme.marginSM + "px"} as CSSProperties}>
+        {showVersions && <div className={styles.meta}>
             {versions.some(v => !v.current) ? <>
             <Select aria-label={res.selectVersion} placeholder={res.selectVersion} value={versionChoice} options={versions.filter(v => !v.current).map(v => ({value: v.version, label: "v" + v.version}))} onChange={setVersionChoice}/>
             <Button disabled={readOnly || versionChoice === undefined} onClick={restore}>{res.restore}</Button>
             </> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={getRes().articleEdit.version.empty}/>}
         </div>}
         {error && <Alert type="error" showIcon message={error}/>}
-        <div className="encrypted-body-editor-slot">
+        <div className={styles.editorSlot}>
             {!session || !article ? <EncryptedBodyPassword article={stored} setup={!created} onReady={unlock} onCancel={cancelNew}/>
                 : preview ? <SafeArticlePreview html={previewHtml}/>
                     : <ProtectedBodyEditor key={article.editorType || "markdown"} mode={article.editorType || "markdown"} label={getRes().articleEdit.version.fields.markdown}
                         value={(article.editorType === "markdown" ? article.markdown : article.content) || ""} disabled={readOnly}
                         onChange={value => change(article.editorType === "markdown" ? {markdown: value} : {content: value})}/>}
         </div>
-        {saving && <div className="article-editor-footer" style={{padding: theme.paddingXS}}><Typography.Text type="secondary">
+        {saving && <div className={cx("article-editor-footer", styles.footer)}><Typography.Text type="secondary">
             {getRes().articleEdit.saving}
         </Typography.Text></div>}
     </ArticleEditFrame>;
