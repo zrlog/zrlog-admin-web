@@ -96,7 +96,6 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
         if (!session || dirty || busy) return;
         const timer = window.setTimeout(lock, 15 * 60 * 1000);
         return () => window.clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [session, dirty, busy, preview, article]);
 
     useEffect(() => {
@@ -199,7 +198,6 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
         const interval = Math.max(5, data.articleEditAutoSaveInterval || 5) * 1000;
         const timer = window.setTimeout(save, interval);
         return () => window.clearTimeout(timer);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [created, article, dirty, session, busy, offline, error, data.articleEditAutoSaveInterval]);
 
     const showPreview = () => run(async () => {
