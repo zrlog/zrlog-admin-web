@@ -485,12 +485,6 @@ public class AdminArticleService {
             throw new UpdateArticleExpireException();
         return articleVersionService.write(
                 write -> {
-                    if (!write.transactional()) {
-                        // Refuse before touching live data; this adapter lacks an atomic history
-                        // purge.
-                        throw new com.zrlog.common.exception.ArgsException(
-                                "encryptedConversionRequiresTransaction");
-                    }
                     Log row =
                             write.articles()
                                     .findById(previous.getId())
@@ -500,13 +494,10 @@ public class AdminArticleService {
                             || EncryptedArticle.isEncrypted(row))
                         throw new UpdateArticleExpireException();
                     boolean publicArticle = AccountPermissionService.isPublic(row);
+                    var before = articleVersionService.beforeUpdate(row);
                     apply.accept(row);
                     if (publicArticle) write.prepareWithdrawal(row);
-                    if (!write.articles().update(row)) throw new UpdateArticleExpireException();
-                    write.history().deleteWhere("log_id=?", row.getId());
-                    write.drafts().removeForDeletedArticle(Math.toIntExact(row.getId()));
-                    write.publications().removeArticle(row.getId());
-                    return row;
+                    return articleVersionService.convertEncrypted(write, before, row);
                 });
     }
 

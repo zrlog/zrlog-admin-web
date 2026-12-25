@@ -44,7 +44,7 @@ async function open(key: CryptoKey, context: string, field: Field, envelope: str
     }, key, ciphertext);
 }
 
-export const encryptedArticle = (article: ArticleEntry) =>
+export const encryptedArticle = (article: Pick<ArticleEntry, "content" | "markdown" | "encryption">) =>
     article.encryption !== undefined && article.encryption !== null ||
     !!article.content?.startsWith(SEALED_PREFIX) || !!article.markdown?.startsWith(SEALED_PREFIX);
 

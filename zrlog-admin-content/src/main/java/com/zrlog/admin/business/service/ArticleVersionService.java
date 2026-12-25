@@ -251,16 +251,7 @@ public class ArticleVersionService {
             int userId,
             UpdateArticleRequest draft)
             throws SQLException {
-        var fields = new ArrayList<String>();
-        for (int i = 0; i < SNAPSHOT_FIELDS.size(); i++) {
-            String name = SNAPSHOT_FIELDS.get(i);
-            if (!Objects.equals(before.values[i], getLogFieldValue(article, name)))
-                fields.add(name.equals("arrange_plugin") ? "arrangePlugin" : name);
-        }
-        if (!Objects.equals(before.sticky, article.getSticky())) fields.add("sticky");
-        if (!Objects.equals(before.extensions, article.getExtensions())) fields.add("extensions");
-        if (!Objects.equals(before.plainContent, article.getPlainContent()))
-            fields.add("plainContent");
+        var fields = changedFields(before, article);
         if (fields.isEmpty()) return article;
         int id = Math.toIntExact(before.id);
         int previous = Math.toIntExact(before.version);
@@ -275,6 +266,40 @@ public class ArticleVersionService {
         var history =
                 LogVersionRepository.patch(
                         id, next, json, userId, Objects.toString(before.title, ""), previous);
+        var values = updateValues(article);
+        if (!write.publishWithHistory(history, values, fields, draftId, draftVersion))
+            throw new UpdateArticleExpireException();
+        return write.articles().findById(before.id).orElseThrow(UpdateArticleExpireException::new);
+    }
+
+    Log convertEncrypted(LogVersionRepository.Write write, Revision before, Log article)
+            throws SQLException {
+        var fields = changedFields(before, article);
+        if (fields.isEmpty()) throw new UpdateArticleExpireException();
+        if (!write.encryptWithoutHistory(
+                updateValues(article),
+                fields,
+                Math.toIntExact(before.id),
+                Math.toIntExact(before.version),
+                article.getUserId())) throw new UpdateArticleExpireException();
+        return write.articles().findById(before.id).orElseThrow(UpdateArticleExpireException::new);
+    }
+
+    private static List<String> changedFields(Revision before, Log article) {
+        var fields = new ArrayList<String>();
+        for (int i = 0; i < SNAPSHOT_FIELDS.size(); i++) {
+            String name = SNAPSHOT_FIELDS.get(i);
+            if (!Objects.equals(before.values[i], getLogFieldValue(article, name)))
+                fields.add(name.equals("arrange_plugin") ? "arrangePlugin" : name);
+        }
+        if (!Objects.equals(before.sticky, article.getSticky())) fields.add("sticky");
+        if (!Objects.equals(before.extensions, article.getExtensions())) fields.add("extensions");
+        if (!Objects.equals(before.plainContent, article.getPlainContent()))
+            fields.add("plainContent");
+        return fields;
+    }
+
+    private static Log updateValues(Log article) {
         // updateWhere requires an untracked template and changes only the named fields.
         Log values = new Log();
         values.setTitle(article.getTitle());
@@ -294,9 +319,7 @@ public class ArticleVersionService {
         values.setEditorType(article.getEditorType());
         values.setSticky(article.getSticky());
         values.setPlainContent(article.getPlainContent());
-        if (!write.publishWithHistory(history, values, fields, draftId, draftVersion))
-            throw new UpdateArticleExpireException();
-        return write.articles().findById(before.id).orElseThrow(UpdateArticleExpireException::new);
+        return values;
     }
 
     private static boolean needsCheckpoint(

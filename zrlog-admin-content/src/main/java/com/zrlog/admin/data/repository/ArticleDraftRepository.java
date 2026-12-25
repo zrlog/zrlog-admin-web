@@ -111,6 +111,15 @@ public final class ArticleDraftRepository {
         drafts.deleteWhere("log_id=?", logId);
     }
 
+    void removeForEncryption(int logId, int version, int ownerId) throws SQLException {
+        drafts.deleteWhere(
+                "log_id=? AND EXISTS (SELECT 1 FROM log WHERE logId=? AND version=? AND userId=?)",
+                logId,
+                logId,
+                version,
+                ownerId);
+    }
+
     @Entity(table = "log_draft", idColumn = "id", generatedId = true)
     public static final class Draft extends BaseEntity<Long> {
         @Column("log_id")

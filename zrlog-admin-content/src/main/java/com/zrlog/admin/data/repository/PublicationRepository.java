@@ -156,6 +156,19 @@ public final class PublicationRepository {
         rows.updateWhere(removed, List.of("state"), "log_id=? AND state<>'removed'", logId);
     }
 
+    void removeForEncryption(int logId, int version, int ownerId) throws SQLException {
+        Receipt removed = new Receipt();
+        removed.state = "removed";
+        rows.updateWhere(
+                removed,
+                List.of("state"),
+                "log_id=? AND state<>'removed' AND EXISTS (SELECT 1 FROM log WHERE logId=? AND version=? AND userId=?)",
+                logId,
+                logId,
+                version,
+                ownerId);
+    }
+
     @Entity(table = "log_publication", idColumn = "id", generatedId = true)
     public static final class Receipt extends BaseEntity<Long> {
         private transient boolean jdbcReservation;

@@ -14,10 +14,9 @@ import { InputRef } from "antd";
 import Alert from "antd/es/alert";
 import Button from "antd/es/button";
 import Divider from "antd/es/divider";
-import Card from "antd/es/card";
 import { getRealRouteUrl, getRes, tryAppendBackendServerUrl } from "../../utils/constants";
 import { useAxiosBaseInstance } from "../../base/AppBase";
-import { ArticleEditProps, PublishCheckTarget } from "./index.types";
+import { ArticleEditInfo, ArticleEditProps, ArticleEntry, PublishCheckTarget } from "./index.types";
 import ArticleEditHeader from "./article-edit-header";
 import useArticleFieldAi from "./use-article-field-ai";
 import { getEditorUser } from "../../utils/helpers";
@@ -54,16 +53,18 @@ import useArticleEditorDocument from "./use-article-editor-document";
 import ArticleImageModal, { ImageSelection } from "./article-image-modal";
 import { hasAction } from "../../utils/account-access";
 import useArticleEditorHeight from "./use-article-editor-height";
+import {ArticleEditFrame} from "./article-edit-frame";
 import EncryptedEditor from "./encryption/encrypted-editor";
 import { encryptedArticle } from "./encryption/article-crypto";
 
-const Index: FunctionComponent<ArticleEditProps> = ({
+const Index: FunctionComponent<ArticleEditProps & {onEncrypt: (article: ArticleEntry) => void}> = ({
     offline,
     data,
     onExitFullScreen,
     onFullScreen,
     fullScreen,
     updateCache,
+    onEncrypt,
 }) => {
     const location = useLocation();
     const draftViewKey = useDraftViewKey(location.key, data.article.logId);
@@ -431,16 +432,6 @@ const Index: FunctionComponent<ArticleEditProps> = ({
         addToCache(aiDrawerCacheKey, size);
     };
 
-    const getCardStyle = () => {
-        if (fullScreen) {
-            return {
-                borderRadius: 0,
-                overflow: "hidden",
-            };
-        }
-        return { overflow: "hidden" };
-    };
-
     const getSelectStyle = () => {
         if (
             getAppState().theme === "bootstrap" ||
@@ -477,25 +468,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                     }}
                 />
             )}
-            <Card
-                title={""}
-                ref={editCardRef}
-                style={{
-                    ...getCardStyle(),
-                    height: fullScreen ? "100dvh" : "var(--admin-content-height)",
-                    boxSizing: "border-box",
-                }}
-                styles={{
-                    body: {
-                        padding: 0,
-                        height: "100%",
-                        boxSizing: "border-box",
-                        display: "flex",
-                        flexDirection: "column",
-                        overflow: "auto",
-                    },
-                }}
-            >
+            <ArticleEditFrame fullScreen={fullScreen} cardRef={editCardRef}>
                 {retryLocalSave && (
                     <Alert
                         type="error"
@@ -629,6 +602,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                         onExitFullScreen={onExitFullScreen}
                         onFullScreen={onFullScreen}
                         getSelectStyle={getSelectStyle}
+                        onEncrypt={() => onEncrypt({...getCurrentArticle(), markdown: getCurrentMarkdown()})}
                     />
                 </div>
                 <Divider style={{ padding: 0, margin: 0, flex: "none" }} />
@@ -757,7 +731,7 @@ const Index: FunctionComponent<ArticleEditProps> = ({
                         getContainer={() => editCardRef.current as HTMLDivElement}
                     />
                 </ArticleEditorFooter>
-            </Card>
+            </ArticleEditFrame>
             {styleText !== undefined && userId && canSuggest && !offline && !state.contentConflict && (
                 <AuthorStyleModal
                     key={userId}
@@ -809,17 +783,37 @@ const Index: FunctionComponent<ArticleEditProps> = ({
 
 const ArticleEditorMode: FunctionComponent<ArticleEditProps> = (props) => {
     const id = props.data.article.logId || 0;
-    const [encryptId, setEncryptId] = useState<number>();
+    const [conversion, setConversion] = useState<{routeId: number; data: ArticleEditInfo}>();
+    const pending = useRef(false);
+    const routeId = useRef(id);
+    routeId.current = id;
+    const api = useAxiosBaseInstance();
+    const {message} = useUiApp();
     const locked = encryptedArticle(props.data.article);
-    if (locked || encryptId === id) return <EncryptedEditor key={getSsDate().key + ":" + id} {...props} cancelNew={() => setEncryptId(undefined)}/>;
-    return <>
-        <div style={{display: "flex", justifyContent: "flex-end"}}>
-            <Button size="small" disabled={props.offline || !hasAction(id ? "article.update" : "article.create")} onClick={() => {
-                if (!props.data.article.logId || window.confirm(getRes().articleEdit.encryption.confirmConversion)) setEncryptId(id);
-            }}>{getRes().articleEdit.encryption.action}</Button>
-        </div>
-        <Index {...props}/>
-    </>;
+    const conversionData = !locked && conversion?.routeId === id ? conversion.data : undefined;
+    useEffect(() => {
+        if (locked || (conversion && conversion.routeId !== id)) setConversion(undefined);
+    }, [locked, conversion, id]);
+    const beginEncryption = async (current: ArticleEntry) => {
+        if (pending.current) return;
+        if (!current.logId) {
+            setConversion({routeId: id, data: {...props.data, article: current}});
+            return;
+        }
+        if (!window.confirm(getRes().articleEdit.encryption.confirmConversion)) return;
+        pending.current = true;
+        try {
+            // Convert the authoritative saved revision, not an obsolete list/editor cache.
+            const {data: response} = await api.get("/api/admin/article-edit", {params: {id: current.logId}});
+            if (response.error || Number(response.data?.article?.logId) !== Number(current.logId)) throw new Error("article revision");
+            if (routeId.current === id) setConversion({routeId: id, data: response.data});
+        } catch {
+            if (routeId.current === id) void message.error(getRes().articleEdit.encryption.operationFailed);
+        } finally {pending.current = false;}
+    };
+    if (locked || conversionData) return <EncryptedEditor key={getSsDate().key + ":" + id} {...props}
+        data={conversionData || props.data} cancelNew={() => setConversion(undefined)}/>;
+    return <Index {...props} onEncrypt={beginEncryption}/>;
 };
 
 export default ArticleEditorMode;

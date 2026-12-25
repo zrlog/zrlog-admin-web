@@ -1,14 +1,18 @@
 import { useAdminScreens } from "../../common/useAdminScreens";
 import EditIcon from "@zrlog/ui/icons/edit";
 import EyeIcon from "@zrlog/ui/icons/eye";
-import { Button, Drawer, Space, theme, Tooltip } from "antd";
-import { useState } from "react";
+import { Alert, Button, Drawer, Space, Spin, theme, Tooltip } from "antd";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getRealRouteUrl, getRes } from "../../utils/constants";
 import { getAppState } from "../../base/ConfigProviderApp";
 import ArticlePreviewSnapshot from "./article-preview-snapshot";
 import { markdownToHtmlSyncWithCallback } from "@zrlog/editor/dist/editor/utils/marked-utils";
 import { ArticlePdfAction } from "./ArticlePdfAction";
+import {useAxiosBaseInstance} from "../../base/AppBase";
+import type {ArticleEntry} from "../articleEdit/index.types";
+import {encryptedArticle} from "../articleEdit/encryption/article-crypto";
+import EncryptedPreviewBody from "./encrypted-preview-body";
 
 export type ArticlePrintableEntry = {
     title: string;
@@ -19,23 +23,70 @@ export type ArticlePrintableEntry = {
 
 export type ArticleListEntry = ArticlePrintableEntry & {
     id: number;
+    privacy?: boolean;
+    typeName?: string;
+    encryption?: string;
 };
 
-export const ArticlePreviewAction = ({ article }: { article: ArticleListEntry }) => {
+export const ArticlePreviewAction = ({ article, offline = false }: { article: ArticleListEntry; offline?: boolean }) => {
     const [visible, setVisible] = useState(false);
     const [previewHtml, setPreviewHtml] = useState("");
+    const [detail, setDetail] = useState<ArticleEntry>();
+    const [loading, setLoading] = useState(false);
+    const [failed, setFailed] = useState(false);
+    const sequence = useRef(0);
+    const api = useAxiosBaseInstance();
+    useEffect(() => () => {sequence.current++;}, []);
     const screens = useAdminScreens();
     const { token } = theme.useToken();
     const isMobile = !screens.md;
     const drawerWidth = screens.lg ? 800 : screens.md ? 640 : "100%";
-    const previewTitle = article.title || getRes().preview;
+    const previewTitle = detail?.title || article.title || getRes().preview;
+    const protectedBody = detail ? encryptedArticle(detail) : encryptedArticle(article);
+    const printable = detail || article;
 
-    const handlePreview = () => {
-        const html = markdownToHtmlSyncWithCallback(article.markdown || "", (nextHtml) => {
-            setPreviewHtml(nextHtml);
-        });
-        setPreviewHtml(html);
+    const handlePreview = async () => {
+        const current = ++sequence.current;
         setVisible(true);
+        setDetail(undefined);
+        setPreviewHtml("");
+        setFailed(false);
+        setLoading(true);
+        try {
+            // Re-read the authoritative article before rendering. A list row may be stale
+            // after conversion, and its markdown alone cannot supply encryption metadata.
+            if (offline) {
+                if (protectedBody) throw new Error("offline encrypted preview");
+                const html = markdownToHtmlSyncWithCallback(article.markdown || "", next => {
+                    if (sequence.current === current) setPreviewHtml(next);
+                });
+                if (sequence.current === current) setPreviewHtml(html);
+                return;
+            }
+            const {data: response} = await api.get("/api/admin/article-edit", {params: {id: article.id}, showError: false} as any);
+            const next: ArticleEntry | undefined = response.data?.article;
+            if (response.error || !next || Number(next.logId) !== Number(article.id)) throw new Error("article preview");
+            if (sequence.current !== current) return;
+            setDetail(next);
+            if (!encryptedArticle(next)) {
+                const html = markdownToHtmlSyncWithCallback(next.markdown || "", value => {
+                    if (sequence.current === current) setPreviewHtml(value);
+                });
+                setPreviewHtml(html);
+            }
+        } catch {
+            if (sequence.current === current) setFailed(true);
+        } finally {
+            if (sequence.current === current) setLoading(false);
+        }
+    };
+    const closePreview = () => {
+        sequence.current++;
+        setVisible(false);
+        setDetail(undefined);
+        setPreviewHtml("");
+        setFailed(false);
+        setLoading(false);
     };
 
     return (
@@ -54,7 +105,7 @@ export const ArticlePreviewAction = ({ article }: { article: ArticleListEntry })
                 title={<span title={previewTitle}>{previewTitle}</span>}
                 extra={
                     <Space size={4} wrap>
-                        <ArticlePdfAction article={article} buttonSize="middle" buttonType="link" showText />
+                        {!loading && !failed && !protectedBody && <ArticlePdfAction article={printable} buttonSize="middle" buttonType="link" showText />}
                         <Link to={getRealRouteUrl("/article-edit?id=" + article.id)}>
                             <Button style={{ height: "auto" }} type="link" icon={<EditIcon />}>
                                 {getRes().edit}
@@ -63,7 +114,7 @@ export const ArticlePreviewAction = ({ article }: { article: ArticleListEntry })
                     </Space>
                 }
                 width={drawerWidth}
-                onClose={() => setVisible(false)}
+                onClose={closePreview}
                 open={visible}
                 styles={{
                     header: isMobile
@@ -86,15 +137,20 @@ export const ArticlePreviewAction = ({ article }: { article: ArticleListEntry })
                     body: { height: "100%", marginBottom: 24 },
                 }}
             >
-                <ArticlePreviewSnapshot
+                {visible && <ArticlePreviewSnapshot
                     htmlContent={previewHtml}
+                    body={loading ? <Spin/> : failed ? <Alert type="error" showIcon message={protectedBody ? getRes().articleEdit.encryption.previewUnavailable : getRes().error.requestFailed}
+                        action={<Button size="small" onClick={handlePreview}>{getRes().common.retry}</Button>}/>
+                        : protectedBody && detail ? <EncryptedPreviewBody key={`${detail.logId}:${detail.version}`} article={detail}/>
+                            : undefined}
                     dark={getAppState().dark}
-                    digest={article.digest}
+                    tagText={article.typeName}
+                    digest={loading || failed || protectedBody ? undefined : printable.digest}
                     digestLabel={getRes().article.previewSnapshot.digest}
-                    keywords={article.keywords}
+                    keywords={printable.keywords}
                     keywordsLabel={getRes().article.previewSnapshot.keywords}
                     emptyDescription={getRes().article.previewSnapshot.empty}
-                />
+                />}
             </Drawer>
         </>
     );

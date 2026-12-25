@@ -1,0 +1,48 @@
+.encrypted-body-access {
+    box-sizing: border-box;
+    min-height: 260px;
+    padding: 28px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+}
+.encrypted-body-form {
+    width: 100%;
+    max-width: 420px;
+}
+.encrypted-body-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.encrypted-body-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.encrypted-body-text {
+    padding: 16px 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.78;
+}
+.encrypted-body-text table {border-collapse: collapse;}
+.encrypted-body-text :is(td, th) {padding: 4px 8px; border: 1px solid currentColor;}
+.encrypted-body-editor-slot {
+    flex: 1 1 0;
+    min-height: 120px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+}
+.encrypted-body-meta {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 18px 10px;
+    flex-wrap: wrap;
+}
+
+.encrypted-body-category { max-width: 124px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }

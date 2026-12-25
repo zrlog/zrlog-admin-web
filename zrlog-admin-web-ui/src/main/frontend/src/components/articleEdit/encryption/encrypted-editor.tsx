@@ -1,39 +1,27 @@
 import {useEffect, useRef, useState} from "react";
-import {Alert, Button, Card, Input, Select, Space} from "antd";
+import {Alert, Button, Divider, Input, Select, Typography} from "antd";
+import Tag from "@zrlog/ui/antd/Tag";
+import LockIcon from "@zrlog/ui/icons/lock";
+import SaveIcon from "@zrlog/ui/icons/save";
+import EyeIcon from "@zrlog/ui/icons/eye";
+import FullscreenIcon from "@zrlog/ui/icons/fullscreen";
+import FullscreenExitIcon from "@zrlog/ui/icons/fullscreen-exit";
+import Tags from "../../../common/Tags";
+import {ArticleEditFrame, ArticleEditHeading} from "../article-edit-frame";
+import EncryptedBodyPassword, {UnlockedBodies} from "./encrypted-body-password";
+import SafeArticlePreview from "./safe-article-preview";
+import ProtectedBodyEditor from "./protected-body-editor";
 import {markdownToHtml} from "@zrlog/editor/dist/editor/utils/marked-utils";
 import {useAxiosBaseInstance} from "../../../base/AppBase";
 import {createUri, getRealRouteUrl, getRes, updateUri} from "../../../utils/constants";
 import {getCachedData, putCache} from "../../../utils/cache";
 import {purgeArticleDraftsForEncryption} from "../../../utils/article-draft-storage";
+import {removeLocalArticleCache} from "../../../utils/article-cache";
 import {useLocation, useNavigate} from "react-router-dom";
 import {hasAction} from "../../../utils/account-access";
 import type {ArticleEditProps, ArticleEntry} from "../index.types";
-import {ArticleSession, createArticleSession, encryptedArticle, openArticleBodies, sealArticle, unlockArticle} from "./article-crypto";
+import {ArticleSession, encryptedArticle, openArticleBodies, sealArticle, SEALED_PREFIX} from "./article-crypto";
 
-
-// A preview must not send URLs, embedded scripts, images or secret-bearing attributes to a host.
-// Parse in an inert template, then rebuild only formatting elements and text with no attributes.
-function safePreview(html: string) {
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    const output = document.createElement("div");
-    const allowed = new Set(["P", "DIV", "SPAN", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "LI",
-        "PRE", "CODE", "BLOCKQUOTE", "STRONG", "EM", "B", "I", "BR", "HR", "TABLE", "THEAD", "TBODY",
-        "TR", "TH", "TD", "DEL", "INS", "SUP", "SUB"]);
-    const copy = (node: Node, parent: Node) => {
-        if (node.nodeType === Node.TEXT_NODE) {
-            parent.appendChild(document.createTextNode(node.textContent || ""));
-            return;
-        }
-        if (!(node instanceof Element)) return;
-        if (["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "META", "LINK", "BASE", "SVG", "MATH", "TEMPLATE"].includes(node.tagName)) return;
-        const target = allowed.has(node.tagName) ? document.createElement(node.tagName.toLowerCase()) : parent;
-        if (target !== parent) parent.appendChild(target);
-        node.childNodes.forEach(child => copy(child, target));
-    };
-    template.content.childNodes.forEach(node => copy(node, output));
-    return output.innerHTML;
-}
 
 // Conversion can purge the old article's drafts and cached editor responses on this browser only.
 function clearPreviousCopies(id: number) {
@@ -41,8 +29,10 @@ function clearPreviousCopies(id: number) {
     purgeArticleDraftsForEncryption(cacheKey);
     const record = getCachedData();
     for (const key of Object.keys(record)) {
+        const entry = record[key];
         if (key === cacheKey || key === cacheKey + "-meta" ||
-            (key.startsWith("/article-edit") && String(record[key]?.article?.logId) === String(id))) delete record[key];
+            (key.startsWith("/article-edit") && String(entry?.article?.logId) === String(id)) ||
+            (key.startsWith("/article") && Array.isArray(entry?.rows) && entry.rows.some((row: {id?: number}) => String(row.id) === String(id)))) delete record[key];
     }
     putCache(record);
 }
@@ -50,7 +40,7 @@ function clearPreviousCopies(id: number) {
 type Props = ArticleEditProps & {cancelNew: () => void};
 type Version = {version: number; current: boolean; title: string};
 
-export default function EncryptedEditor({data, offline, updateCache, cancelNew}: Props) {
+export default function EncryptedEditor({data, offline, updateCache, cancelNew, fullScreen, onFullScreen, onExitFullScreen}: Props) {
     const res = getRes().articleEdit.encryption;
     const api = useAxiosBaseInstance();
     const navigate = useNavigate();
@@ -59,14 +49,13 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
     const [stored, setStored] = useState(data.article);
     const [session, setSession] = useState<ArticleSession>();
     const [article, setArticle] = useState<ArticleEntry>();
-    const [password, setPassword] = useState("");
-    const [confirm, setConfirm] = useState("");
     const [busy, setBusy] = useState(false);
     const [dirty, setDirty] = useState(false);
     const [renderMarkdown, setRenderMarkdown] = useState(false);
     const [error, setError] = useState("");
     const [preview, setPreview] = useState(false);
     const [previewHtml, setPreviewHtml] = useState("");
+    const [previewOnUnlock, setPreviewOnUnlock] = useState(previewIntent);
     const [versions, setVersions] = useState<Version[]>([]);
     const [versionChoice, setVersionChoice] = useState<number>();
     const [created, setCreated] = useState(encryptedArticle(data.article));
@@ -87,8 +76,6 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
         setPreview(false);
         setDirty(false);
         setRenderMarkdown(false);
-        setPassword("");
-        setConfirm("");
         setError("");
     };
 
@@ -120,40 +107,20 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
         }
     };
 
-    const unlock = () => run(async () => {
-        let next: ArticleSession;
-        let bodies: {content: string; markdown: string};
-        if (created) {
-            try {
-                next = await unlockArticle(stored.encryption || "", password);
-                bodies = await openArticleBodies(next, stored);
-            } catch {
-                setPassword("");
-                setError(res.wrongPassword);
-                return;
-            }
-        } else {
-            if (password.length < 10 || password !== confirm) {
-                setError(res.passwordMismatch);
-                return;
-            }
-            next = await createArticleSession(password);
-            bodies = {content: stored.content || "", markdown: stored.markdown || ""};
-        }
+    const unlock = (next: ArticleSession, bodies: UnlockedBodies) => {
         if (!active.current) return;
         setSession(next);
         setArticle({
-            ...stored, ...bodies, title: stored.title || "", version: stored.version ?? -1, editorType: stored.editorType || "markdown",
-            typeId: stored.typeId || data.types?.[0]?.id, privacy: true,
-            rubbish: false, canComment: false, recommended: false, digest: "", thumbnail: "",
+            ...stored, ...bodies, title: stored.title || "", version: stored.version ?? -1,
+            editorType: stored.editorType || "markdown", typeId: stored.typeId || data.types?.[0]?.id,
+            privacy: true, rubbish: false, canComment: false, recommended: false, digest: "", thumbnail: "",
         });
-        setPassword("");
-        setConfirm("");
-        if (created && (previewIntent || !canEdit)) {
-            setPreviewHtml(safePreview(bodies.content));
+        if (!created && !stored.logId && (stored.editorType || "markdown") === "markdown") setRenderMarkdown(true);
+        if (created && (previewOnUnlock || !canEdit)) {
+            setPreviewHtml(bodies.content);
             setPreview(true);
         }
-    });
+    };
 
     const change = (patch: Partial<ArticleEntry>) => {
         setArticle(value => value ? {...value, ...patch} : undefined);
@@ -177,10 +144,13 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
         const response = (await api.post(creating ? createUri : updateUri, payload)).data;
         if (response.error || !response.data?.article) throw new Error("save");
         const saved: ArticleEntry = response.data.article;
-        if (!encryptedArticle(saved) || saved.encryption !== session.metadata || !saved.logId) throw new Error("save");
+        if (!saved.content?.startsWith(SEALED_PREFIX) || !saved.markdown?.startsWith(SEALED_PREFIX) || saved.encryption !== session.metadata || !saved.logId) throw new Error("save");
         let cleanupFailed = false;
-        if (converting) {
-            try { clearPreviousCopies(saved.logId); } catch { cleanupFailed = true; }
+        if (converting || creating) {
+            try {
+                if (converting) clearPreviousCopies(saved.logId);
+                if (creating) removeLocalArticleCache();
+            } catch { cleanupFailed = true; }
         }
         if (!active.current) return;
         setStored(saved);
@@ -202,7 +172,7 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
 
     const showPreview = () => run(async () => {
         if (!article) return;
-        const html = safePreview(await renderBody(article));
+        const html = await renderBody(article);
         if (active.current) {
             setPreviewHtml(html);
             setPreview(true);
@@ -231,37 +201,67 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew}:
         setPreview(false);
     });
 
-    const title = res.title;
-    return <Card title={title}>
-        {!crypto?.subtle && <Alert type="error" message={res.secureContext} />}
+    // The title, category, tags, status, and history affordance remain visible when locked.
+    // Writes still require the unlocked signing key, so metadata is read-only until unlock.
+    const metadata = article || stored;
+    const unlocked = Boolean(session && article);
+    const readOnly = !unlocked || busy || !canEdit;
+    const saveDisabled = readOnly || offline || !metadata.title?.trim() || !metadata.typeId;
+    const togglePreview = () => {
+        if (!unlocked) {setPreviewOnUnlock(true); return;}
+        if (preview) {setPreview(false); setPreviewHtml("");}
+        else void showPreview();
+    };
+    return <ArticleEditFrame fullScreen={fullScreen}>
+        <ArticleEditHeading
+            title={<label><span className="article-edit-title-label">{res.titleLabel}</span>
+                <Input variant="borderless" size="large" maxLength={100} aria-label={res.titleLabel}
+                    placeholder={getRes().articleEdit.inputTitle} value={metadata.title || ""} readOnly={readOnly}
+                    onChange={e => change({title: e.target.value})}/></label>}
+            status={<Tag variant="filled" title={res.title} icon={<LockIcon/>}>{unlocked ? res.unlockedStatus : res.lockedStatus}</Tag>}
+            category={readOnly ? <Typography.Text aria-label={res.category} className="encrypted-body-category">
+                {(data.types || []).find(type => type.id === metadata.typeId)?.typeName || getRes().articleEdit.selectCategory}
+                </Typography.Text> : <Select className="article-edit-category" aria-label={res.category} variant="borderless" size="large"
+                value={metadata.typeId} placeholder={getRes().articleEdit.selectCategory}
+                options={(data.types || []).map(type => ({label: type.typeName, value: type.id}))} onChange={value => change({typeId: value})}/>}
+            actions={<>
+                {created && <Button type="text" disabled={busy || offline} onClick={listVersions}>{res.versions}</Button>}
+                <Button type="text" disabled={busy || (!unlocked && !created) || (preview && !canEdit)} onClick={togglePreview}
+                    icon={<EyeIcon/>}>{preview ? res.edit : res.preview}</Button>
+                {unlocked && <Button type="text" disabled={busy} onClick={lock} icon={<LockIcon/>}>{res.lock}</Button>}
+                <Button type="text" aria-label={fullScreen ? getRes().fullscreen.exit : getRes().fullscreen.enter}
+                    title={fullScreen ? getRes().fullscreen.exit : getRes().fullscreen.enter} icon={fullScreen ? <FullscreenExitIcon/> : <FullscreenIcon/>}
+                    onClick={fullScreen ? onExitFullScreen : onFullScreen}/>
+                <Button type="primary" disabled={saveDisabled} loading={busy} onClick={save} icon={<SaveIcon/>}>{res.save}</Button>
+            </>}
+        />
+        <div className="encrypted-body-meta">
+            <Typography.Text type="secondary">{res.tags}</Typography.Text>
+            {readOnly ? <Tags keywords={metadata.keywords || ""} closeable={false}/> : <Input size="small" style={{width: 240}}
+                aria-label={res.tags} value={metadata.keywords || ""} onChange={e => change({keywords: e.target.value})}/>}
+            <Typography.Text type="secondary">{res.editor}</Typography.Text>
+            {readOnly ? <Typography.Text>{metadata.editorType === "markdown" || !metadata.editorType ? "Markdown" : metadata.editorType}</Typography.Text>
+                : <Select size="small" style={{minWidth: 120}} aria-label={res.editor} value={metadata.editorType || "markdown"}
+                options={[{value: "markdown", label: "Markdown"}, {value: "html", label: "HTML"},
+                    ...(metadata.editorType && !["markdown", "html"].includes(metadata.editorType) ? [{value: metadata.editorType, label: metadata.editorType}] : [])]}
+                onChange={value => change({editorType: value})}/>}
+            {unlocked && <Typography.Text type="secondary">{res.unlocked}</Typography.Text>}
+        </div>
+        <Divider style={{margin: 0, flex: "none"}}/>
+        {versions.length > 0 && <div className="encrypted-body-meta">
+            <Select placeholder={res.selectVersion} value={versionChoice} options={versions.filter(v => !v.current).map(v => ({value: v.version, label: "v" + v.version}))} onChange={setVersionChoice}/>
+            <Button disabled={readOnly || versionChoice === undefined} onClick={restore}>{res.restore}</Button>
+        </div>}
         {error && <Alert type="error" showIcon message={error}/>}
-        {!session || !article ? <Space direction="vertical" style={{width: "100%"}}>
-            <Alert type="info" showIcon message={created ? res.unlockPrompt : res.setPrompt}
-                description={res.passwordHint}/>
-            {!created && stored.logId && <Alert type="warning" message={res.convertWarning}/>}
-            <Input.Password aria-label={res.password} autoComplete="off" value={password} disabled={busy} onChange={e => setPassword(e.target.value)} onPressEnter={unlock}/>
-            {!created && <Input.Password aria-label={res.confirmPassword} autoComplete="off" value={confirm} disabled={busy} onChange={e => setConfirm(e.target.value)} onPressEnter={unlock}/>}
-            <Space>
-                <Button type="primary" disabled={!crypto?.subtle || busy} loading={busy} onClick={unlock}>{created ? res.unlock : res.setPassword}</Button>
-                {!created && <Button disabled={busy} onClick={cancelNew}>{getRes().common.cancel}</Button>}
-            </Space>
-        </Space> : <Space direction="vertical" style={{width: "100%"}}>
-            <Alert type="success" message={res.unlocked}/>
-            <label>{res.titleLabel}<Input value={article.title} disabled={busy || !canEdit} onChange={e => change({title: e.target.value})}/></label>
-            <label>{res.category} <Select style={{minWidth: 160}} value={article.typeId} disabled={busy || !canEdit} options={(data.types || []).map(type => ({label: type.typeName, value: type.id}))} onChange={value => change({typeId: value})}/></label>
-            <label>{res.tags}<Input value={article.keywords} disabled={busy || !canEdit} onChange={e => change({keywords: e.target.value})}/></label>
-            <label>{res.editor} <Select style={{minWidth: 160}} value={article.editorType} disabled={busy || !canEdit} options={[{value: "markdown", label: "Markdown"}, {value: "html", label: "HTML"}, ...(article.editorType && !["markdown", "html"].includes(article.editorType) ? [{value: article.editorType, label: article.editorType}] : [])]} onChange={value => change({editorType: value})}/></label>
-            {preview ? <div style={{whiteSpace: "pre-wrap"}} dangerouslySetInnerHTML={{__html: previewHtml}}/> : <Input.TextArea rows={18} spellCheck={false} autoComplete="off" aria-label={res.body} disabled={busy || !canEdit} value={article.editorType === "markdown" ? article.markdown : article.content} onChange={e => change(article.editorType === "markdown" ? {markdown: e.target.value} : {content: e.target.value})}/>}
-            <Space wrap>
-                <Button type="primary" disabled={!canEdit || offline || busy || !article.title.trim() || !article.typeId} loading={busy} onClick={save}>{res.save}</Button>
-                <Button disabled={busy || (preview && !canEdit)} onClick={preview ? () => {setPreview(false); setPreviewHtml("");} : showPreview}>{preview ? res.edit : res.preview}</Button>
-                <Button disabled={busy} onClick={lock}>{res.lock}</Button>
-                {created && <Button disabled={busy || offline} onClick={listVersions}>{res.versions}</Button>}
-            </Space>
-            {versions.length > 0 && <Space>
-                <Select placeholder={res.selectVersion} value={versionChoice} options={versions.filter(v => !v.current).map(v => ({value: v.version, label: "v" + v.version}))} onChange={setVersionChoice}/>
-                <Button disabled={busy || !canEdit || versionChoice === undefined} onClick={restore}>{res.restore}</Button>
-            </Space>}
-        </Space>}
-    </Card>;
+        <div className="encrypted-body-editor-slot">
+            {!session || !article ? <EncryptedBodyPassword article={stored} setup={!created} onReady={unlock} onCancel={cancelNew}/>
+                : preview ? <SafeArticlePreview html={previewHtml}/>
+                    : <ProtectedBodyEditor key={article.editorType || "markdown"} mode={article.editorType || "markdown"} label={res.body}
+                        value={(article.editorType === "markdown" ? article.markdown : article.content) || ""} disabled={readOnly}
+                        onChange={value => change(article.editorType === "markdown" ? {markdown: value} : {content: value})}/>}
+        </div>
+        <div className="article-editor-footer" style={{padding: "6px 18px"}}><Typography.Text type="secondary">
+            {busy ? getRes().articleEdit.saving : unlocked ? res.unlockedStatus : res.lockedStatus}
+        </Typography.Text></div>
+    </ArticleEditFrame>;
 }

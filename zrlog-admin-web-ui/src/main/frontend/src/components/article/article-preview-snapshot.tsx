@@ -7,6 +7,7 @@ import Tags from "../../common/Tags";
 
 type ArticlePreviewSnapshotProps = {
     htmlContent?: string;
+    body?: ReactNode;
     dark: boolean;
     tagText?: ReactNode;
     versionText?: ReactNode;
@@ -21,6 +22,7 @@ type ArticlePreviewSnapshotProps = {
 
 const ArticlePreviewSnapshot: FunctionComponent<ArticlePreviewSnapshotProps> = ({
                                                                                     htmlContent,
+                                                                                    body,
                                                                                     dark,
                                                                                     tagText,
                                                                                     versionText,
@@ -91,7 +93,7 @@ const ArticlePreviewSnapshot: FunctionComponent<ArticlePreviewSnapshotProps> = (
             )}
             <div style={{flex: 1, overflow: "auto"}}>
                 <div style={contentFrameStyle}>
-                    {content.trim() ? (
+                    {body !== undefined ? body : content.trim() ? (
                         <HtmlPreviewPanel
                             htmlContent={content}
                             dark={dark}
