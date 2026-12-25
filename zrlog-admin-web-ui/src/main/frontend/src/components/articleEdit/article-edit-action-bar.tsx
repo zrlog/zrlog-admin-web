@@ -17,14 +17,15 @@ import WritingAssistantButton, {
 } from "../assistant/writing/writing-assistant-button";
 
 type ArticleEditActionBarProps = {
-    data: ArticleEditState;
+    data: Pick<ArticleEditState, "article" | "saving">;
+    encryptedSave?: { disabled: boolean; allowed: boolean };
     draftAiPending: boolean;
     writingAssistant?: WritingAssistantState;
     fullScreen: boolean;
     offline: boolean;
     shortcutsDisabled?: boolean;
     onSubmit: (article: ArticleEntry, release: boolean, preview: boolean, autoSave: boolean) => Promise<boolean>;
-    onRequestPublish: () => void;
+    onRequestPublish?: () => void;
     onPreview?: () => Promise<void>;
     onOpenSettings?: () => void;
     onOpenVersionHistory?: () => void;
@@ -39,6 +40,7 @@ type ArticleEditActionBarProps = {
 
 const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
     data,
+    encryptedSave,
     draftAiPending,
     writingAssistant,
     offline,
@@ -86,6 +88,10 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
 
             if (metaPressed && key === "s") {
                 event.preventDefault();
+                if (encryptedSave) {
+                    enterBtnRef.current?.click();
+                    return;
+                }
                 if (
                     saveDraftBtnRef.current &&
                     !offline &&
@@ -143,11 +149,12 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
         onOpenSettings,
         onOpenVersionHistory,
         shortcutsDisabled,
+        encryptedSave,
     ]);
 
     return (
         <>
-            <Button
+            {!encryptedSave && <Button
                 ref={saveDraftBtnRef}
                 className="article-edit-save"
                 type="text"
@@ -165,8 +172,8 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
                     (data.saving.rubbishSaving && !data.saving.autoSaving)
                 }
                 onClick={() => save(false)}
-            />
-            {isModuleEnabled("ai") && writingAssistant && (
+            />}
+            {!encryptedSave && isModuleEnabled("ai") && writingAssistant && (
                 <WritingAssistantButton
                     {...writingAssistant}
                     getContainer={getContainer}
@@ -177,20 +184,21 @@ const ArticleEditActionBar: FunctionComponent<ArticleEditActionBarProps> = ({
                     stateCache={aiStateCache}
                 />
             )}
-            {hasAction("article.publish") && (
+            {(encryptedSave ? encryptedSave.allowed : hasAction("article.publish")) && (
                 <Button
                     ref={enterBtnRef}
                     type="primary"
                     className="article-edit-publish"
                     title={getShortcutTitle(publishLabel, { ctrlOrCmd: true, key: "Enter" })}
-                    disabled={offline || draftAiPending || data.saving.releaseSaving}
+                    loading={encryptedSave ? data.saving.releaseSaving : undefined}
+                    disabled={offline || draftAiPending || data.saving.releaseSaving || encryptedSave?.disabled}
                     icon={<SendIcon size={20} />}
                     onClick={async () => {
-                        if (data.article.privacy === true) {
+                        if (encryptedSave || data.article.privacy === true) {
                             await save(true);
                             return;
                         }
-                        onRequestPublish();
+                        onRequestPublish?.();
                     }}
                 >
                     <span>{publishLabel}</span>

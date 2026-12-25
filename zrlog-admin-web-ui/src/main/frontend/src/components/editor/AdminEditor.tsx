@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { sharedEditorIcons } from "./AdminEditorIconProvider";
 import type { ZrLogEditorProps } from "@zrlog/editor/core";
 import Editor from "@zrlog/editor/core";
@@ -101,10 +102,14 @@ const icons: Pick<EditorIconMap, Exclude<keyof EditorIconMap, keyof typeof share
 };
 
 export { insertTextAtCursor } from "@zrlog/editor/core";
+export function AdminEditorIcons({children}: {children: ReactNode}) {
+    return <EditorIconProvider icons={icons}>{children}</EditorIconProvider>;
+}
+
 export default function AdminEditor(props: ZrLogEditorProps) {
     return (
-        <EditorIconProvider icons={icons}>
+        <AdminEditorIcons>
             <Editor {...props} />
-        </EditorIconProvider>
+        </AdminEditorIcons>
     );
 }

@@ -9,6 +9,7 @@ import ThumbnailUpload from "./thumbnail-upload";
 import Form from "antd/es/form";
 
 import ArticleEditTag from "./article-edit-tag";
+import Tags from "../../common/Tags";
 import { Drawer, InputRef } from "antd";
 
 import { RefObject, useEffect, useId, useState } from "react";
@@ -38,6 +39,8 @@ const ArticleEditSettingButton = ({
     generatingTags,
     onGenerateTags,
     coverAspectRatio,
+    encrypted = false,
+    readOnly = false,
 }: {
     article: ArticleEntry;
     initDigest: string;
@@ -55,6 +58,8 @@ const ArticleEditSettingButton = ({
     generatingTags?: boolean;
     onGenerateTags?: () => void;
     coverAspectRatio?: string;
+    encrypted?: boolean;
+    readOnly?: boolean;
 }) => {
     const screens = useArticleEditorScreens();
     const theme = useTheme();
@@ -122,7 +127,7 @@ const ArticleEditSettingButton = ({
             >
                 <Col md={24} sm={24} xs={24} style={{ overflow: "hidden" }}>
                     <Row gutter={[8, 8]}>
-                        <Col span={24}>
+                        {!encrypted && <Col span={24}>
                             <ThumbnailUpload
                                 getContainer={getContainer}
                                 title={getRes().articleEdit.cover}
@@ -132,7 +137,7 @@ const ArticleEditSettingButton = ({
                                     handleValuesChange({ thumbnail: e });
                                 }}
                             />
-                        </Col>
+                        </Col>}
                         <Col span={24}>
                             <Card title={getRes().articleEdit.articleLink}>
                                 <Form.Item label={getRes().alias} style={{ marginBottom: 0 }}>
@@ -142,12 +147,13 @@ const ArticleEditSettingButton = ({
                                         defaultValue={article.alias}
                                         onChange={(value) => handleValuesChange({ alias: value })}
                                         maxLength={256}
+                                        readOnly={readOnly}
                                         placeholder={getRes().articleEdit.inputAlias}
                                     />
                                 </Form.Item>
                             </Card>
                         </Col>
-                        {getRes().feature_article_arrangement_enabled === true && (
+                        {!encrypted && getRes().feature_article_arrangement_enabled === true && (
                             <Col span={24}>
                                 <Card title={getRes().articleEdit.arrangement.title}>
                                     <Form.Item
@@ -191,7 +197,8 @@ const ArticleEditSettingButton = ({
                                     >
                                         <Switch
                                             id={`${settingsId}-comment`}
-                                            value={article.canComment}
+                                            disabled={encrypted || readOnly}
+                                            value={encrypted ? false : article.canComment}
                                             onChange={(checked) => {
                                                 handleValuesChange({ canComment: checked });
                                             }}
@@ -205,7 +212,8 @@ const ArticleEditSettingButton = ({
                                     >
                                         <Switch
                                             id={`${settingsId}-recommended`}
-                                            value={article.recommended}
+                                            disabled={encrypted || readOnly}
+                                            value={encrypted ? false : article.recommended}
                                             onChange={(checked) => {
                                                 handleValuesChange({ recommended: checked });
                                             }}
@@ -219,7 +227,8 @@ const ArticleEditSettingButton = ({
                                     >
                                         <Switch
                                             id={`${settingsId}-private`}
-                                            value={article.privacy}
+                                            disabled={encrypted || readOnly}
+                                            value={encrypted ? true : article.privacy}
                                             onChange={(checked) => {
                                                 handleValuesChange({ privacy: checked });
                                             }}
@@ -230,7 +239,7 @@ const ArticleEditSettingButton = ({
                         </Col>
                         <Col span={24}>
                             <Card title={getRes().articleEdit.tag.label}>
-                                <ArticleEditTag
+                                {readOnly ? <Tags keywords={article.keywords || ""} closeable={false}/> : <ArticleEditTag
                                     onKeywordsChange={(text: string) => {
                                         handleValuesChange({ keywords: text });
                                     }}
@@ -238,10 +247,10 @@ const ArticleEditSettingButton = ({
                                     allTags={tags.map((x: { text: any }) => x.text)}
                                     generatingTags={generatingTags}
                                     onGenerateTags={onGenerateTags}
-                                />
+                                />}
                             </Card>
                         </Col>
-                        <Col span={24}>
+                        {!encrypted && <Col span={24}>
                             <DigestEditorCard
                                 digestRef={digestRef}
                                 initDigest={initDigest}
@@ -249,7 +258,7 @@ const ArticleEditSettingButton = ({
                                 generatingDigest={generatingDigest}
                                 onGenerateDigest={onGenerateDigest}
                             />
-                        </Col>
+                        </Col>}
                     </Row>
                 </Col>
             </Drawer>

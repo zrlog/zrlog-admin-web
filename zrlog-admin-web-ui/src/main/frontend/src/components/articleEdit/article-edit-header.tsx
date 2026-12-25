@@ -7,9 +7,10 @@ import { InputRef } from "antd";
 import {hasAction} from "../../utils/account-access";
 import Select from "antd/es/select";
 
-import { FunctionComponent, RefObject } from "react";
+import { FunctionComponent, ReactNode, RefObject } from "react";
 import BaseInput from "../../common/BaseInput";
 import { getRes } from "../../utils/constants";
+import { getAppState } from "../../base/ConfigProviderApp";
 import ArticleEditActionBar from "./article-edit-action-bar";
 import ArticleEditMoreActions from "./article-edit-more-actions";
 import ArticleEditSettingButton from "./article-edit-setting-button";
@@ -65,6 +66,67 @@ type ArticleEditHeaderProps = {
     getSelectStyle: () => Record<string, any>;
     onEncrypt?: () => void;
 };
+
+// Common title, category and action positions. Controllers supply only their own
+// permitted actions and metadata changes.
+export function ArticleEditHeaderLayout({article, titleRef, titleInputKey, typeOptions,
+    containerRef, selectStyle, onValuesChange, status, actions, readOnly = false}: {
+    article: ArticleEntry;
+    titleRef?: RefObject<InputRef>;
+    titleInputKey: string;
+    typeOptions: ArticleEditState["typeOptions"];
+    containerRef: RefObject<HTMLDivElement>;
+    selectStyle?: Record<string, any>;
+    onValuesChange: (cv: ArticleChangeableValue) => void;
+    status: ReactNode;
+    actions: ReactNode;
+    readOnly?: boolean;
+}) {
+    const categorySelect = (
+        <Select
+            className="article-edit-category"
+            aria-label={getRes().articleEdit.selectCategory}
+            getPopupContainer={() => containerRef.current as HTMLElement}
+            popupMatchSelectWidth={200}
+            variant="borderless"
+            style={selectStyle ?? (["bootstrap", "shadcn", "default"].includes(getAppState().theme || "") ? {border: "none"} : {})}
+            size="large"
+            disabled={readOnly}
+            value={article.typeId}
+            showSearch={{
+                optionFilterProp: "children",
+                filterOption: (input, option) => (option?.label ?? "").includes(input),
+                filterSort: (optionA, optionB) =>
+                    (optionA?.label ?? "").toLowerCase().localeCompare((optionB?.label ?? "").toLowerCase()),
+            }}
+            onChange={(value) => onValuesChange({ typeId: value })}
+            options={typeOptions}
+            placeholder={getRes().articleEdit.selectCategory}
+        />
+    );
+
+    return <ArticleEditHeading
+        title={(
+            <label title={getRes().articleEdit.titleLimit}>
+            <span className="article-edit-title-label">{getRes().articleEdit.titleLimit}</span>
+            <BaseInput
+                ref={titleRef}
+                maxLength={100}
+                variant="borderless"
+                size="large"
+                key={titleInputKey}
+                readOnly={readOnly}
+                placeholder={getRes().articleEdit.inputTitle}
+                defaultValue={article.title || undefined}
+                onChange={(title) => onValuesChange({ title })}
+            />
+            </label>
+        )}
+        status={status}
+        category={categorySelect}
+        actions={actions}
+    />;
+}
 
 const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
     articleVersion,
@@ -125,44 +187,14 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
         return getRes().articleEdit.contentSource.server;
     })();
     const contentSourceColor = state.contentSource === "localEdit" ? "warning" : undefined;
-    const categorySelect = (
-        <Select
-            className="article-edit-category"
-            aria-label={getRes().articleEdit.selectCategory}
-            getPopupContainer={getContainer}
-            popupMatchSelectWidth={200}
-            variant="borderless"
-            style={getSelectStyle()}
-            size="large"
-            value={state.article.typeId}
-            showSearch={{
-                optionFilterProp: "children",
-                filterOption: (input, option) => (option?.label ?? "").includes(input),
-                filterSort: (optionA, optionB) =>
-                    (optionA?.label ?? "").toLowerCase().localeCompare((optionB?.label ?? "").toLowerCase()),
-            }}
-            onChange={(value) => onValuesChange({ typeId: value })}
-            options={state.typeOptions}
-            placeholder={getRes().articleEdit.selectCategory}
-        />
-    );
-
-    return <ArticleEditHeading
-        title={(
-            <label title={getRes().articleEdit.titleLimit}>
-            <span className="article-edit-title-label">{getRes().articleEdit.titleLimit}</span>
-            <BaseInput
-                ref={titleRef}
-                maxLength={100}
-                variant="borderless"
-                size="large"
-                key={`${articleVersion}-${titleInputRevision}`}
-                placeholder={getRes().articleEdit.inputTitle}
-                defaultValue={state.article.title || undefined}
-                onChange={(title) => onValuesChange({ title })}
-            />
-            </label>
-        )}
+    return <ArticleEditHeaderLayout
+        article={state.article}
+        titleRef={titleRef}
+        titleInputKey={`${articleVersion}-${titleInputRevision}`}
+        typeOptions={state.typeOptions}
+        containerRef={editCardRef}
+        selectStyle={getSelectStyle()}
+        onValuesChange={onValuesChange}
         status={<>
             <Tag variant="filled" icon={state.article.privacy ? <LockIcon /> : undefined}>
                 {articleStatusText}
@@ -184,7 +216,6 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
                 </Tag>
             )}
         </>}
-        category={categorySelect}
         actions={<>
             <ArticleEditSettingButton
                 aliasRef={aliasRef}

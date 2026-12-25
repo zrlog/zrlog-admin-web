@@ -26,34 +26,47 @@ export const useEncryptedBodyStyles = createStyles(({ token, css }) => ({
         display: flex;
         flex-direction: column;
     `,
-    meta: css`
-        flex: none;
+    // The shared editor toolbar exposes semantic icons but v2.2.1 has
+    // no per-tool disable API. Keep only local tools; the transport is also
+    // independently disabled in ProtectedBodyEditor.
+    localEditor: css`
         display: flex;
-        align-items: center;
-        gap: ${token.marginSM}px;
-        padding: ${token.paddingSM}px;
-        flex-wrap: wrap;
-    `,
-    category: css`
-        max-width: 124px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        padding: 0 ${token.paddingXS}px;
-    `,
-    frame: css`
-        @container article-heading (max-width: 670px) {
-            & .article-edit-controls {
-                flex-wrap: wrap;
-            }
-            & .article-edit-actions {
-                flex: 1 1 auto;
-                flex-wrap: wrap;
-                justify-content: flex-end;
-            }
+        flex-direction: column;
+        height: 100%;
+        min-height: 120px;
+        & > div:has(> button [data-editor-icon^="preview"]) > :has(
+            [data-editor-icon="image"], [data-editor-icon="video"],
+            [data-editor-icon="attachment"], [data-editor-icon="copyHtml"]
+        ) {
+            display: none !important;
+        }
+        &[data-read-only="true"] > div:has(> button [data-editor-icon^="preview"]) > :not(:has([data-editor-icon^="preview"])) {
+            display: none !important;
         }
     `,
-    footer: css`
-        padding: ${token.paddingXS}px;
+    editorPanels: css`
+        display: flex;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+        & > .cm-theme-light, & > .cm-theme-dark {
+            flex: 1 1 0;
+            min-width: 0;
+            overflow: auto;
+        }
+        & > [data-encrypted-body="unlocked"] {
+            flex: 1 1 0;
+            min-width: 0;
+            overflow: auto;
+            border-inline-start: 1px solid ${token.colorBorderSecondary};
+        }
+        @container writing (max-width: 850px) {
+            &:has(> [data-encrypted-body="unlocked"]) > :is(.cm-theme-light, .cm-theme-dark) {
+                display: none;
+            }
+            & > [data-encrypted-body="unlocked"] {
+                border-inline-start: none;
+            }
+        }
     `,
 }));

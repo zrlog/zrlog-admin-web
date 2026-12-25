@@ -15,6 +15,7 @@ type BaseInputProps = {
     required?: boolean;
     hidden?: boolean;
     maxLength?: number;
+    readOnly?: boolean;
     variant?: Variant;
     size?: SizeType;
     ref?: RefObject<InputRef>;
@@ -35,6 +36,7 @@ const BaseInput = forwardRef<InputRef, BaseInputProps>(
             variant,
             size,
             maxLength,
+            readOnly,
             prefix,
             suffix,
         },
@@ -63,6 +65,7 @@ const BaseInput = forwardRef<InputRef, BaseInputProps>(
                 variant={variant}
                 status={status}
                 maxLength={maxLength}
+                readOnly={readOnly}
                 addonBefore={addonBefore}
                 size={size}
                 onChange={handleInputChange}

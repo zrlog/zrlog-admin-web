@@ -1,4 +1,4 @@
-import { CSSProperties, useRef, useState } from "react";
+import { CSSProperties, ReactNode, useRef, useState } from "react";
 import { useTheme } from "antd-style";
 import Button from "antd/es/button";
 import ChevronDownIcon from "@zrlog/ui/icons/chevron-down";
@@ -9,7 +9,7 @@ import "./article-markdown-editor.css";
 
 // Keep the editor's own toolbar, selection menu, uploads and live preview mounted.
 // Only the article page needs the compact layout and the disclosure control.
-export default function ArticleMarkdownEditor(props: ZrLogEditorProps) {
+export function ArticleMarkdownLayout({children, showToolbar = true, fill = false}: {children: ReactNode; showToolbar?: boolean; fill?: boolean}) {
     const theme = useTheme();
     const toggle = useRef<HTMLButtonElement>(null);
     const [expanded, setExpanded] = useState(false);
@@ -22,6 +22,7 @@ export default function ArticleMarkdownEditor(props: ZrLogEditorProps) {
             data-expanded={expanded}
             style={
                 {
+                    ...(fill ? { flex: "1 1 0", minHeight: 120 } : {}),
                     "--writing-text": theme.colorText,
                     "--writing-muted": theme.colorTextSecondary,
                     "--writing-line": theme.colorBorderSecondary,
@@ -47,7 +48,7 @@ export default function ArticleMarkdownEditor(props: ZrLogEditorProps) {
                 }
             }}
         >
-            <Button
+            {showToolbar && <Button
                 ref={toggle}
                 type="text"
                 className="article-markdown-expand"
@@ -56,8 +57,12 @@ export default function ArticleMarkdownEditor(props: ZrLogEditorProps) {
                 aria-label={toggleLabel}
                 title={toggleLabel}
                 onClick={() => setExpanded(!expanded)}
-            />
-            <AdminEditor {...props} />
+            />}
+            {children}
         </div>
     );
+}
+
+export default function ArticleMarkdownEditor(props: ZrLogEditorProps) {
+    return <ArticleMarkdownLayout><AdminEditor {...props}/></ArticleMarkdownLayout>;
 }
