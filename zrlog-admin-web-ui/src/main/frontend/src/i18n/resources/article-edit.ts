@@ -25,7 +25,6 @@ export const zhCN = {
         selectVersion: "选择历史版本",
         restore: "载入版本",
         action: "加密文章",
-        confirmConversion: "未保存的修改不会带入，是否继续？",
     },
     offlineCopy: {
         title: "离线续写",
@@ -273,7 +272,6 @@ export const enUS: I18nShape<typeof zhCN> = {
         selectVersion: "Select version",
         restore: "Load version",
         action: "Encrypt article",
-        confirmConversion: "Unsaved changes will not carry over. Continue?",
     },
     offlineCopy: {
         title: "Offline writing",

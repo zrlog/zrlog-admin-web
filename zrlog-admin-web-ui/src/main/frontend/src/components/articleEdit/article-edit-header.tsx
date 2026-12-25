@@ -249,7 +249,7 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
                 onExitFullScreen={onExitFullScreen}
                 onFullScreen={onFullScreen}
                 onEncrypt={onEncrypt}
-                encryptDisabled={saving || draftAiPending || !hasAction(state.article.logId ? "article.update" : "article.create")}
+                encryptDisabled={saving || state.saving.autoSaving || draftAiPending || !hasAction(state.article.logId ? "article.update" : "article.create")}
             />
         </>}
     />;

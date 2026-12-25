@@ -19,6 +19,7 @@ import {createUri, getRealRouteUrl, getRes, updateUri} from "../../../utils/cons
 import {getCachedData, putCache} from "../../../utils/cache";
 import {purgeArticleDraftsForEncryption} from "../../../utils/article-draft-storage";
 import {removeLocalArticleCache} from "../../../utils/article-cache";
+import {disableExitTips} from "../../../utils/helpers";
 import {useLocation, useNavigate} from "react-router-dom";
 import {hasAction} from "../../../utils/account-access";
 import type {ArticleEditProps, ArticleEntry} from "../index.types";
@@ -46,7 +47,7 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
     const res = getRes().articleEdit.encryption;
     const { styles, cx } = useEncryptedBodyStyles();
     const api = useAxiosBaseInstance();
-    const {modal} = useUiApp();
+    const {modal, message} = useUiApp();
     const [showVersions, setShowVersions] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
@@ -130,13 +131,19 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
 
     const unlock = (next: ArticleSession, bodies: UnlockedBodies) => {
         if (!active.current) return;
-        setSession(next);
-        setArticle({
+        const opened: ArticleEntry = {
             ...stored, ...bodies, title: stored.title || "", version: stored.version ?? -1,
             editorType: stored.editorType || "markdown", typeId: stored.typeId || data.types?.[0]?.id,
             privacy: true, rubbish: false, canComment: false, recommended: false, digest: "", thumbnail: "",
-        });
-        if (!created && !stored.logId && (stored.editorType || "markdown") === "markdown") setRenderMarkdown(true);
+        };
+        setSession(next);
+        setArticle(opened);
+        if (!created) {
+            // Setting and confirming the password is the explicit first-save action.
+            setRenderMarkdown(opened.editorType === "markdown");
+            setDirty(true);
+            void saveArticle(next, opened, true);
+        }
         if (created && (previewOnUnlock || !canEdit)) {
             setPreviewHtml(bodies.content);
             setPreview(true);
@@ -152,37 +159,48 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
         setPreview(false);
     };
 
-    const renderBody = async (value: ArticleEntry) => value.editorType === "markdown" && (renderMarkdown || !value.content)
+    const renderBody = async (value: ArticleEntry, regenerate = renderMarkdown) => value.editorType === "markdown" && (regenerate || !value.content)
         ? markdownToHtml(value.markdown || "", {linkPreview: false})
         : value.content || "";
 
-    const save = () => run(async () => {
-        if (!session || !article || offline || !canEdit || !article.title.trim() || !article.typeId) return;
-        const next = {...article, content: await renderBody(article)};
-        const payload = await sealArticle(session, next);
-        const creating = !article.logId;
-        const converting = !created && Boolean(article.logId);
-        const response = (await api.post(creating ? createUri : updateUri, payload, {showError: false} as any)).data;
-        if (response.error || !response.data?.article) throw new ApiResponseError(getResponseMessage(response) || getRes().error.requestFailed);
-        const saved: ArticleEntry = response.data.article;
-        if (!saved.content?.startsWith(SEALED_PREFIX) || !saved.markdown?.startsWith(SEALED_PREFIX) || saved.encryption !== session.metadata || !saved.logId) throw new Error("save");
-        let cleanupFailed = false;
-        if (converting || creating) {
-            try {
-                if (converting) clearPreviousCopies(saved.logId);
-                if (creating) removeLocalArticleCache();
-            } catch { cleanupFailed = true; }
-        }
-        if (!active.current) return;
-        setStored(saved);
-        setCreated(true);
-        setArticle({...next, logId: saved.logId, version: saved.version});
-        setDirty(false);
-        setRenderMarkdown(false);
-        if (cleanupFailed) setError(res.cleanupFailed);
-        updateCache?.(response.data, "/article-edit?id=" + saved.logId);
-        if (creating) navigate(getRealRouteUrl("/article-edit?id=" + saved.logId), {replace: true});
-    }, true);
+    const saveArticle = (key: ArticleSession, value: ArticleEntry, regenerate = renderMarkdown) => {
+        if (offline || !canEdit || !value.title.trim() || !value.typeId) return;
+        return run(async () => {
+            const next = {...value, content: await renderBody(value, regenerate)};
+            const payload = await sealArticle(key, next);
+            const creating = !value.logId;
+            const converting = !created && Boolean(value.logId);
+            const response = (await api.post(creating ? createUri : updateUri, payload, {showError: false} as any)).data;
+            if (response.error || !response.data?.article) throw new ApiResponseError(getResponseMessage(response) || getRes().error.requestFailed);
+            const saved: ArticleEntry = response.data.article;
+            if (!saved.content?.startsWith(SEALED_PREFIX) || !saved.markdown?.startsWith(SEALED_PREFIX) || saved.encryption !== key.metadata || !saved.logId) throw new Error("save");
+            let cleanupFailed = false;
+            if (converting || creating) {
+                try {
+                    if (converting) clearPreviousCopies(saved.logId);
+                    if (creating) removeLocalArticleCache();
+                } catch { cleanupFailed = true; }
+            }
+            if (!active.current) return;
+            setStored(saved);
+            setCreated(true);
+            setArticle({...next, logId: saved.logId, version: saved.version});
+            setDirty(false);
+            setRenderMarkdown(false);
+            if (converting || creating) {
+                disableExitTips();
+                const savedMessage = getResponseMessage(response);
+                if (savedMessage) void message.success(savedMessage);
+            }
+            if (cleanupFailed) setError(res.cleanupFailed);
+            updateCache?.(response.data, "/article-edit?id=" + saved.logId);
+            if (creating) navigate(getRealRouteUrl("/article-edit?id=" + saved.logId), {replace: true});
+        }, true);
+    };
+
+    const save = () => {
+        if (session && article) return saveArticle(session, article);
+    };
 
     useEffect(() => {
         if (!created || !article?.logId || !dirty || !session || busy || offline || error || confirmLockOpen) return;
