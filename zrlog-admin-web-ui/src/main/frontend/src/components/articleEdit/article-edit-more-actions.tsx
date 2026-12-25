@@ -64,6 +64,8 @@ type ArticleEditMoreActionsProps = {
     importMarkdownIntent?: boolean;
     onExitFullScreen: () => void;
     onFullScreen: () => void;
+    onEncrypt?: () => void;
+    encryptDisabled?: boolean;
 };
 
 const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = ({
@@ -94,6 +96,8 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
     importMarkdownIntent,
     onExitFullScreen,
     onFullScreen,
+    onEncrypt,
+    encryptDisabled,
 }) => {
     const { message } = useUiApp();
     const assetPickerOpenCacheKey = `${stateCacheKey}/assetPickerOpen`;
@@ -250,6 +254,17 @@ const ArticleEditMoreActions: FunctionComponent<ArticleEditMoreActionsProps> = (
             label: getRes().articleEdit.actions.outline,
             onClick: () => setOutlineOpen(true),
         },
+        ...(onEncrypt
+            ? [
+                  {
+                      key: "encrypt-article",
+                      icon: <LockIcon />,
+                      label: getRes().articleEdit.encryption.action,
+                      disabled: offline || contentConflict || encryptDisabled,
+                      onClick: onEncrypt,
+                  },
+              ]
+            : []),
         ...(onOfflineCopy
             ? [
                   {

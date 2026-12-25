@@ -3,7 +3,7 @@ import Tag from "@zrlog/ui/antd/Tag";
 import LockIcon from "@zrlog/ui/icons/lock";
 import StarIcon from "@zrlog/ui/icons/star";
 import type { WritingAssistantState } from "../assistant/writing/writing-assistant-button";
-import { Button, InputRef } from "antd";
+import { InputRef } from "antd";
 import {hasAction} from "../../utils/account-access";
 import Select from "antd/es/select";
 
@@ -186,9 +186,6 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
         </>}
         category={categorySelect}
         actions={<>
-            {onEncrypt && <Button type="text" icon={<LockIcon/>} title={getRes().articleEdit.encryption.action}
-                aria-label={getRes().articleEdit.encryption.action} disabled={offline || saving || draftAiPending || Boolean(state.contentConflict) || !hasAction(state.article.logId ? "article.update" : "article.create")}
-                onClick={onEncrypt}/>}
             <ArticleEditSettingButton
                 aliasRef={aliasRef}
                 aliasInputKey={`${articleVersion}-${aliasInputRevision}`}
@@ -251,6 +248,8 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
                 importMarkdownIntent={importMarkdownIntent}
                 onExitFullScreen={onExitFullScreen}
                 onFullScreen={onFullScreen}
+                onEncrypt={onEncrypt}
+                encryptDisabled={saving || draftAiPending || !hasAction(state.article.logId ? "article.update" : "article.create")}
             />
         </>}
     />;

@@ -237,7 +237,6 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
             <Typography.Text type="secondary">{getRes().article.previewSnapshot.keywords}</Typography.Text>
             {readOnly ? <Tags keywords={metadata.keywords || ""} closeable={false}/> : <Input size="small" style={{width: 240}}
                 aria-label={getRes().article.previewSnapshot.keywords} value={metadata.keywords || ""} onChange={e => change({keywords: e.target.value})}/>}
-            {unlocked && <Typography.Text type="secondary">{res.unlocked}</Typography.Text>}
         </div>
         <Divider style={{margin: 0, flex: "none"}}/>
         {versions.length > 0 && <div className="encrypted-body-meta">
@@ -252,8 +251,8 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
                         value={(article.editorType === "markdown" ? article.markdown : article.content) || ""} disabled={readOnly}
                         onChange={value => change(article.editorType === "markdown" ? {markdown: value} : {content: value})}/>}
         </div>
-        <div className="article-editor-footer" style={{padding: "6px 18px"}}><Typography.Text type="secondary">
-            {busy ? getRes().articleEdit.saving : unlocked ? res.unlockedStatus : res.lockedStatus}
-        </Typography.Text></div>
+        {busy && <div className="article-editor-footer" style={{padding: "6px 18px"}}><Typography.Text type="secondary">
+            {getRes().articleEdit.saving}
+        </Typography.Text></div>}
     </ArticleEditFrame>;
 }
