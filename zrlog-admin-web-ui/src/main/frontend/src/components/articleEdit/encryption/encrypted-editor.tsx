@@ -213,8 +213,8 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
     };
     return <ArticleEditFrame fullScreen={fullScreen}>
         <ArticleEditHeading
-            title={<label><span className="article-edit-title-label">{res.titleLabel}</span>
-                <Input variant="borderless" size="large" maxLength={100} aria-label={res.titleLabel}
+            title={<label><span className="article-edit-title-label">{getRes().title}</span>
+                <Input variant="borderless" size="large" maxLength={100} aria-label={getRes().title}
                     placeholder={getRes().articleEdit.inputTitle} value={metadata.title || ""} readOnly={readOnly}
                     onChange={e => change({title: e.target.value})}/></label>}
             status={<Tag variant="filled" title={res.title} icon={<LockIcon/>}>{unlocked ? res.unlockedStatus : res.lockedStatus}</Tag>}
@@ -234,9 +234,9 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
             </>}
         />
         <div className="encrypted-body-meta">
-            <Typography.Text type="secondary">{res.tags}</Typography.Text>
+            <Typography.Text type="secondary">{getRes().article.previewSnapshot.keywords}</Typography.Text>
             {readOnly ? <Tags keywords={metadata.keywords || ""} closeable={false}/> : <Input size="small" style={{width: 240}}
-                aria-label={res.tags} value={metadata.keywords || ""} onChange={e => change({keywords: e.target.value})}/>}
+                aria-label={getRes().article.previewSnapshot.keywords} value={metadata.keywords || ""} onChange={e => change({keywords: e.target.value})}/>}
             {unlocked && <Typography.Text type="secondary">{res.unlocked}</Typography.Text>}
         </div>
         <Divider style={{margin: 0, flex: "none"}}/>
