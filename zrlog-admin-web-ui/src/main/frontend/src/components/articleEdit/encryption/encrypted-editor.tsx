@@ -4,7 +4,6 @@ import Tag from "@zrlog/ui/antd/Tag";
 import LockIcon from "@zrlog/ui/icons/lock";
 import SaveIcon from "@zrlog/ui/icons/save";
 import EyeIcon from "@zrlog/ui/icons/eye";
-import FullscreenIcon from "@zrlog/ui/icons/fullscreen";
 import FullscreenExitIcon from "@zrlog/ui/icons/fullscreen-exit";
 import Tags from "../../../common/Tags";
 import {ArticleEditFrame, ArticleEditHeading} from "../article-edit-frame";
@@ -40,7 +39,7 @@ function clearPreviousCopies(id: number) {
 type Props = ArticleEditProps & {cancelNew: () => void};
 type Version = {version: number; current: boolean; title: string};
 
-export default function EncryptedEditor({data, offline, updateCache, cancelNew, fullScreen, onFullScreen, onExitFullScreen}: Props) {
+export default function EncryptedEditor({data, offline, updateCache, cancelNew, fullScreen, onExitFullScreen}: Props) {
     const res = getRes().articleEdit.encryption;
     const api = useAxiosBaseInstance();
     const navigate = useNavigate();
@@ -229,9 +228,8 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
                 <Button type="text" disabled={busy || (!unlocked && !created) || (preview && !canEdit)} onClick={togglePreview}
                     icon={<EyeIcon/>}>{preview ? res.edit : res.preview}</Button>
                 {unlocked && <Button type="text" disabled={busy} onClick={lock} icon={<LockIcon/>}>{res.lock}</Button>}
-                <Button type="text" aria-label={fullScreen ? getRes().fullscreen.exit : getRes().fullscreen.enter}
-                    title={fullScreen ? getRes().fullscreen.exit : getRes().fullscreen.enter} icon={fullScreen ? <FullscreenExitIcon/> : <FullscreenIcon/>}
-                    onClick={fullScreen ? onExitFullScreen : onFullScreen}/>
+                {fullScreen && <Button type="text" aria-label={getRes().fullscreen.exit}
+                    title={getRes().fullscreen.exit} icon={<FullscreenExitIcon/>} onClick={onExitFullScreen}/>}
                 <Button type="primary" disabled={saveDisabled} loading={busy} onClick={save} icon={<SaveIcon/>}>{getRes().common.save}</Button>
             </>}
         />
