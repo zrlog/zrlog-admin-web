@@ -8,7 +8,7 @@ const b64 = (input: ArrayBuffer | Uint8Array<ArrayBuffer>) => {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     // Avoid exceeding argument limits for long article bodies.
     let binary = "";
-    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...Array.from(bytes.subarray(i, i + 8192)));
     return btoa(binary);
 };
 const unb64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
