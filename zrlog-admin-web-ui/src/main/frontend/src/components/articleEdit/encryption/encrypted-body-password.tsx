@@ -1,5 +1,7 @@
-import {Alert, Button, Input, Space, Typography} from "antd";
-import {useEffect, useRef, useState} from "react";
+import {Alert, Button, Form, Input, Space, Typography} from "antd";
+import {useEffect, useId, useRef, useState} from "react";
+import {useTheme} from "antd-style";
+import type {CSSProperties} from "react";
 import LockIcon from "@zrlog/ui/icons/lock";
 import {getRes} from "../../../utils/constants";
 import type {ArticleEntry} from "../index.types";
@@ -17,10 +19,14 @@ export default function EncryptedBodyPassword({article, setup = false, onReady, 
     onCancel?: () => void;
 }) {
     const res = getRes().articleEdit.encryption;
+    const theme = useTheme();
     const [password, setPassword] = useState("");
     const [confirm, setConfirm] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
+    const [fieldError, setFieldError] = useState<"password" | "confirm">();
+    const passwordId = useId();
+    const confirmId = useId();
     const pending = useRef(false);
     const active = useRef(false);
     const secure = !!globalThis.crypto?.subtle;
@@ -31,12 +37,19 @@ export default function EncryptedBodyPassword({article, setup = false, onReady, 
 
     const submit = async () => {
         if (!secure || pending.current) return;
-        if (setup && (password.length < 10 || password !== confirm)) {
+        if (setup && password.length < 10) {
+            setFieldError("password");
+            setError(res.passwordMinimum);
+            return;
+        }
+        if (setup && password !== confirm) {
+            setFieldError("confirm");
             setError(res.passwordMismatch);
             return;
         }
         pending.current = true;
         setBusy(true);
+        setFieldError(undefined);
         setError("");
         try {
             const session = setup ? await createArticleSession(password) : await unlockArticle(article.encryption || "", password);
@@ -47,8 +60,7 @@ export default function EncryptedBodyPassword({article, setup = false, onReady, 
             onReady(session, bodies);
         } catch {
             if (active.current) {
-                setPassword("");
-                setConfirm("");
+                setFieldError(setup ? undefined : "password");
                 setError(setup ? res.operationFailed : res.wrongPassword);
             }
         } finally {
@@ -57,32 +69,39 @@ export default function EncryptedBodyPassword({article, setup = false, onReady, 
         }
     };
 
-    return <div className="encrypted-body-access" data-encrypted-body="locked">
+    return <div className="encrypted-body-access" data-encrypted-body="locked" style={{"--encrypted-body-padding": theme.paddingLG + "px", "--encrypted-body-gap": theme.marginSM + "px"} as CSSProperties}>
         <div className="encrypted-body-form">
             <Space direction="vertical" size="middle" style={{width: "100%"}}>
                 <div className="encrypted-body-heading">
                     <LockIcon size={26}/>
                     <Typography.Title level={4} style={{margin: 0}}>{setup ? res.setPrompt : res.unlockPrompt}</Typography.Title>
                 </div>
-                <Typography.Text type="secondary">{res.passwordHint}</Typography.Text>
+                {setup && <Typography.Text type="secondary">{res.passwordHint}</Typography.Text>}
                 {setup && !!article.logId && <Alert type="warning" showIcon message={res.convertWarning}/>}
                 {!secure && <Alert type="error" showIcon message={res.secureContext}/>}
-                {error && <Alert role="alert" type="error" showIcon message={error}/>}
-                <label className="encrypted-body-field">
-                    <Typography.Text>{res.password}</Typography.Text>
-                    <Input.Password aria-label={res.password} placeholder={res.password} autoComplete="off"
-                        value={password} disabled={busy} onChange={e => setPassword(e.target.value)} onPressEnter={submit}/>
-                </label>
-                {setup && <label className="encrypted-body-field">
-                    <Typography.Text>{res.confirmPassword}</Typography.Text>
-                    <Input.Password aria-label={res.confirmPassword} placeholder={res.confirmPassword} autoComplete="off"
-                        value={confirm} disabled={busy} onChange={e => setConfirm(e.target.value)} onPressEnter={submit}/>
-                    <Typography.Text type="secondary">{res.passwordMinimum}</Typography.Text>
-                </label>}
-                <Space>
-                    <Button type="primary" disabled={!secure || busy || !password} loading={busy} onClick={submit}>{setup ? res.setPassword : res.unlock}</Button>
-                    {setup && onCancel && <Button disabled={busy} onClick={onCancel}>{getRes().common.cancel}</Button>}
-                </Space>
+                {error && !fieldError && <Alert role="alert" type="error" showIcon message={error}/>}
+                <Form layout="vertical" requiredMark={false} onFinish={submit}>
+                    <Form.Item label={res.password} htmlFor={passwordId}
+                        validateStatus={fieldError === "password" ? "error" : undefined}
+                        help={fieldError === "password" ? <span id={passwordId + "-error"} role="alert">{error}</span> : setup ? <span id={passwordId + "-hint"}>{res.passwordMinimum}</span> : undefined}>
+                        <Input.Password id={passwordId} aria-invalid={fieldError === "password"}
+                            aria-describedby={fieldError === "password" ? passwordId + "-error" : setup ? passwordId + "-hint" : undefined}
+                            autoComplete="off" value={password} disabled={busy}
+                            onChange={e => {setPassword(e.target.value); setFieldError(undefined); setError("");}}/>
+                    </Form.Item>
+                    {setup && <Form.Item label={res.confirmPassword} htmlFor={confirmId}
+                        validateStatus={fieldError === "confirm" ? "error" : undefined}
+                        help={fieldError === "confirm" ? <span id={confirmId + "-error"} role="alert">{error}</span> : undefined}>
+                        <Input.Password id={confirmId} aria-invalid={fieldError === "confirm"}
+                            aria-describedby={fieldError === "confirm" ? confirmId + "-error" : undefined}
+                            autoComplete="off" value={confirm} disabled={busy}
+                            onChange={e => {setConfirm(e.target.value); setFieldError(undefined); setError("");}}/>
+                    </Form.Item>}
+                    <Space wrap>
+                        <Button type="primary" disabled={!secure || busy || !password} loading={busy} htmlType="submit">{setup ? res.setPassword : res.unlock}</Button>
+                        {setup && onCancel && <Button disabled={busy} onClick={onCancel}>{getRes().common.cancel}</Button>}
+                    </Space>
+                </Form>
             </Space>
         </div>
     </div>;

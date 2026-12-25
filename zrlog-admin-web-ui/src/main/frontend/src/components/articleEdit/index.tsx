@@ -1,3 +1,4 @@
+import {getResponseMessage} from "../../utils/error-message";
 import { useUiApp, useUiMessage } from "@zrlog/ui/feedback";
 import { isModuleEnabled } from "../../utils/module-capabilities";
 import {
@@ -788,7 +789,7 @@ const ArticleEditorMode: FunctionComponent<ArticleEditProps> = (props) => {
     const routeId = useRef(id);
     routeId.current = id;
     const api = useAxiosBaseInstance();
-    const {message} = useUiApp();
+    const {message, modal} = useUiApp();
     const locked = encryptedArticle(props.data.article);
     const conversionData = !locked && conversion?.routeId === id ? conversion.data : undefined;
     useEffect(() => {
@@ -800,15 +801,28 @@ const ArticleEditorMode: FunctionComponent<ArticleEditProps> = (props) => {
             setConversion({routeId: id, data: {...props.data, article: current}});
             return;
         }
-        if (!window.confirm(getRes().articleEdit.encryption.confirmConversion)) return;
+        const confirmed = await new Promise<boolean>(resolve => {
+            modal.confirm({
+                title: getRes().articleEdit.encryption.setPrompt,
+                content: getRes().articleEdit.encryption.confirmConversion,
+                okText: getRes().articleEdit.encryption.setPassword,
+                cancelText: getRes().common.cancel,
+                onOk: () => resolve(true),
+                onCancel: () => resolve(false),
+            });
+        });
+        if (!confirmed || routeId.current !== id || pending.current) return;
         pending.current = true;
         try {
             // Convert the authoritative saved revision, not an obsolete list/editor cache.
             const {data: response} = await api.get("/api/admin/article-edit", {params: {id: current.logId}});
-            if (response.error || Number(response.data?.article?.logId) !== Number(current.logId)) throw new Error("article revision");
+            if (response.error || Number(response.data?.article?.logId) !== Number(current.logId)) {
+                if (routeId.current === id) void message.error(getResponseMessage(response) || getRes().error.requestFailed);
+                return;
+            }
             if (routeId.current === id) setConversion({routeId: id, data: response.data});
         } catch {
-            if (routeId.current === id) void message.error(getRes().articleEdit.encryption.operationFailed);
+            // Shared HTTP handler presents the localized response message.
         } finally {pending.current = false;}
     };
     if (locked || conversionData) return <EncryptedEditor key={getSsDate().key + ":" + id} {...props}

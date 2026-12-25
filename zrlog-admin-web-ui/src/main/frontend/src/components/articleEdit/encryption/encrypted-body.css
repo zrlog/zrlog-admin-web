@@ -1,7 +1,7 @@
 .encrypted-body-access {
     box-sizing: border-box;
     min-height: 260px;
-    padding: 28px 16px;
+    padding: var(--encrypted-body-padding, 24px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -14,12 +14,7 @@
 .encrypted-body-heading {
     display: flex;
     align-items: center;
-    gap: 10px;
-}
-.encrypted-body-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    gap: var(--encrypted-body-gap, 12px);
 }
 .encrypted-body-text {
     padding: 16px 20px;
@@ -40,9 +35,20 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 6px 18px 10px;
+    gap: var(--encrypted-body-gap, 12px);
+    padding: var(--encrypted-body-padding, 12px);
     flex-wrap: wrap;
 }
 
 .encrypted-body-category { max-width: 124px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 8px; }
+
+@container article-heading (max-width: 670px) {
+    .encrypted-article-frame .article-edit-controls {
+        flex-wrap: wrap;
+    }
+    .encrypted-article-frame .article-edit-actions {
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+}

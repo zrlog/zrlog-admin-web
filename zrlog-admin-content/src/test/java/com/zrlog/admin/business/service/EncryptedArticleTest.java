@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import com.hibegin.common.dao.DataSourceWrapper;
 import com.zrlog.admin.business.content.ArticleConversationBindings;
+import com.zrlog.admin.business.exception.AdminErrorCode;
+import com.zrlog.admin.business.exception.EncryptedArticleException;
 import com.zrlog.admin.business.exception.UpdateArticleExpireException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
@@ -14,7 +16,6 @@ import com.zrlog.admin.data.repository.LogVersionRepository;
 import com.zrlog.admin.support.AccountServicesFixture;
 import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
-import com.zrlog.common.exception.ArgsException;
 import com.zrlog.common.vo.AdminTokenVO;
 import com.zrlog.model.Log;
 import java.security.KeyPair;
@@ -93,18 +94,22 @@ public class EncryptedArticleTest {
         seal(update, meta, pair);
         EncryptedArticle.validate(update, row);
         update.setVersion(3);
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        var rejected =
+                assertThrows(
+                        EncryptedArticleException.class,
+                        () -> EncryptedArticle.validate(update, row));
+        assertEquals(AdminErrorCode.ARTICLE_ENCRYPTION_INVALID.getCode(), rejected.getErrorCode());
         seal(update, meta, pair);
         update.setContent(envelope());
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        assertThrows(EncryptedArticleException.class, () -> EncryptedArticle.validate(update, row));
         var other = pair();
         seal(update, metadata(other), other);
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        assertThrows(EncryptedArticleException.class, () -> EncryptedArticle.validate(update, row));
         seal(update, meta, pair);
         update.setPrivacy(false);
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        assertThrows(EncryptedArticleException.class, () -> EncryptedArticle.validate(update, row));
         assertThrows(
-                ArgsException.class,
+                EncryptedArticleException.class,
                 () -> EncryptedArticle.validate(new CreateArticleRequest(), row));
     }
 
@@ -210,7 +215,8 @@ public class EncryptedArticleTest {
                                         .contains("not exists (select 1 from log_draft")
                                 && raced.compareAndSet(false, true)) {
                             db.execute(
-                                    "insert into log_draft(log_id,user_id,base_version,draft_json) values(?,?,?,?)",
+                                    "insert into log_draft(log_id,user_id,base_version,draft_json)"
+                                            + " values(?,?,?,?)",
                                     id,
                                     1,
                                     edited.getVersion(),

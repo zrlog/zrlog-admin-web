@@ -5,10 +5,10 @@ import "./article-edit-header.css";
 
 // Ordinary and encrypted articles use the same visual frame. Only their body
 // controllers differ; the ordinary draft/AI/publication controller never sees decrypted text.
-export function ArticleEditFrame({fullScreen, cardRef, children}: {
-    fullScreen: boolean; cardRef?: RefObject<HTMLDivElement>; children: ReactNode;
+export function ArticleEditFrame({fullScreen, cardRef, children, className}: {
+    fullScreen: boolean; cardRef?: RefObject<HTMLDivElement>; children: ReactNode; className?: string;
 }) {
-    return <Card title="" ref={cardRef} style={{
+    return <Card title="" ref={cardRef} className={className} style={{
         overflow: "hidden", borderRadius: fullScreen ? 0 : undefined,
         height: fullScreen ? "100dvh" : "var(--admin-content-height)", boxSizing: "border-box",
     }} styles={{body: {

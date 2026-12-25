@@ -57,7 +57,15 @@ public enum AdminErrorCode {
             9095, "ADMIN_ARTICLE_PINNING_NOT_ALLOWED", "admin.article.error.pinningNotAllowed"),
     ARTICLE_MARKDOWN_RENDER_FAILED(
             9097, "ADMIN_ARTICLE_MARKDOWN_RENDER_FAILED", "admin.article.validation.htmlRequired"),
-    ARTICLE_NOT_PINNED(9096, "ADMIN_ARTICLE_NOT_PINNED", "admin.article.error.notPinned");
+    ARTICLE_NOT_PINNED(9096, "ADMIN_ARTICLE_NOT_PINNED", "admin.article.error.notPinned"),
+    ARTICLE_ENCRYPTION_INVALID(
+            9098, "ADMIN_ARTICLE_ENCRYPTION_INVALID", "admin.article.error.encryptionInvalid"),
+    ARTICLE_ENCRYPTED_PREVIEW(
+            9099, "ADMIN_ARTICLE_ENCRYPTED_PREVIEW", "admin.article.error.encryptedPreview"),
+    ARTICLE_ENCRYPTED_ROLLBACK(
+            9100, "ADMIN_ARTICLE_ENCRYPTED_ROLLBACK", "admin.article.error.encryptedRollback"),
+    ARTICLE_ENCRYPTED_DRAFT(
+            9101, "ADMIN_ARTICLE_ENCRYPTED_DRAFT", "admin.article.error.encryptedDraft");
 
     private final int legacyCode;
     private final String code;

@@ -1,5 +1,7 @@
 package com.zrlog.admin.business.service;
 
+import com.zrlog.admin.business.exception.AdminErrorCode;
+import com.zrlog.admin.business.exception.EncryptedArticleException;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.common.CacheService;
 import com.zrlog.common.exception.ArgsException;
@@ -44,7 +46,7 @@ public final class ArticlePreviewService {
                 current, id == 0 ? AccountAction.ARTICLE_CREATE : AccountAction.ARTICLE_UPDATE);
         Log row = id == 0 ? null : permissions.article(current, id, false);
         if (EncryptedArticle.isEncrypted(row) || EncryptedArticle.requested(body))
-            throw new ArgsException("encryptedArticlePreview");
+            throw new EncryptedArticleException(AdminErrorCode.ARTICLE_ENCRYPTED_PREVIEW);
         if (AccountPermissionService.isPublic(row))
             permissions.require(current, AccountAction.ARTICLE_PUBLISH);
         body.doValid();
