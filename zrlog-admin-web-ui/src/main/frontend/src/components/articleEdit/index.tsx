@@ -54,6 +54,8 @@ import useArticleEditorDocument from "./use-article-editor-document";
 import ArticleImageModal, { ImageSelection } from "./article-image-modal";
 import { hasAction } from "../../utils/account-access";
 import useArticleEditorHeight from "./use-article-editor-height";
+import EncryptedEditor from "./encryption/encrypted-editor";
+import { encryptedArticle } from "./encryption/article-crypto";
 
 const Index: FunctionComponent<ArticleEditProps> = ({
     offline,
@@ -805,4 +807,19 @@ const Index: FunctionComponent<ArticleEditProps> = ({
     );
 };
 
-export default Index;
+const ArticleEditorMode: FunctionComponent<ArticleEditProps> = (props) => {
+    const id = props.data.article.logId || 0;
+    const [encryptId, setEncryptId] = useState<number>();
+    const locked = encryptedArticle(props.data.article);
+    if (locked || encryptId === id) return <EncryptedEditor key={getSsDate().key + ":" + id} {...props} cancelNew={() => setEncryptId(undefined)}/>;
+    return <>
+        <div style={{display: "flex", justifyContent: "flex-end"}}>
+            <Button size="small" disabled={props.offline || !hasAction(id ? "article.update" : "article.create")} onClick={() => {
+                if (!props.data.article.logId || window.confirm(getRes().articleEdit.encryption.confirmConversion)) setEncryptId(id);
+            }}>{getRes().articleEdit.encryption.action}</Button>
+        </div>
+        <Index {...props}/>
+    </>;
+};
+
+export default ArticleEditorMode;

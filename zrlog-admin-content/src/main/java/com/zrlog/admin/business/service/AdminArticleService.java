@@ -109,6 +109,7 @@ public class AdminArticleService {
             AccountAccess access = identities.revalidate(actor);
             permissionService.require(access, AccountAction.FILE_MANAGE);
             Log row = permissionService.article(access, logId, false);
+            if (EncryptedArticle.isEncrypted(row)) return 0;
             var changes = references.replace(row, from, to, prefix);
             if (changes.isEmpty()) return 0;
             int changedFields = changes.size();
@@ -280,6 +281,8 @@ public class AdminArticleService {
                             ? null
                             : createArticleRequest.getConversationId();
             if (conversationId != null) {
+                if (EncryptedArticle.requested(createArticleRequest))
+                    throw new PermissionErrorException();
                 ArticleConversationBindings provider =
                         Objects.requireNonNullElse(
                                 conversations.get(), ArticleConversationBindings.NONE);
@@ -305,6 +308,7 @@ public class AdminArticleService {
                 if (AccountPermissionService.isPublic(row) && !access.canPublish())
                     throw new PermissionErrorException();
             }
+            EncryptedArticle.validate(createArticleRequest, row);
             Log trackedRow = row;
             boolean clearsPublicState =
                     AccountPermissionService.isPublic(row)
@@ -414,18 +418,32 @@ public class AdminArticleService {
             Boolean restoredDigestMode)
             throws SQLException {
         boolean wasPublic = AccountPermissionService.isPublic(row);
-        ArticleDigest digest = prepareDigest(actor, request, row, restoredDigestMode);
+        boolean encrypted = EncryptedArticle.requested(request);
+        ArticleDigest digest =
+                encrypted
+                        ? new ArticleDigest("", false)
+                        : prepareDigest(actor, request, row, restoredDigestMode);
         if (row != null) {
             UpdateArticleRequest update = (UpdateArticleRequest) request;
             var drafts = checkDraftForPublication(actor, update, row);
-            row =
-                    commitUpdate(
-                            row,
-                            update.getVersion(),
-                            actor.getUserId(),
-                            drafts == null ? null : update,
-                            receipt,
-                            current -> applyRequest(current, request, normalizePinning, digest));
+            if (encrypted && !EncryptedArticle.isEncrypted(row)) {
+                row =
+                        convertToEncrypted(
+                                row,
+                                update,
+                                current ->
+                                        applyRequest(current, request, normalizePinning, digest));
+            } else {
+                row =
+                        commitUpdate(
+                                row,
+                                update.getVersion(),
+                                actor.getUserId(),
+                                drafts == null ? null : update,
+                                receipt,
+                                current ->
+                                        applyRequest(current, request, normalizePinning, digest));
+            }
             if (normalizePinning) articlePinningService.normalizeOrderLocked();
         } else {
             row = new Log();
@@ -455,6 +473,41 @@ public class AdminArticleService {
         response.setRubbish(request.isRubbish());
         response.setPublicCacheRefreshRequired(wasPublic || AccountPermissionService.isPublic(row));
         return response;
+    }
+
+    /** First encryption starts a new history root; never record a reverse patch of plaintext. */
+    private Log convertToEncrypted(Log previous, UpdateArticleRequest request, Consumer<Log> apply)
+            throws SQLException {
+        if (request.getVersion() == null
+                || previous.getVersion().longValue() != request.getVersion()
+                || request.getVersion() < 0
+                || request.getVersion() == Integer.MAX_VALUE)
+            throw new UpdateArticleExpireException();
+        return articleVersionService.write(
+                write -> {
+                    if (!write.transactional()) {
+                        // Refuse before touching live data; this adapter lacks an atomic history
+                        // purge.
+                        throw new com.zrlog.common.exception.ArgsException(
+                                "encryptedConversionRequiresTransaction");
+                    }
+                    Log row =
+                            write.articles()
+                                    .findById(previous.getId())
+                                    .orElseThrow(UpdateArticleExpireException::new);
+                    if (!Objects.equals(previous.getVersion(), row.getVersion())
+                            || !Objects.equals(previous.getUserId(), row.getUserId())
+                            || EncryptedArticle.isEncrypted(row))
+                        throw new UpdateArticleExpireException();
+                    boolean publicArticle = AccountPermissionService.isPublic(row);
+                    apply.accept(row);
+                    if (publicArticle) write.prepareWithdrawal(row);
+                    if (!write.articles().update(row)) throw new UpdateArticleExpireException();
+                    write.history().deleteWhere("log_id=?", row.getId());
+                    write.drafts().removeForDeletedArticle(Math.toIntExact(row.getId()));
+                    write.publications().removeArticle(row.getId());
+                    return row;
+                });
     }
 
     private ArticleDigest prepareDigest(
@@ -506,7 +559,11 @@ public class AdminArticleService {
         if (normalizePinning && (request.isPrivacy() || request.isRubbish())) row.setSticky(0);
         row.setThumbnail(StringUtils.isEmpty(request.getThumbnail()) ? "" : request.getThumbnail());
         digest.applyTo(row);
-        row.setPlainContent(ParseUtil.getPlainSearchText(row.getContent()));
+        if (EncryptedArticle.requested(request)) {
+            EncryptedArticle.apply(row, request.getEncryption());
+        } else {
+            row.setPlainContent(ParseUtil.getPlainSearchText(row.getContent()));
+        }
         row.setEditorType(request.getEditorType());
         String alias =
                 StringUtils.isEmpty(request.getAlias())

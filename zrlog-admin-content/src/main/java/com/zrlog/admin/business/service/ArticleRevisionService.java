@@ -52,6 +52,7 @@ public class ArticleRevisionService {
         }
         LoadEditArticleResponse current =
                 queries.loadDetail(actor, body.getLogId().toString(), request);
+        if (current.getEncryption() != null) throw new ArgsException("encryptedArticleRollback");
         LoadEditArticleResponse target =
                 versions.loadVersion(body.getLogId(), body.getTargetVersion(), current);
         UpdateArticleRequest update = BeanUtil.convert(target, UpdateArticleRequest.class);

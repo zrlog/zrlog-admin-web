@@ -170,6 +170,7 @@ public class ArticlePublishingService {
     }
 
     public void prepareRequest(CreateArticleRequest request) {
+        if (EncryptedArticle.requested(request)) return;
         inferEditorType(request);
         if (!"markdown".equals(request.getEditorType())
                 || !blank(request.getContent())

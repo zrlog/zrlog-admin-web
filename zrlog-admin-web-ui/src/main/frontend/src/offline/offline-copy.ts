@@ -1,3 +1,5 @@
+import {derivePasswordKey as derive} from "./password-crypto";
+
 export type OfflineText = {
     account: number;
     article: number;
@@ -24,14 +26,6 @@ const random = (size: number) => crypto.getRandomValues(new Uint8Array(size));
 const bytes = (text: string) => new TextEncoder().encode(text);
 const scope = () => location.pathname.replace(/\/admin\/(?:index|article-edit)?(?:\.html)?$/, "/admin/");
 const identity = (id: string, revision: number) => bytes(JSON.stringify([scope(), id, revision]));
-
-async function derive(secret: string, salt: SealedCopy["salt"]) {
-    const material = await crypto.subtle.importKey("raw", bytes(secret), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey(
-        {name: "PBKDF2", hash: "SHA-256", iterations: 600000, salt},
-        material, {name: "AES-GCM", length: 256}, false, ["encrypt", "decrypt"]
-    );
-}
 
 async function seal(text: OfflineText, key: CryptoKey, id: string, salt: SealedCopy["salt"], revision: number) {
     const iv = random(12);

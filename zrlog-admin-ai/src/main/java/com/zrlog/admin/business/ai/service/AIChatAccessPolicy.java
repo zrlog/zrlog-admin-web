@@ -8,6 +8,7 @@ import com.zrlog.admin.business.knowledge.KnowledgeModels.Options;
 import com.zrlog.admin.business.rest.base.UserPreferences;
 import com.zrlog.admin.business.service.AccountIdentityService;
 import com.zrlog.admin.business.service.AccountPermissionService;
+import com.zrlog.admin.business.service.EncryptedArticle;
 import com.zrlog.admin.business.service.UserPreferenceService;
 import com.zrlog.data.security.AccountAccess;
 import com.zrlog.data.security.AccountAction;
@@ -51,7 +52,9 @@ public class AIChatAccessPolicy {
         if (!AccountAction.ARTICLE_ASSIST.allowed(account)) throw new PermissionErrorException();
         if (articleId != null && articleId > 0) {
             try {
-                permissionService.article(account, articleId, false);
+                if (EncryptedArticle.isEncrypted(
+                        permissionService.article(account, articleId, false)))
+                    throw new PermissionErrorException();
             } catch (SQLException e) {
                 throw new PermissionErrorException();
             }
@@ -166,6 +169,7 @@ public class AIChatAccessPolicy {
                 args.has("id")
                         ? permissionService.article(account, args.get("id").getAsLong(), false)
                         : null;
+        if (EncryptedArticle.isEncrypted(old)) throw new PermissionErrorException();
         boolean draft = old == null || AccountAccess.truth(old.getRubbish());
         boolean privacy = old != null && Boolean.TRUE.equals(old.getPrivacy());
         String status =
@@ -194,6 +198,7 @@ public class AIChatAccessPolicy {
             return context;
         }
         Log row = permissionService.article(actor, articleId, false);
+        if (EncryptedArticle.isEncrypted(row)) throw new PermissionErrorException();
         context.title = Objects.toString(row.getTitle(), "");
         context.version = ((Number) Objects.requireNonNullElse(row.getVersion(), 0L)).intValue();
         context.typeId = ((Number) Objects.requireNonNullElse(row.getTypeId(), 0)).longValue();

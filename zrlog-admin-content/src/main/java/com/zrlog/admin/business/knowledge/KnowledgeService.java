@@ -163,7 +163,11 @@ public final class KnowledgeService implements ToolProvider {
     }
 
     private String filter(AccountAccess account, List<Object> params) {
-        StringBuilder sql = new StringBuilder(" where 1=1");
+        StringBuilder sql =
+                new StringBuilder(
+                        " where 1=1"
+                                + com.zrlog.admin.business.service.EncryptedArticle
+                                        .NOT_ENCRYPTED_SQL);
         if (!account.managesAllArticles() || !scopes.contains("articles:all")) {
             sql.append(" and userId=?");
             params.add(account.getUserId());

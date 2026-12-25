@@ -43,6 +43,8 @@ public final class ArticlePreviewService {
         permissions.require(
                 current, id == 0 ? AccountAction.ARTICLE_CREATE : AccountAction.ARTICLE_UPDATE);
         Log row = id == 0 ? null : permissions.article(current, id, false);
+        if (EncryptedArticle.isEncrypted(row) || EncryptedArticle.requested(body))
+            throw new ArgsException("encryptedArticlePreview");
         if (AccountPermissionService.isPublic(row))
             permissions.require(current, AccountAction.ARTICLE_PUBLISH);
         body.doValid();
