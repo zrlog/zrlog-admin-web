@@ -232,19 +232,13 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
                 <Button type="text" aria-label={fullScreen ? getRes().fullscreen.exit : getRes().fullscreen.enter}
                     title={fullScreen ? getRes().fullscreen.exit : getRes().fullscreen.enter} icon={fullScreen ? <FullscreenExitIcon/> : <FullscreenIcon/>}
                     onClick={fullScreen ? onExitFullScreen : onFullScreen}/>
-                <Button type="primary" disabled={saveDisabled} loading={busy} onClick={save} icon={<SaveIcon/>}>{res.save}</Button>
+                <Button type="primary" disabled={saveDisabled} loading={busy} onClick={save} icon={<SaveIcon/>}>{getRes().common.save}</Button>
             </>}
         />
         <div className="encrypted-body-meta">
             <Typography.Text type="secondary">{res.tags}</Typography.Text>
             {readOnly ? <Tags keywords={metadata.keywords || ""} closeable={false}/> : <Input size="small" style={{width: 240}}
                 aria-label={res.tags} value={metadata.keywords || ""} onChange={e => change({keywords: e.target.value})}/>}
-            <Typography.Text type="secondary">{res.editor}</Typography.Text>
-            {readOnly ? <Typography.Text>{metadata.editorType === "markdown" || !metadata.editorType ? "Markdown" : metadata.editorType}</Typography.Text>
-                : <Select size="small" style={{minWidth: 120}} aria-label={res.editor} value={metadata.editorType || "markdown"}
-                options={[{value: "markdown", label: "Markdown"}, {value: "html", label: "HTML"},
-                    ...(metadata.editorType && !["markdown", "html"].includes(metadata.editorType) ? [{value: metadata.editorType, label: metadata.editorType}] : [])]}
-                onChange={value => change({editorType: value})}/>}
             {unlocked && <Typography.Text type="secondary">{res.unlocked}</Typography.Text>}
         </div>
         <Divider style={{margin: 0, flex: "none"}}/>
