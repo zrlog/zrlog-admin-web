@@ -85,6 +85,7 @@ jest.mock("../../utils/constants", () => ({
         article: { exportPdf: "Export PDF", exportPdfPopupBlocked: "Popup blocked" },
         articleEdit: {
             actions: { chooseFromAssets: "Choose from assets", more: "More actions" },
+            encryption: { action: "Encrypt article" },
             markdownImport: {
                 menu: "Import Markdown",
                 errors: {
@@ -168,4 +169,41 @@ describe("ArticleEditMoreActions", () => {
         expect(filePickerClick).not.toHaveBeenCalled();
         filePickerClick.mockRestore();
     });
+    it("places encryption in More and preserves the disabled write guard", () => {
+        const onEncrypt = jest.fn();
+        const render = (disabled: boolean) => act(() => root.render(
+            <ArticleEditMoreActions
+                fullScreen={false}
+                offline={false}
+                article={{} as any}
+                contentConflict={false}
+                typeOptions={[]}
+                currentVersion={1}
+                axiosInstance={{}}
+                containerRef={{ current: container }}
+                getFullScreenElement={() => container}
+                stateCacheKey="article/new"
+                versionDrawerOpen={false}
+                onRollback={async () => undefined}
+                onVersionOpenChange={jest.fn()}
+                onInsertMarkdownFromAsset={jest.fn()}
+                getCurrentMarkdown={() => ""}
+                onJumpToHeading={jest.fn()}
+                onImportMarkdown={async () => true}
+                onExitFullScreen={jest.fn()}
+                onFullScreen={jest.fn()}
+                onEncrypt={onEncrypt}
+                encryptDisabled={disabled}
+            />
+        ));
+        render(false);
+        const entry = () => mockDropdownProps.menu.items.find((item: any) => item.key === "encrypt-article");
+        expect(entry().label).toBe("Encrypt article");
+        expect(entry().disabled).toBe(false);
+        entry().onClick();
+        expect(onEncrypt).toHaveBeenCalledTimes(1);
+        render(true);
+        expect(entry().disabled).toBe(true);
+    });
+
 });

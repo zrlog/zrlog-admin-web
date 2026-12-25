@@ -2,9 +2,10 @@ package com.zrlog.admin.business.service;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.zrlog.admin.business.exception.AdminErrorCode;
+import com.zrlog.admin.business.exception.EncryptedArticleException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
-import com.zrlog.common.exception.ArgsException;
 import com.zrlog.model.Log;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
@@ -164,7 +165,7 @@ public final class EncryptedArticle {
         } catch (Exception invalid) {
             // Never include request payload, keys, or cryptographic diagnostics in the
             // response/log.
-            throw new ArgsException("encryptedArticle");
+            throw new EncryptedArticleException(AdminErrorCode.ARTICLE_ENCRYPTION_INVALID);
         }
     }
 

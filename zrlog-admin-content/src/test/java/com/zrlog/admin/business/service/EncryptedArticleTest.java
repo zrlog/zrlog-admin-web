@@ -5,6 +5,8 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonObject;
 import com.hibegin.common.dao.DataSourceWrapper;
 import com.zrlog.admin.business.content.ArticleConversationBindings;
+import com.zrlog.admin.business.exception.AdminErrorCode;
+import com.zrlog.admin.business.exception.EncryptedArticleException;
 import com.zrlog.admin.business.exception.UpdateArticleExpireException;
 import com.zrlog.admin.business.rest.request.CreateArticleRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
@@ -14,7 +16,6 @@ import com.zrlog.admin.data.repository.LogVersionRepository;
 import com.zrlog.admin.support.AccountServicesFixture;
 import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
-import com.zrlog.common.exception.ArgsException;
 import com.zrlog.common.vo.AdminTokenVO;
 import com.zrlog.model.Log;
 import java.security.KeyPair;
@@ -93,18 +94,22 @@ public class EncryptedArticleTest {
         seal(update, meta, pair);
         EncryptedArticle.validate(update, row);
         update.setVersion(3);
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        var rejected =
+                assertThrows(
+                        EncryptedArticleException.class,
+                        () -> EncryptedArticle.validate(update, row));
+        assertEquals(AdminErrorCode.ARTICLE_ENCRYPTION_INVALID.getCode(), rejected.getErrorCode());
         seal(update, meta, pair);
         update.setContent(envelope());
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        assertThrows(EncryptedArticleException.class, () -> EncryptedArticle.validate(update, row));
         var other = pair();
         seal(update, metadata(other), other);
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        assertThrows(EncryptedArticleException.class, () -> EncryptedArticle.validate(update, row));
         seal(update, meta, pair);
         update.setPrivacy(false);
-        assertThrows(ArgsException.class, () -> EncryptedArticle.validate(update, row));
+        assertThrows(EncryptedArticleException.class, () -> EncryptedArticle.validate(update, row));
         assertThrows(
-                ArgsException.class,
+                EncryptedArticleException.class,
                 () -> EncryptedArticle.validate(new CreateArticleRequest(), row));
     }
 
@@ -127,98 +132,141 @@ public class EncryptedArticleTest {
     @Test
     public void conversionDropsPlaintextHistoryAndStartsAnEncryptedChain() throws Exception {
         try (var db = InMemoryZrLogDatabase.openSqlite()) {
-            var source = db.dataSource();
-            var account = AccountServicesFixture.component(source);
-            var token = new AdminTokenVO();
-            token.setUserId(1);
-            token.setSessionId("encrypted-test");
-            var actor = account.requestIdentity().account(token);
-            var versions =
-                    new ArticleVersionService(
-                            account.permissions(),
-                            () -> new AdminLogRepository(source),
-                            () -> new LogVersionRepository(source));
-            var articles = service(source, versions);
-            var original = new CreateArticleRequest();
-            populate(original);
-            var created = articles.create(actor, original);
-            int id = Math.toIntExact(created.getLogId());
-            var ordinary = new UpdateArticleRequest();
-            populate(ordinary);
-            ordinary.setLogId(id);
-            ordinary.setVersion(created.getVersion());
-            ordinary.setContent("second HTML plaintext fixture");
-            var edited = articles.update(actor, ordinary);
-            var pair = pair();
-            String meta = metadata(pair);
-            var conversion = new UpdateArticleRequest();
-            conversion.setLogId(id);
-            conversion.setVersion(edited.getVersion());
-            seal(conversion, meta, pair);
-            assertEquals(
-                    1,
-                    ((Number) db.scalar("select count(*) from log_version where log_id=?", id))
-                            .intValue());
-            // Model a stale draft left by the former ordinary article lifecycle.
-            db.execute(
-                    "insert into log_draft(log_id,user_id,base_version,draft_json) values(?,?,?,?)",
-                    id,
-                    1,
-                    edited.getVersion(),
-                    "{\"markdown\":\"DRAFT-PLAINTEXT-FIXTURE\"}");
-            db.execute(
-                    "create trigger reject_history_purge before delete on log_version when old.log_id="
-                            + id
-                            + " begin select raise(abort,'synthetic conversion failure'); end");
-            assertThrows(java.sql.SQLException.class, () -> articles.update(actor, conversion));
+            checkConversion(db, false);
+        }
+    }
+
+    @Test
+    public void webApiConversionPurgesHistoryBeforeSavingCiphertextAndCanRetry() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openWebApi()) {
+            checkConversion(db, true);
+        }
+    }
+
+    private void checkConversion(InMemoryZrLogDatabase db, boolean webApi) throws Exception {
+        var source = db.dataSource();
+        var account = AccountServicesFixture.component(source);
+        var token = new AdminTokenVO();
+        token.setUserId(1);
+        token.setSessionId("encrypted-test");
+        var actor = account.requestIdentity().account(token);
+        var versions =
+                new ArticleVersionService(
+                        account.permissions(),
+                        () -> new AdminLogRepository(source),
+                        () -> new LogVersionRepository(source));
+        var articles = service(source, versions);
+        var original = new CreateArticleRequest();
+        populate(original);
+        var created = articles.create(actor, original);
+        int id = Math.toIntExact(created.getLogId());
+        var ordinary = new UpdateArticleRequest();
+        populate(ordinary);
+        ordinary.setLogId(id);
+        ordinary.setVersion(created.getVersion());
+        ordinary.setContent("second HTML plaintext fixture");
+        var edited = articles.update(actor, ordinary);
+        var pair = pair();
+        String meta = metadata(pair);
+        var conversion = new UpdateArticleRequest();
+        conversion.setLogId(id);
+        conversion.setVersion(edited.getVersion());
+        seal(conversion, meta, pair);
+        assertEquals(
+                1,
+                ((Number) db.scalar("select count(*) from log_version where log_id=?", id))
+                        .intValue());
+        // Model a stale draft left by the former ordinary article lifecycle.
+        db.execute(
+                "insert into log_draft(log_id,user_id,base_version,draft_json) values(?,?,?,?)",
+                id,
+                1,
+                edited.getVersion(),
+                "{\"markdown\":\"DRAFT-PLAINTEXT-FIXTURE\"}");
+        db.execute(
+                "create trigger reject_history_purge before delete on "
+                        + (webApi ? "log_draft" : "log_version")
+                        + " when old.log_id="
+                        + id
+                        + " begin select raise(abort,'synthetic conversion failure'); end");
+        assertThrows(java.sql.SQLException.class, () -> articles.update(actor, conversion));
+        assertEquals(
+                "second HTML plaintext fixture",
+                db.scalar("select content from log where logId=?", id));
+        assertEquals(
+                webApi ? 0 : 1,
+                ((Number) db.scalar("select count(*) from log_version where log_id=?", id))
+                        .intValue());
+        assertEquals(
+                edited.getVersion(),
+                ((Number) db.scalar("select version from log where logId=?", id)).intValue());
+        assertEquals(
+                1,
+                ((Number) db.scalar("select count(*) from log_draft where log_id=?", id))
+                        .intValue());
+        db.execute("drop trigger reject_history_purge");
+        if (webApi) {
+            // A racing stale draft inserted before the final CAS must prevent the
+            // article from claiming encryption succeeded with old plaintext still present.
+            var raced = new java.util.concurrent.atomic.AtomicBoolean();
+            db.beforeWebApiUpdate(
+                    (sql, args) -> {
+                        if (sql.toLowerCase(java.util.Locale.ROOT)
+                                        .contains("not exists (select 1 from log_draft")
+                                && raced.compareAndSet(false, true)) {
+                            db.execute(
+                                    "insert into log_draft(log_id,user_id,base_version,draft_json)"
+                                            + " values(?,?,?,?)",
+                                    id,
+                                    1,
+                                    edited.getVersion(),
+                                    "{\"markdown\":\"RACING-DRAFT-FIXTURE\"}");
+                        }
+                    });
+            assertThrows(
+                    UpdateArticleExpireException.class, () -> articles.update(actor, conversion));
+            assertTrue(raced.get());
             assertEquals(
                     "second HTML plaintext fixture",
                     db.scalar("select content from log where logId=?", id));
             assertEquals(
                     1,
-                    ((Number) db.scalar("select count(*) from log_version where log_id=?", id))
-                            .intValue());
-            assertEquals(
-                    1,
                     ((Number) db.scalar("select count(*) from log_draft where log_id=?", id))
                             .intValue());
-            db.execute("drop trigger reject_history_purge");
-            var converted = articles.update(actor, conversion);
-            assertEquals(
-                    0,
-                    ((Number) db.scalar("select count(*) from log_draft where log_id=?", id))
-                            .intValue());
-            assertEquals(
-                    0,
-                    ((Number) db.scalar("select count(*) from log_version where log_id=?", id))
-                            .intValue());
-            assertEquals("", db.scalar("select plain_content from log where logId=?", id));
-            assertEquals("", db.scalar("select digest from log where logId=?", id));
-            assertEquals(
-                    conversion.getContent(),
-                    db.scalar("select content from log where logId=?", id));
-            assertEquals(
-                    conversion.getMarkdown(),
-                    db.scalar("select markdown from log where logId=?", id));
-            var next = new UpdateArticleRequest();
-            next.setLogId(id);
-            next.setVersion(converted.getVersion());
-            seal(next, meta, pair);
-            var saved = articles.update(actor, next);
-            assertThrows(UpdateArticleExpireException.class, () -> articles.update(actor, next));
-            var current = new LoadEditArticleResponse();
-            current.setVersion(saved.getVersion());
-            current.setLogId(id);
-            current.setEncryption(meta);
-            current.setContent(next.getContent());
-            current.setMarkdown(next.getMarkdown());
-            current.setTitle(next.getTitle());
-            current.setPrivacy(true);
-            current.setEditorType("markdown");
-            var earlier = versions.loadVersion(id, converted.getVersion(), current);
-            assertEquals(meta, earlier.getEncryption());
-            assertEquals(conversion.getContent(), earlier.getContent());
-            assertEquals(conversion.getMarkdown(), earlier.getMarkdown());
         }
+        var converted = articles.update(actor, conversion);
+        assertEquals(
+                0,
+                ((Number) db.scalar("select count(*) from log_draft where log_id=?", id))
+                        .intValue());
+        assertEquals(
+                0,
+                ((Number) db.scalar("select count(*) from log_version where log_id=?", id))
+                        .intValue());
+        assertEquals("", db.scalar("select plain_content from log where logId=?", id));
+        assertEquals("", db.scalar("select digest from log where logId=?", id));
+        assertEquals(
+                conversion.getContent(), db.scalar("select content from log where logId=?", id));
+        assertEquals(
+                conversion.getMarkdown(), db.scalar("select markdown from log where logId=?", id));
+        var next = new UpdateArticleRequest();
+        next.setLogId(id);
+        next.setVersion(converted.getVersion());
+        seal(next, meta, pair);
+        var saved = articles.update(actor, next);
+        assertThrows(UpdateArticleExpireException.class, () -> articles.update(actor, next));
+        var current = new LoadEditArticleResponse();
+        current.setVersion(saved.getVersion());
+        current.setLogId(id);
+        current.setEncryption(meta);
+        current.setContent(next.getContent());
+        current.setMarkdown(next.getMarkdown());
+        current.setTitle(next.getTitle());
+        current.setPrivacy(true);
+        current.setEditorType("markdown");
+        var earlier = versions.loadVersion(id, converted.getVersion(), current);
+        assertEquals(meta, earlier.getEncryption());
+        assertEquals(conversion.getContent(), earlier.getContent());
+        assertEquals(conversion.getMarkdown(), earlier.getMarkdown());
     }
 }

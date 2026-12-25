@@ -2,6 +2,8 @@ package com.zrlog.admin.business.service;
 
 import com.hibegin.common.util.BeanUtil;
 import com.hibegin.http.server.api.HttpRequest;
+import com.zrlog.admin.business.exception.AdminErrorCode;
+import com.zrlog.admin.business.exception.EncryptedArticleException;
 import com.zrlog.admin.business.rest.request.ArticleVersionRollbackRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
 import com.zrlog.admin.business.rest.response.ArticleVersionCompareResponse;
@@ -52,7 +54,8 @@ public class ArticleRevisionService {
         }
         LoadEditArticleResponse current =
                 queries.loadDetail(actor, body.getLogId().toString(), request);
-        if (current.getEncryption() != null) throw new ArgsException("encryptedArticleRollback");
+        if (current.getEncryption() != null)
+            throw new EncryptedArticleException(AdminErrorCode.ARTICLE_ENCRYPTED_ROLLBACK);
         LoadEditArticleResponse target =
                 versions.loadVersion(body.getLogId(), body.getTargetVersion(), current);
         UpdateArticleRequest update = BeanUtil.convert(target, UpdateArticleRequest.class);

@@ -1,12 +1,13 @@
-import "./article-edit-header.css";
+import {ArticleEditHeading} from "./article-edit-frame";
 import Tag from "@zrlog/ui/antd/Tag";
 import LockIcon from "@zrlog/ui/icons/lock";
 import StarIcon from "@zrlog/ui/icons/star";
 import type { WritingAssistantState } from "../assistant/writing/writing-assistant-button";
 import { InputRef } from "antd";
+import {hasAction} from "../../utils/account-access";
 import Select from "antd/es/select";
 
-import { CSSProperties, FunctionComponent, RefObject } from "react";
+import { FunctionComponent, RefObject } from "react";
 import BaseInput from "../../common/BaseInput";
 import { getRes } from "../../utils/constants";
 import ArticleEditActionBar from "./article-edit-action-bar";
@@ -14,7 +15,6 @@ import ArticleEditMoreActions from "./article-edit-more-actions";
 import ArticleEditSettingButton from "./article-edit-setting-button";
 import { ArticleChangeableValue, ArticleEditState, ArticleEntry } from "./index.types";
 import { AIStateCache } from "@zrlog/editor/dist/ai/AIStateCache";
-import { useTheme } from "antd-style";
 import { MarkdownImportApplyOptions } from "./markdown-import-modal";
 
 type ArticleEditHeaderProps = {
@@ -63,6 +63,7 @@ type ArticleEditHeaderProps = {
     onExitFullScreen: () => void;
     onFullScreen: () => void;
     getSelectStyle: () => Record<string, any>;
+    onEncrypt?: () => void;
 };
 
 const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
@@ -111,8 +112,8 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
     onExitFullScreen,
     onFullScreen,
     getSelectStyle,
+    onEncrypt,
 }) => {
-    const theme = useTheme();
     const getContainer = () => editCardRef.current as HTMLElement;
     const contentSourceText = (() => {
         if (state.contentSource === "localDraft") {
@@ -146,125 +147,112 @@ const ArticleEditHeader: FunctionComponent<ArticleEditHeaderProps> = ({
         />
     );
 
-    return (
-        <div
-            className="article-edit-header"
-            style={
-                {
-                    "--article-header-primary": theme.colorPrimary,
-                    "--article-header-line": theme.colorBorderSecondary,
-                    "--article-header-muted": theme.colorTextSecondary,
-                } as CSSProperties
-            }
-        >
-            <div className="article-edit-heading">
-                <div className="article-edit-title">
-                    <label title={getRes().articleEdit.titleLimit}>
-                        <span className="article-edit-title-label">{getRes().articleEdit.titleLimit}</span>
-                        <BaseInput
-                            ref={titleRef}
-                            maxLength={100}
-                            variant="borderless"
-                            size="large"
-                            key={`${articleVersion}-${titleInputRevision}`}
-                            placeholder={getRes().articleEdit.inputTitle}
-                            defaultValue={state.article.title || undefined}
-                            onChange={(title) => onValuesChange({ title })}
-                        />
-                    </label>
-                    <div className="article-edit-status">
-                        <Tag variant="filled" icon={state.article.privacy ? <LockIcon /> : undefined}>
-                            {articleStatusText}
-                        </Tag>
-                        {state.article.recommended && (
-                            <Tag
-                                className="article-edit-recommended"
-                                color="gold"
-                                variant="filled"
-                                title={getRes().articleEdit.recommended}
-                                icon={<StarIcon selected label={getRes().articleEdit.recommended} />}
-                            >
-                                {getRes().articleEdit.recommended}
-                            </Tag>
-                        )}
-                        {state.contentSource !== "server" && (
-                            <Tag color={contentSourceColor} variant="filled">
-                                {contentSourceText}
-                            </Tag>
-                        )}
-                    </div>
-                </div>
-                <div className="article-edit-controls">
-                    {categorySelect}
-                    <div className="article-edit-actions">
-                        <ArticleEditSettingButton
-                            aliasRef={aliasRef}
-                            aliasInputKey={`${articleVersion}-${aliasInputRevision}`}
-                            initDigest={dataDigest ? dataDigest : ""}
-                            digestRef={digestRef}
-                            article={state.article}
-                            saving={saving}
-                            tags={state.tags}
-                            containerRef={editCardRef}
-                            open={settingsOpen}
-                            onOpenChange={onSettingsOpenChange}
-                            handleValuesChange={onValuesChange}
-                            coverAspectRatio={state.articleCoverAspectRatio}
-                        />
-                        <ArticleEditActionBar
-                            getContainer={getContainer}
-                            offline={offline}
-                            draftAiPending={draftAiPending}
-                            writingAssistant={writingAssistant}
-                            shortcutsDisabled={shortcutsDisabled}
-                            fullScreen={fullScreen}
-                            data={state}
-                            onPreview={onPreview}
-                            onOpenSettings={() => onSettingsOpenChange(true)}
-                            onOpenVersionHistory={() => onVersionOpenChange(true)}
-                            canOpenVersionHistory={Boolean(state.article.logId)}
-                            onSubmit={onSubmit}
-                            onRequestPublish={onRequestPublish}
-                            aiDrawerOpen={articleAssistantOpen}
-                            onAiDrawerOpenChange={onArticleAssistantOpenChange}
-                            aiDrawerWidth={aiDrawerWidth}
-                            aiStateCache={aiStateCache}
-                            onAiDrawerSizeChange={onAiDrawerSizeChange}
-                        />
-                        <ArticleEditMoreActions
-                            fullScreen={fullScreen}
-                            offline={offline}
-                            article={state.article}
-                            contentConflict={Boolean(state.contentConflict)}
-                            typeOptions={state.typeOptions}
-                            logId={state.article.logId}
-                            socialPreview={state.article.socialPreview}
-                            currentVersion={state.article.version}
-                            axiosInstance={axiosInstance}
-                            containerRef={editCardRef}
-                            getFullScreenElement={getFullScreenElement}
-                            stateCacheKey={stateCacheKey}
-                            versionDrawerOpen={versionDrawerOpen}
-                            onPreview={onPreview}
-                            onRollback={onRollback}
-                            onVersionOpenChange={onVersionOpenChange}
-                            onInsertMarkdownFromAsset={onInsertMarkdownFromAsset}
-                            onInsertImages={onInsertImages}
-                            getCurrentMarkdown={getCurrentMarkdown}
-                            onJumpToHeading={onJumpToHeading}
-                            onSuggestLinks={onSuggestLinks}
-                            onOfflineCopy={onOfflineCopy}
-                            onCompareStyle={onCompareStyle}
-                            onImportMarkdown={onImportMarkdown}
-                            importMarkdownIntent={importMarkdownIntent}
-                            onExitFullScreen={onExitFullScreen}
-                            onFullScreen={onFullScreen}
-                        />
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+    return <ArticleEditHeading
+        title={(
+            <label title={getRes().articleEdit.titleLimit}>
+            <span className="article-edit-title-label">{getRes().articleEdit.titleLimit}</span>
+            <BaseInput
+                ref={titleRef}
+                maxLength={100}
+                variant="borderless"
+                size="large"
+                key={`${articleVersion}-${titleInputRevision}`}
+                placeholder={getRes().articleEdit.inputTitle}
+                defaultValue={state.article.title || undefined}
+                onChange={(title) => onValuesChange({ title })}
+            />
+            </label>
+        )}
+        status={<>
+            <Tag variant="filled" icon={state.article.privacy ? <LockIcon /> : undefined}>
+                {articleStatusText}
+            </Tag>
+            {state.article.recommended && (
+                <Tag
+                    className="article-edit-recommended"
+                    color="gold"
+                    variant="filled"
+                    title={getRes().articleEdit.recommended}
+                    icon={<StarIcon selected label={getRes().articleEdit.recommended} />}
+                >
+                    {getRes().articleEdit.recommended}
+                </Tag>
+            )}
+            {state.contentSource !== "server" && (
+                <Tag color={contentSourceColor} variant="filled">
+                    {contentSourceText}
+                </Tag>
+            )}
+        </>}
+        category={categorySelect}
+        actions={<>
+            <ArticleEditSettingButton
+                aliasRef={aliasRef}
+                aliasInputKey={`${articleVersion}-${aliasInputRevision}`}
+                initDigest={dataDigest ? dataDigest : ""}
+                digestRef={digestRef}
+                article={state.article}
+                saving={saving}
+                tags={state.tags}
+                containerRef={editCardRef}
+                open={settingsOpen}
+                onOpenChange={onSettingsOpenChange}
+                handleValuesChange={onValuesChange}
+                coverAspectRatio={state.articleCoverAspectRatio}
+            />
+            <ArticleEditActionBar
+                getContainer={getContainer}
+                offline={offline}
+                draftAiPending={draftAiPending}
+                writingAssistant={writingAssistant}
+                shortcutsDisabled={shortcutsDisabled}
+                fullScreen={fullScreen}
+                data={state}
+                onPreview={onPreview}
+                onOpenSettings={() => onSettingsOpenChange(true)}
+                onOpenVersionHistory={() => onVersionOpenChange(true)}
+                canOpenVersionHistory={Boolean(state.article.logId)}
+                onSubmit={onSubmit}
+                onRequestPublish={onRequestPublish}
+                aiDrawerOpen={articleAssistantOpen}
+                onAiDrawerOpenChange={onArticleAssistantOpenChange}
+                aiDrawerWidth={aiDrawerWidth}
+                aiStateCache={aiStateCache}
+                onAiDrawerSizeChange={onAiDrawerSizeChange}
+            />
+            <ArticleEditMoreActions
+                fullScreen={fullScreen}
+                offline={offline}
+                article={state.article}
+                contentConflict={Boolean(state.contentConflict)}
+                typeOptions={state.typeOptions}
+                logId={state.article.logId}
+                socialPreview={state.article.socialPreview}
+                currentVersion={state.article.version}
+                axiosInstance={axiosInstance}
+                containerRef={editCardRef}
+                getFullScreenElement={getFullScreenElement}
+                stateCacheKey={stateCacheKey}
+                versionDrawerOpen={versionDrawerOpen}
+                onPreview={onPreview}
+                onRollback={onRollback}
+                onVersionOpenChange={onVersionOpenChange}
+                onInsertMarkdownFromAsset={onInsertMarkdownFromAsset}
+                onInsertImages={onInsertImages}
+                getCurrentMarkdown={getCurrentMarkdown}
+                onJumpToHeading={onJumpToHeading}
+                onSuggestLinks={onSuggestLinks}
+                onOfflineCopy={onOfflineCopy}
+                onCompareStyle={onCompareStyle}
+                onImportMarkdown={onImportMarkdown}
+                importMarkdownIntent={importMarkdownIntent}
+                onExitFullScreen={onExitFullScreen}
+                onFullScreen={onFullScreen}
+                onEncrypt={onEncrypt}
+                encryptDisabled={saving || draftAiPending || !hasAction(state.article.logId ? "article.update" : "article.create")}
+            />
+        </>}
+    />;
 };
 
 export default ArticleEditHeader;

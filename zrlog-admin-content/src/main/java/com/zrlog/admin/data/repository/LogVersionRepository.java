@@ -122,6 +122,42 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
                 "EXISTS (SELECT 1 FROM log WHERE logId=? AND version=?)";
 
         /**
+         * The caller holds the existing article write lock. Remove old plaintext history first,
+         * then confirm an empty history and advance the version with one compare-and-set update. No
+         * plaintext reverse patch is written. Failed cleanup leaves the article unconverted; on a
+         * nontransactional source a retry may continue the completed purge steps.
+         */
+        public boolean encryptWithoutHistory(
+                Log values, List<String> fields, int logId, int version, int ownerId)
+                throws SQLException {
+            history.deleteWhere(
+                    "log_id=? AND EXISTS (SELECT 1 FROM log WHERE logId=? AND version=? AND userId=?)",
+                    logId,
+                    logId,
+                    version,
+                    ownerId);
+            drafts.removeForEncryption(logId, version, ownerId);
+            publications.removeForEncryption(logId, version, ownerId);
+            String predicate =
+                    "logId=? AND version=? AND userId=?"
+                            + " AND NOT EXISTS (SELECT 1 FROM log_version WHERE log_id=?)"
+                            + " AND NOT EXISTS (SELECT 1 FROM log_draft WHERE log_id=?)"
+                            + " AND NOT EXISTS (SELECT 1 FROM log_publication WHERE log_id=? AND state<>'removed')";
+            var params =
+                    new ArrayList<Object>(
+                            Arrays.asList(logId, version, ownerId, logId, logId, logId));
+            if (visibility != null) {
+                predicate += OWNS_VISIBILITY;
+                params.addAll(
+                        List.of(
+                                CacheService.ARTICLE_VISIBILITY_KEY,
+                                visibility.getValue(),
+                                visibility.getRemark()));
+            }
+            return articles.updateWhere(values, fields, predicate, params.toArray()) == 1;
+        }
+
+        /**
          * With single-statement WebAPI, advancing the article version commits the prepared patch.
          */
         public boolean publishWithHistory(

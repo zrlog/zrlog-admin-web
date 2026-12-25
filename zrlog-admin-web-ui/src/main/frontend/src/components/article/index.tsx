@@ -409,7 +409,7 @@ const Index = ({ data, offline, updateCache }: AdminCommonProps<ArticlePageDataS
                 actionColumnWidth={148}
                 editBtnRender={(id, record) => (
                     <>
-                        <ArticlePreviewAction article={record} />
+                        <ArticlePreviewAction article={record} offline={offline} />
                         {hasAction("article.pin") && (
                             <Tooltip
                                 title={

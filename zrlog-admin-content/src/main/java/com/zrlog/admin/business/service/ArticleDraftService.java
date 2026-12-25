@@ -3,6 +3,8 @@ package com.zrlog.admin.business.service;
 import com.google.gson.Gson;
 import com.zrlog.admin.business.audit.AdminAuditContext;
 import com.zrlog.admin.business.content.ArticlePublicationScheduler;
+import com.zrlog.admin.business.exception.AdminErrorCode;
+import com.zrlog.admin.business.exception.EncryptedArticleException;
 import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.exception.UpdateArticleExpireException;
 import com.zrlog.admin.business.rest.request.DiscardArticleDraftRequest;
@@ -86,7 +88,8 @@ public final class ArticleDraftService {
             throw new ArgsException("draftId/draftVersion");
         }
         body.doValid();
-        if (EncryptedArticle.requested(body)) throw new ArgsException("encryptedArticle");
+        if (EncryptedArticle.requested(body))
+            throw new EncryptedArticleException(AdminErrorCode.ARTICLE_ENCRYPTED_DRAFT);
         var lock = articles.lockForWrite(logId);
         try {
             Log row = editable(actor, logId);
