@@ -147,6 +147,8 @@
     padding-block: 24px;
 }
 .management-table .ant-table {
+    /* Keep fixed columns below the sticky admin header. */
+    isolation: isolate;
     overflow: hidden;
 }
 .management-table .ant-table-thead > tr > th.ant-table-cell {
