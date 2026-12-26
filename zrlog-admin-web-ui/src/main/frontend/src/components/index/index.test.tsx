@@ -89,10 +89,7 @@ describe("dashboard", () => {
     const render = (data: IndexData, key = "initial") => {
         act(() => {
             root.render(
-                <MemoryRouter
-                    initialEntries={["/index"]}
-                    future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
-                >
+                <MemoryRouter initialEntries={["/index"]}>
                     <Index key={key} data={data} offline={false} offlineData={false} updateCache={updateCache} />
                 </MemoryRouter>
             );

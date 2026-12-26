@@ -2,11 +2,12 @@ module.exports = {
     devServer: require("./dev-server-config.cjs"),
     jest: {
         configure: (jestConfig) => {
-            // CRA's Jest resolver predates the package exports used by Ant Design 6.
+            // CRA's Jest resolver predates the package exports used by Ant Design 6 and React Router 7.
             jestConfig.moduleNameMapper = {
                 ...jestConfig.moduleNameMapper,
                 '^@rc-component/picker/(locale|generate)/(.*)$': '<rootDir>/node_modules/@rc-component/picker/lib/$1/$2',
                 '^@ant-design/colors/es/(.*)$': '<rootDir>/node_modules/@ant-design/colors/lib/$1',
+                '^react-router/dom$': '<rootDir>/node_modules/react-router/dist/development/dom-export.js',
                 '^marked$': '<rootDir>/node_modules/marked/lib/marked.umd.js',
             };
             return jestConfig;

@@ -26,7 +26,7 @@ export default function ArticleImageModal({ selection, viewRef, containerRef, cl
     const [compress, setCompress] = useState(false);
     const [progress, setProgress] = useState<number>();
     const [error, setError] = useState("");
-    const [preview, setPreview] = useState("");
+    const [preview, setPreview] = useState<URL>();
     const uploaded = useRef<string[]>([]);
     const request = useRef<AbortController>();
     const pending = progress !== undefined;
@@ -34,7 +34,7 @@ export default function ArticleImageModal({ selection, viewRef, containerRef, cl
 
     useLayoutEffect(() => {
         const url = URL.createObjectURL(files[0]);
-        setPreview(url);
+        setPreview(new URL(url));
         return () => {
             request.current?.abort();
             URL.revokeObjectURL(url);
@@ -88,9 +88,9 @@ export default function ArticleImageModal({ selection, viewRef, containerRef, cl
             cancelText={getRes().common.cancel}
         >
             <Space direction="vertical" style={{ width: "100%" }}>
-                {preview && (
+                {preview?.protocol === "blob:" && preview.origin === window.location.origin && (
                     <img
-                        src={preview}
+                        src={preview.href}
                         alt={files[0].name}
                         style={{ width: "100%", maxHeight: "32dvh", objectFit: "contain" }}
                     />

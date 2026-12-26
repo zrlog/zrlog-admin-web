@@ -77,7 +77,7 @@ describe("dashboard appearance initialization", () => {
         await act(async () =>
             root.render(
                 <SsData>
-                    <MemoryRouter future={{v7_relativeSplatPath: true, v7_startTransition: true}}>
+                    <MemoryRouter>
                         <Suspense fallback={null}>
                             <Harness initiallyOffline={offline}/>
                         </Suspense>

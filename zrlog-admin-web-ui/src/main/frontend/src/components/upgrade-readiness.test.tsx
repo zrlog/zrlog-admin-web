@@ -142,7 +142,6 @@ describe("UpgradeReadiness", () => {
                 <MemoryRouter
                     basename={basename}
                     initialEntries={[basename === "/" ? "/upgrade" : basename + "/upgrade"]}
-                    future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
                 >
                     <UpgradeReadiness data={data} {...props} />
                     <Location />

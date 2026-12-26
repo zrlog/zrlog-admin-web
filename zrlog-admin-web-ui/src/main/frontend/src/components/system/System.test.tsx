@@ -170,7 +170,7 @@ afterEach(() => {
 const renderSystem = async (value = data, offline = false) => {
     await act(async () =>
         root.render(
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <System data={value} offline={offline} />
             </MemoryRouter>
         )
@@ -267,10 +267,7 @@ test.each([
         };
         await act(async () =>
             root.render(
-                <MemoryRouter
-                    initialEntries={["/blog/admin/system", `/blog/admin/website/${page}${suffix}?value=a%2Bb#build`]}
-                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-                >
+                <MemoryRouter initialEntries={["/blog/admin/system", `/blog/admin/website/${page}${suffix}?value=a%2Bb#build`]}>
                     <Location />
                     <Routes>
                         <Route
@@ -302,7 +299,7 @@ test("navigation respects system and site permissions and selects the current pa
     mockLang = "zh_CN";
     await act(async () =>
         root.render(
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <AdminSettingsLayout activeKey="proxy">代理表单</AdminSettingsLayout>
             </MemoryRouter>
         )
@@ -412,10 +409,7 @@ test.each([
     };
     await act(async () =>
         root.render(
-            <MemoryRouter
-                initialEntries={[`/blog/admin/system${suffix}`]}
-                future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-            >
+            <MemoryRouter initialEntries={[`/blog/admin/system${suffix}`]}>
                 <Pages />
             </MemoryRouter>
         )
@@ -496,7 +490,7 @@ test("build details keep a permitted return path for accounts without system acc
     mockManage = false;
     await act(async () =>
         root.render(
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <Version data={versionData} />
             </MemoryRouter>
         )
@@ -520,7 +514,7 @@ test("build details render markdown once per document and ignore replaced docume
     const renderVersion = async (value: typeof versionData) => {
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter>
                     <Version data={value} />
                 </MemoryRouter>
             )
@@ -545,10 +539,7 @@ test.each([false, true])(
     async (expanded) => {
         await act(async () =>
             root.render(
-                <MemoryRouter
-                    initialEntries={["/template-config.html"]}
-                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-                >
+                <MemoryRouter initialEntries={["/template-config.html"]}>
                     <SliderMenu expanded={expanded} />
                 </MemoryRouter>
             )
@@ -577,10 +568,7 @@ test.each([true, false])(
     async (expanded) => {
         await act(async () =>
             root.render(
-                <MemoryRouter
-                    initialEntries={["/index"]}
-                    future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-                >
+                <MemoryRouter initialEntries={["/index"]}>
                     <SidebarExpanded.Provider value={expanded}>
                         <SliderMenu expanded={expanded} />
                         <UserSettingsLayout activeKey="profile">Profile</UserSettingsLayout>
@@ -643,7 +631,7 @@ test.each([
         mockLang = "zh_CN";
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter>
                     <UserInfo data={{ userName: "Demo", key: "demo", header: "" }} offline={offline} expanded={false} />
                 </MemoryRouter>
             )
@@ -672,7 +660,6 @@ test.each([false, true])(
                     <MemoryRouter
                         key={String(from)}
                         initialEntries={[{ pathname: settings, state: { settingsReturnTo: from } }]}
-                        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
                     >
                         <AdminSettingsLayout activeKey="basic">Content</AdminSettingsLayout>
                     </MemoryRouter>
@@ -711,7 +698,7 @@ test.each([true, false])("the header save button submits only its associated for
     const save = jest.fn();
     await act(async () =>
         root.render(
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <AdminSettingsLayout activeKey="basic">
                     <form id="unrelated" />
                     <form
@@ -739,7 +726,7 @@ test("secondary navigation shares the saved sidebar state without remounting the
     const Shell = ({ user }: { user: number }) => {
         const { collapsed, toggleSidebar } = useSidebarPreference("/blog/", user);
         return (
-            <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <MemoryRouter>
                 <button id="toggle" onClick={toggleSidebar} />
                 <SidebarExpanded.Provider value={!collapsed}>
                     <AdminSettingsLayout activeKey="basic">
@@ -785,7 +772,7 @@ test("independent actions stay in the top bar when save and undo appear", async 
     const show = (dirty: boolean) =>
         act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter>
                     <SettingsHeader.Provider value={title}>
                         <SettingsSaveTarget.Provider value={saveTarget}>
                             <AdminSettingsLayout activeKey="basic" title="Site details">

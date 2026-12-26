@@ -173,7 +173,7 @@ describe("upgrade readiness actions", () => {
         props = { ...props, ...changes };
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter>
                     <Upgrade {...props} />
                 </MemoryRouter>
             )
@@ -464,7 +464,7 @@ describe("Docker upgrade interaction and recovery", () => {
     const render = async (changes: Partial<UpgradeProps> = {}) => {
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter>
                     <Upgrade data={page()} offline={false} offlineData={false} {...changes} />
                 </MemoryRouter>
             )
@@ -782,7 +782,7 @@ describe.each([false, true])("shared online upgrade lifecycle (Docker=%s)", (doc
         };
         await act(async () =>
             root.render(
-                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <MemoryRouter>
                     <Upgrade data={data} offline={false} offlineData={false} />
                 </MemoryRouter>
             )

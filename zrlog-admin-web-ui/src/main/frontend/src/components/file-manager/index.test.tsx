@@ -67,10 +67,7 @@ test.each([true, false])("folders navigate directly and files open details on de
     jest.spyOn(Grid, "useBreakpoint").mockReturnValue({ sm: desktop, md: desktop, xl: desktop });
     await act(async () =>
         root.render(
-            <MemoryRouter
-                initialEntries={["/file-manager?view=grid"]}
-                future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
-            >
+            <MemoryRouter initialEntries={["/file-manager?view=grid"]}>
                 <Location />
                 <FileManager data={{ shortcuts: [folder], entries: [folder, file] }} />
             </MemoryRouter>
