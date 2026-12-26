@@ -207,6 +207,37 @@ test("system information shows live readings, environment and resource details o
     expect(container.querySelector('nav a[href="/blog/admin/system/version"]')).toBeNull();
 });
 
+test.each([
+    { dockerMode: false, nativeImageMode: false, lang: "zh_CN", option: "-Duser.timezone=" },
+    { dockerMode: false, nativeImageMode: true, lang: "en_US", option: "-Duser.timezone=" },
+    { dockerMode: true, nativeImageMode: true, lang: "en_US", option: "TZ=" },
+])("time zone guidance matches the deployment (Docker=$dockerMode, native=$nativeImageMode)", async (mode) => {
+    mockLang = mode.lang;
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const serverZone = browserZone === "UTC" ? "Asia/Shanghai" : "UTC";
+    await renderSystem({
+        ...data,
+        dockerMode: mode.dockerMode,
+        nativeImageMode: mode.nativeImageMode,
+        serverInfos: [entry("timezone", "Time zone", serverZone)],
+    });
+    const note = container.querySelector('[role="note"]');
+    expect(note?.textContent).toContain(serverZone);
+    expect(note?.textContent).toContain(browserZone);
+    expect(note?.querySelector("details")?.open).toBe(false);
+    expect(note?.querySelector("details")?.textContent).toContain(mode.option + browserZone);
+    expect(note?.textContent?.includes("-jar")).toBe(!mode.dockerMode && !mode.nativeImageMode);
+});
+
+test("time zone guidance stays hidden for matching or unavailable time zones", async () => {
+    const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    for (const zone of [localZone, "Unknown/Zone", ""]) {
+        await renderSystem({ ...data, serverInfos: [entry("timezone", "Time zone", zone)] });
+        expect(container.querySelector('[role="note"]')).toBeNull();
+        expect(container.textContent).toContain(zone);
+    }
+});
+
 test("developer tools appear only while server development mode is enabled", async () => {
     await renderSystem();
     expect(container.querySelector('a[href="/blog/admin/dev"]')).toBeNull();

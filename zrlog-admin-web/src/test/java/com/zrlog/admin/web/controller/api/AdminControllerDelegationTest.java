@@ -1326,6 +1326,59 @@ public class AdminControllerDelegationTest {
     }
 
     @Test
+    public void upgradeCheckAndNoticeShareThePublicationInstant() throws Exception {
+        try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
+            applicationConfig = db.config();
+            setAdminToken();
+            var notices = ApplicationServicesFixture.upgradeNotices(db.config());
+            var version = new Version();
+            version.setBuildId("future-build");
+            version.setVersion("99.0.0");
+            version.setReleaseDate("2099-01-01 08:15");
+            long publishedAt = java.time.Instant.parse("2099-01-01T00:15:31.123Z").toEpochMilli();
+            version.setBuildDate(new java.util.Date(publishedAt));
+            var plugin =
+                    new UpdateVersionInfoPlugin(
+                            notices,
+                            () -> "zh_CN",
+                            null,
+                            ApplicationServicesFixture.websiteKv(db.dataSource())) {
+                        @Override
+                        public Version getLastVersion(boolean fetch) {
+                            if (fetch) notices.sync(version);
+                            return version;
+                        }
+                    };
+            var controller =
+                    new UpgradeController(
+                            ApplicationServicesFixture.upgrades(db.config()),
+                            () -> plugin,
+                            new AdminPageDataFactory(
+                                    ApplicationServicesFixture.site(db.config()),
+                                    ApplicationServicesFixture.buildId(db.resources()),
+                                    ApplicationServicesFixture.messages(db.dataSource())),
+                            ApplicationServicesFixture.audit(db.dataSource()),
+                            ApplicationServicesFixture.operations(db.dataSource()),
+                            AccountServicesFixture.component(db.dataSource()).requestIdentity(),
+                            upgradeExecutions(db));
+            setControllerRequest(
+                    controller,
+                    request(HttpMethod.GET, "/api/admin/upgrade", Map.of(), Map.of(), null));
+            var check = controller.index().getData();
+            assertEquals(Long.valueOf(publishedAt), check.getPublishedAt());
+            assertNotNull(check.getCheckedAt());
+            assertEquals("2099-01-01 08:15", check.getVersion().getReleaseDate());
+
+            setControllerRequest(
+                    controller,
+                    request(HttpMethod.GET, "/api/admin/upgrade/notice", Map.of(), Map.of(), null));
+            var notice = controller.notice().getData();
+            assertEquals(check.getPublishedAt(), notice.getPublishedAt());
+            assertNull(notice.getCheckedAt());
+        }
+    }
+
+    @Test
     public void shouldCheckAndExecuteNoChangeUpgradeThroughRealWebsiteState() throws Exception {
         try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
             applicationConfig = db.config();

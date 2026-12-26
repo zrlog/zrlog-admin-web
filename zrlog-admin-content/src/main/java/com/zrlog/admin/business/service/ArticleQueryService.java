@@ -34,6 +34,7 @@ import jakarta.inject.Singleton;
 import java.sql.SQLException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -254,9 +255,7 @@ public class ArticleQueryService {
     }
 
     private Map<String, Long> getRecentArticleActivityData() throws SQLException {
-        Calendar calendar = Calendar.getInstance();
-        calendar.add(Calendar.YEAR, -1);
-        calendar.set(Calendar.DAY_OF_MONTH, 1);
+        LocalDate today = LocalDate.now();
         List<ArticleBasicDTO> rows =
                 this.logProvider
                         .get()
@@ -265,9 +264,11 @@ public class ArticleQueryService {
                                         + AdminLogRepository.TABLE_NAME
                                         + " where releaseTime >= ? order by releaseTime desc",
                                 ArticleBasicDTO.class,
-                                ResultValueConvertUtils.formatDate(
-                                        calendar.getTime(), "yyyy-MM-dd"));
+                                today.minusYears(1).withDayOfMonth(1).toString());
         Map<String, Long> archives = new LinkedHashMap<>();
+        // The first day anchors the chart to the server calendar even when no articles were posted
+        // today.
+        archives.put(today.toString(), 0L);
         for (ArticleBasicDTO row : rows) {
             Object value = row.getReleaseTime();
             if (Objects.isNull(value)) {

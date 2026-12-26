@@ -97,8 +97,8 @@ const Upgrade: FunctionComponent<UpgradeProps> = ({ data: initialData, offline, 
     const [data, setData] = useState(initialData);
     const [refreshing, setRefreshing] = useState(false);
     const [refreshError, setRefreshError] = useState<string>();
-    const [checkedAt, setCheckedAt] = useState<number>();
-    const awaitingPageData = offlineData && checkedAt === undefined;
+    const [hasRefreshed, setHasRefreshed] = useState(false);
+    const awaitingPageData = offlineData && !hasRefreshed;
     const { modal } = useUiApp();
 
     const [messageApi, contextHolder] = useUiMessage({ maxCount: 3 });
@@ -110,7 +110,7 @@ const Upgrade: FunctionComponent<UpgradeProps> = ({ data: initialData, offline, 
         setRetryReviewed(false);
         setRefreshing(false);
         setRefreshError(undefined);
-        setCheckedAt(undefined);
+        setHasRefreshed(false);
         readinessRefreshing.current = false;
         return () => {
             readinessRequest.current += 1;
@@ -146,7 +146,7 @@ const Upgrade: FunctionComponent<UpgradeProps> = ({ data: initialData, offline, 
                 return;
             }
             setData(response.data);
-            setCheckedAt(Date.now());
+            setHasRefreshed(true);
         } catch (error) {
             if (request === readinessRequest.current) {
                 setRefreshError(getErrorMessage(error, getRes().upgrade.maintenance.refreshFailed));
@@ -923,7 +923,7 @@ const Upgrade: FunctionComponent<UpgradeProps> = ({ data: initialData, offline, 
                                     refreshing={refreshing}
                                     refreshDisabled={offline || upgradeStarting.current}
                                     refreshError={refreshError}
-                                    checkedAt={checkedAt}
+                                    checkedAt={data.checkedAt}
                                 />
                                 <Alert
                                     id={riskDescriptionId}

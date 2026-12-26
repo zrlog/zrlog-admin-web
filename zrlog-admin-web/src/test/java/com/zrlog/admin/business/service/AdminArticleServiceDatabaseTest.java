@@ -24,6 +24,7 @@ import com.zrlog.common.exception.ArgsException;
 import com.zrlog.common.vo.AdminTokenVO;
 import com.zrlog.data.repository.LogRepository;
 import java.lang.reflect.Proxy;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -568,6 +569,11 @@ public class AdminArticleServiceDatabaseTest {
     public void shouldBuildRecentArticleActivityDataFromRealReleaseTimes() throws Exception {
         try (InMemoryZrLogDatabase ignored = InMemoryZrLogDatabase.open()) {
             ignored.loadAdminWebModules();
+            ArticleQueryService queries = ignored.component(ContentComponent.class).queries();
+            List<ArticleActivityData> empty = queries.activityDataList(DIRECT_EXECUTOR).get();
+            assertEquals(LocalDate.now().toString(), empty.get(0).getDate());
+            assertEquals(Long.valueOf(0L), empty.get(0).getCount());
+
             AdminArticleService service = ignored.component(ContentComponent.class).articles();
             service.create(
                     AccountServicesFixture.component(ignored.dataSource())
@@ -581,14 +587,11 @@ public class AdminArticleServiceDatabaseTest {
                     article("Activity Two", "activity-two"));
 
             List<ArticleActivityData> activityData =
-                    ignored.component(ContentComponent.class)
-                            .queries()
-                            .activityDataList(DIRECT_EXECUTOR)
-                            .get();
+                    queries.activityDataList(DIRECT_EXECUTOR).get();
 
             assertEquals(1, activityData.size());
             assertEquals(Long.valueOf(2L), activityData.get(0).getCount());
-            assertNotNull(activityData.get(0).getDate());
+            assertEquals(LocalDate.now().toString(), activityData.get(0).getDate());
         }
     }
 

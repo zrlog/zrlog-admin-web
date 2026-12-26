@@ -10,6 +10,8 @@ import com.zrlog.admin.support.InMemoryZrLogDatabase;
 import com.zrlog.admin.support.RuntimeInfoFixture;
 import com.zrlog.common.cache.dto.TagDTO;
 import com.zrlog.test.support.TestLogCapture;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.concurrent.Executor;
 import java.util.logging.Level;
 import org.junit.Test;
@@ -63,6 +65,30 @@ public class AdminStatisticsServiceDatabaseTest {
         tag.setText(text);
         tag.setCount(count);
         return tag;
+    }
+
+    @Test
+    public void recentContentResolvesLocalTimesOnTheServer() throws Exception {
+        try (InMemoryZrLogDatabase db = InMemoryZrLogDatabase.open()) {
+            insertArticle(db, 1, "Published", false, false, 3);
+            db.execute("update log set last_update_date = '2025-01-01 00:15:00' where logId=1");
+            insertComment(db, 1, "'2025-01-01 00:15:00'");
+            AdminStatisticsService service =
+                    new AdminStatisticsService(
+                            db.unitCacheService(),
+                            RuntimeInfoFixture.from(db.config()),
+                            ApplicationServicesFixture.audit(db.dataSource()),
+                            () -> new AdminLogRepository(db.dataSource()),
+                            () -> new AdminCommentRepository(db.dataSource()));
+
+            String expected =
+                    LocalDateTime.of(2025, 1, 1, 0, 15)
+                            .atZone(ZoneId.systemDefault())
+                            .toInstant()
+                            .toString();
+            assertEquals(expected, service.recentArticles().get(0).updated);
+            assertEquals(expected, service.recentComments().get(0).posted);
+        }
     }
 
     @Test

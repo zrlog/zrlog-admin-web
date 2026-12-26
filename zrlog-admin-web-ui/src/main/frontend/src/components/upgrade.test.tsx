@@ -141,6 +141,7 @@ const initialData = (): UpgradeData => ({
 });
 const refreshedData = (): UpgradeData => ({
     ...initialData(),
+    checkedAt: 1788829200000,
     version: { ...initialData().version!, buildId: "new" },
     backupProtection: { ...initialData().backupProtection!, status: "READY", ready: true },
 });
@@ -298,7 +299,7 @@ describe("upgrade readiness actions", () => {
     it("refreshes evidence without upgrading and requires renewed risk acceptance", async () => {
         const pending = deferred();
         mockGet.mockReturnValue(pending.promise);
-        jest.spyOn(Date, "now").mockReturnValue(1788829200000);
+        jest.spyOn(Date, "now").mockReturnValue(1788832800000);
         await render();
         expect(container.querySelector("[data-checked-at]")).toBeNull();
         await click(checkbox());

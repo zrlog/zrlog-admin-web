@@ -1,5 +1,6 @@
 package com.zrlog.admin.business.service;
 
+import com.hibegin.common.dao.ResultValueConvertUtils;
 import com.hibegin.common.util.LoggerUtil;
 import com.zrlog.admin.business.rest.response.StatisticsInfoResponse;
 import com.zrlog.admin.data.dto.ArticleCounts;
@@ -19,6 +20,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -124,11 +126,26 @@ public class AdminStatisticsService {
     }
 
     List<DashboardArticle> recentArticles() throws SQLException {
-        return logProvider.get().recentForDashboard();
+        List<DashboardArticle> articles = logProvider.get().recentForDashboard();
+        articles.forEach(article -> article.updated = dashboardTime(article.updated));
+        return articles;
     }
 
     List<DashboardComment> recentComments() throws SQLException {
-        return commentProvider.get().recentForDashboard();
+        List<DashboardComment> comments = commentProvider.get().recentForDashboard();
+        comments.forEach(comment -> comment.posted = dashboardTime(comment.posted));
+        return comments;
+    }
+
+    private static String dashboardTime(String value) {
+        // Resolve legacy local times on the server before the browser computes relative times.
+        try {
+            Long millis = ResultValueConvertUtils.parseDate(value);
+            return millis == null ? null : Instant.ofEpochMilli(millis).toString();
+        } catch (RuntimeException invalidDate) {
+            // Keep the rest of the card visible if a historical date is unreadable.
+            return null;
+        }
     }
 
     void fillCommentTrends(StatisticsInfoResponse statistics) throws SQLException {

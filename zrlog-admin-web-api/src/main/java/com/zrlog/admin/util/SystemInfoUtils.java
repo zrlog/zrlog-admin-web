@@ -9,6 +9,7 @@ import com.zrlog.util.ZrLogUtil;
 import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Properties;
@@ -69,6 +70,7 @@ public class SystemInfoUtils {
     private Properties getSystemProp() {
         Properties systemProp = new Properties();
         systemProp.putAll(System.getProperties());
+        systemProp.setProperty("user.timezone", ZoneId.systemDefault().getId());
         systemProp.setProperty("zrlog.runtime.path", PathUtil.getRootPath());
         systemProp.setProperty(
                 "server.info",
