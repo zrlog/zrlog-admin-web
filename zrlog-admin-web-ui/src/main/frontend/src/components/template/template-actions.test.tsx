@@ -7,16 +7,27 @@ import ThemePreview from "../articleEdit/theme-preview";
 import { PreviewFrame } from "../preview-frame";
 import HomepagePreview from "./homepage-preview";
 import TemplateActions from "./template-actions";
+import TemplateConfigDialog from "./template-config-dialog";
 import type { TemplateEntry } from "./template-model";
 
 const mockPost = jest.fn<Promise<{ data: { error: number; data?: string | null; message?: string } }>, any[]>();
 const mockError = jest.fn();
 const update = jest.fn();
-jest.mock("../../base/AppBase", () => ({ useAxiosBaseInstance: () => ({ post: mockPost }) }));
+let mockDesktop = true;
+const mockClient = {
+    post: mockPost,
+    get: async () => ({
+        data: { data: { template: template.template, config: { title: { type: "text", value: "Test" } } } },
+    }),
+};
+jest.mock("../../base/AppBase", () => ({ useAxiosBaseInstance: () => mockClient }));
+jest.mock("antd-style", () => ({ useTheme: () => ({}) }));
+jest.mock("./template-config-form", () => () => null);
 jest.mock("../../utils/sse-utils", () => ({}));
 jest.mock("../../utils/application-server-url", () => ({ resolveApplicationServerUrl: () => "/blog/" }));
 jest.mock("../../utils/constants", () => ({
     getRes: () => ({
+        common: { close: "Cancel", save: "Save" },
         websiteTemplate: { actions: { preview: "Preview", apply: "Apply", config: "Configure" } },
         templateConfig: { preview: "Home", previewFailed: "Unavailable", retry: "Retry" },
         articleEdit: {
@@ -27,16 +38,20 @@ jest.mock("../../utils/constants", () => ({
 jest.mock("@zrlog/ui/feedback", () => ({ useUiMessage: () => [{ error: mockError }, null] }));
 jest.mock("@zrlog/ui/antd/Popconfirm", () => () => null);
 jest.mock("antd", () => ({
-    Grid: { useBreakpoint: () => ({ md: true }) },
+    Grid: { useBreakpoint: () => ({ sm: mockDesktop, md: mockDesktop }) },
     theme: { useToken: () => ({ token: {} }) },
     Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
     Space: ({ children }: any) => children,
     Tooltip: ({ children }: any) => children,
-    Modal: ({ children, onCancel }: any) => (
-        <div>
-            {children}
-            <button onClick={onCancel}>Close</button>
-        </div>
+    Drawer: ({ footer }: any) => <aside>{footer}</aside>,
+    Modal: Object.assign(
+        ({ children, onCancel, footer }: any) => (
+            <div>
+                {children}
+                {footer || <button onClick={onCancel}>Close</button>}
+            </div>
+        ),
+        { useModal: () => [{}, null] }
     ),
     Alert: ({ action, title }: any) => action || title,
     Segmented: ({ onChange }: any) => <button onClick={() => onChange(390)}>Mobile</button>,
@@ -63,6 +78,7 @@ const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boole
 const originalObserver = globalThis.ResizeObserver;
 beforeEach(async () => {
     env.IS_REACT_ACT_ENVIRONMENT = true;
+    mockDesktop = true;
     jest.clearAllMocks();
     jest.spyOn(window, "open").mockReturnValue(null);
     globalThis.ResizeObserver = class {
@@ -116,6 +132,41 @@ const deferPreview = () => {
     mockPost.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     return async (html: string) => act(async () => finish({ data: { error: 0, data: html } }));
 };
+
+it("fits the iframe to its host rather than the intrinsic desktop width", async () => {
+    jest.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(640);
+    await act(async () => root.render(<PreviewFrame html="Article" width={1280} />));
+    const frame = host.querySelector("iframe")!;
+    expect(frame.parentElement!.style.width).toBe("100%");
+    expect(frame.style.width).toBe("1280px");
+    expect(frame.style.transform).toBe("scale(0.5)");
+});
+
+it.each([true, false])("keeps the same preview when crossing the configuration breakpoint from desktop=%s", async (desktop) => {
+    const render = async (wide: boolean) => {
+        mockDesktop = wide;
+        await act(async () =>
+            root.render(<TemplateConfigDialog template={template} offline={false} onClose={jest.fn()} />)
+        );
+    };
+    await render(desktop);
+    const finish = deferPreview();
+    await click("Home");
+    await render(!desktop);
+    expect(mockPost.mock.calls[0][2].signal.aborted).toBe(false);
+    await finish(stylesheet);
+    const frame = host.querySelector("iframe")!;
+    expect(frame.srcdoc).toContain(stylesheet);
+    await click("Mobile");
+    await render(desktop);
+    await render(!desktop);
+    expect(host.querySelector("iframe")).toBe(frame);
+    expect(frame.style.width).toBe("390px");
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    await click("Close");
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(!!host.querySelector("aside")).toBe(desktop);
+});
 
 it("discards superseded article previews and keeps the current stylesheet when resizing", async () => {
     const finish = deferPreview();
