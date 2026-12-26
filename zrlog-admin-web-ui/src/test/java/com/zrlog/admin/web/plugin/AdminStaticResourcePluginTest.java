@@ -4,13 +4,46 @@ import static org.junit.Assert.*;
 
 import com.hibegin.http.server.ApplicationContext;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
+import com.zrlog.admin.web.AdminUiWebSetup;
 import com.zrlog.business.plugin.StaticSiteRenderer;
 import com.zrlog.business.plugin.type.StaticSiteType;
 import com.zrlog.data.repository.WebSiteRepository;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 
 public class AdminStaticResourcePluginTest {
+
+    @Test
+    public void stopDrainsAcceptedWorkAndReleasesStaticWorkers() throws Exception {
+        try (InMemoryZrLogDatabase database = InMemoryZrLogDatabase.open()) {
+            var config = database.config();
+            config.getAllPlugins().addAll(new AdminUiWebSetup(config, "").getPlugins());
+            var plugin = config.getPlugin(AdminStaticResourcePlugin.class);
+            var executor = (ExecutorService) plugin.getExecutorService();
+            var running = new CountDownLatch(1);
+            var finish = new CountDownLatch(1);
+            try {
+                var task =
+                        executor.submit(
+                                () -> {
+                                    running.countDown();
+                                    return finish.await(5, TimeUnit.SECONDS);
+                                });
+                assertTrue(running.await(5, TimeUnit.SECONDS));
+                plugin.stop();
+                plugin.stop();
+                assertTrue(executor.isShutdown());
+                finish.countDown();
+                assertTrue(task.get(5, TimeUnit.SECONDS));
+                assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+            } finally {
+                finish.countDown();
+                executor.shutdown();
+            }
+        }
+    }
 
     @Test
     public void shouldExposeAdminStaticPluginStateWhenStaticSiteIsDisabled() throws Exception {
