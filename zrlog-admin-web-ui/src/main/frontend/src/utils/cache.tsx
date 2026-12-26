@@ -1,7 +1,7 @@
 import { isPWA } from "./env-utils";
 import { removeQueryParam } from "./helpers";
 import { cacheIgnoreReloadKeys } from "./constants";
-import * as H from "history";
+import type { Location } from "react-router";
 import { getSsDate, ssKeyStorageKey } from "../base/SsData";
 import { getAccountPage } from "./account-page-routes";
 import { isAssistantPage } from "./assistant-page-routes";
@@ -11,7 +11,7 @@ const getCacheKey = () => {
     return window.location.host + "_cache_page_data_session_" + (getSsDate().key || "anonymous");
 };
 
-export const getPageDataCacheKey = (location: H.Location) => {
+export const getPageDataCacheKey = (location: Location) => {
     return getPageDataCacheKeyByPath(location.pathname, location.search);
 };
 

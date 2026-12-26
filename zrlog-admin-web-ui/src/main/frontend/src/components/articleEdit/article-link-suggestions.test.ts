@@ -19,6 +19,15 @@ it("links the original spelling in the active paragraph and skips code and links
     expect(find("C++ 示例")[0].label).toBe("C++");
 });
 
+it("matches keyword punctuation literally and preserves the original text range", () => {
+    const text = "C++ 2x0 与 c++ 2.0";
+    const candidate = { ...source, keywords: "C++ 2.0" };
+    const [match] = suggestLinks(text, text.length, 1, [candidate], site);
+    expect(match.label).toBe("c++ 2.0");
+    expect(match.from).toBe(text.indexOf("c++"));
+    expect(match.to).toBe(text.length);
+});
+
 it("skips existing links by ID and alias across paragraphs, including static URLs", () => {
     for (const target of ["17", "sqlite", "/sub/17.html", "/sub/sqlite.html?x=1", site + "sqlite#top"]) {
         expect(find("[已引用](" + target + ")\n\n数据库")).toEqual([]);

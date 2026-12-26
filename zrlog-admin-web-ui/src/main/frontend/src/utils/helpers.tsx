@@ -1,5 +1,5 @@
 import AlertIcon from "@zrlog/ui/icons/alert";
-import * as H from "history";
+import type { Location } from "react-router";
 import React from "react";
 
 import {HookAPI} from "antd/es/modal/useModal";
@@ -88,7 +88,7 @@ export function removeQueryParam(search: string, key: string) {
     return newSearch ? (hasQuestionMark ? `?${newSearch}` : newSearch) : "";
 }
 
-export const getFullPath = (location: H.Location) => {
+export const getFullPath = (location: Location) => {
     if (location.search.length <= 0) {
         return location.pathname;
     }

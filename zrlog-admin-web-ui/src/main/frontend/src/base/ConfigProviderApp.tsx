@@ -82,13 +82,7 @@ const ConfiguredAppContent = ({ appState, basePath, onInit }: ConfiguredAppConte
             <App>
                 <StyleProvider transformers={[legacyLogicalPropertiesTransformer]}>
                     <ThemeGlobalStyle theme={appState.theme} />
-                    <BrowserRouter
-                        basename={basePath}
-                        future={{
-                            v7_relativeSplatPath: true,
-                            v7_startTransition: true,
-                        }}
-                    >
+                    <BrowserRouter basename={basePath}>
                         <Routes>
                             <Route
                                 path={"/*"}

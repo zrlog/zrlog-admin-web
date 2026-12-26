@@ -13,7 +13,7 @@ import {
     useRef,
     useState,
 } from "react";
-import { useLocation } from "react-router";
+import { Location, useLocation } from "react-router";
 import { getCsrData, getTimeInfoBySearchStr } from "../api";
 import MyLoadingComponent from "./my-loading-component";
 import {
@@ -28,7 +28,6 @@ import {
 } from "../utils/cache";
 import { deepEqualWithSpecialJSON, getFullPath, updateDocumentTitle } from "../utils/helpers";
 import { isPWA } from "../utils/env-utils";
-import * as H from "history";
 import { useAxiosBaseInstance } from "../base/AppBase";
 import { AdminCommonProps, BasicUserInfo } from "../type";
 import { getSsDate, getWindowPageBuildId } from "../base/SsData";
@@ -165,7 +164,7 @@ const AdminDashboardRouter: FunctionComponent<AdminDashboardRouterProps> = ({ of
 
     const axiosBaseInstance = useAxiosBaseInstance();
 
-    const loadData = async (currentPageDataKey: string, cacheData: any, location: H.Location, requestSeq: number) => {
+    const loadData = async (currentPageDataKey: string, cacheData: any, location: Location, requestSeq: number) => {
         const responseData = await getCsrData(
             currentPageDataKey,
             getTimeInfoBySearchStr(location.search),

@@ -151,10 +151,7 @@ describe("dashboard route request lifecycle", () => {
     const render = async (offline = false, mounted = true) => {
         await act(async () => {
             root.render(
-                <MemoryRouter
-                    initialEntries={[initialEntry]}
-                    future={{ v7_relativeSplatPath: true, v7_startTransition: true }}
-                >
+                <MemoryRouter initialEntries={[initialEntry]}>
                     <Navigation />
                     <Suspense fallback={null}>
                         {mounted && <AdminDashboardRouter offline={offline} userInfo={{} as BasicUserInfo} />}

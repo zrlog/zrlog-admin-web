@@ -34,7 +34,7 @@ it("renders built-in and both plugin panel types in the same dashboard card fram
     const root = createRoot(container);
     try {
         act(() => root.render(
-            <MemoryRouter future={{ v7_relativeSplatPath: true, v7_startTransition: true }}>
+            <MemoryRouter>
                 <BoardCard title="Quick actions">Write an article</BoardCard>
                 <PluginSurfacePanels axiosInstance={{} as AxiosInstance} panels={[
                     { id: "surface", type: "surface", sort: 1, surfaceUrl: "/surface", actionUrl: "/action",

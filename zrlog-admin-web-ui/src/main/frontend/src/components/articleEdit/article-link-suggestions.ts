@@ -84,7 +84,7 @@ export function linkMatcher(doc: string, cursor: number, current: number, base: 
             for (const value of Array.from(terms)) {
                 const term = value.trim();
                 if (term.length < 2 || term.length > 80 || !validLabel.test(term)) continue;
-                const pattern = new RegExp(term.replace(/[.+]/g, "\\$&"), "giu");
+                const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
                 let match;
                 while ((match = pattern.exec(text)) !== null) {
                     const start = match.index;
