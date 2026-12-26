@@ -30,6 +30,8 @@ export type AppState = AppCompactModeState &
 
 export type UpgradeData = {
     upgrade: boolean;
+    publishedAt?: number;
+    checkedAt?: number;
     onlineUpgradable: boolean;
     disableUpgradeReason: string;
     version?: UpgradeVersion | null;

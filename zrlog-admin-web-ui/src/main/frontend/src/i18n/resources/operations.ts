@@ -161,6 +161,14 @@ export const zhCN = {
         overview: "状态概览",
         applicationRuntime: "应用与运行环境",
         systemConfiguration: "系统配置",
+        timeZone: {
+            difference: "服务器时区为 {server}，浏览器时区为 {browser}。如果服务器时区符合预期，无需调整。",
+            howToChange: "如何调整服务器时区",
+            java: "如需与浏览器一致，在 Java 启动命令的 -jar 前添加以下参数，然后重启 ZrLog。",
+            native: "如需与浏览器一致，在 ZrLog 启动命令中添加以下参数，然后重启 ZrLog。",
+            docker: "如需与浏览器一致，为 ZrLog 容器设置以下环境变量，然后重新创建容器。",
+            history: "修改时区可能影响历史文章和评论的时间显示，不会改写原始记录。",
+        },
         resourceStatus: "资源与状态",
         loadAverage: {
             oneMinute: "1 分钟",
@@ -396,6 +404,16 @@ export const enUS: I18nShape<typeof zhCN> = {
         overview: "Status Overview",
         applicationRuntime: "Application and Runtime",
         systemConfiguration: "System Configuration",
+        timeZone: {
+            difference:
+                "The server uses {server} and your browser uses {browser}. If the server time zone is correct for your site, no change is needed.",
+            howToChange: "How to change the server time zone",
+            java: "To match your browser, add this option before -jar in the Java command and restart ZrLog.",
+            native: "To match your browser, add this option to the ZrLog startup command and restart ZrLog.",
+            docker: "To match your browser, set this environment variable on the ZrLog container and recreate it.",
+            history:
+                "Changing the time zone may affect how dates and times appear on older posts and comments. The stored values stay the same.",
+        },
         resourceStatus: "Resources and Status",
         loadAverage: {
             oneMinute: "1 min",

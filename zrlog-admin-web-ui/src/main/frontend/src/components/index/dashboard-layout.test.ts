@@ -47,6 +47,17 @@ describe("dashboard preferences", () => {
 });
 
 describe("writing activity", () => {
+    it("ends on the server's date even when there are no posts today", () => {
+        const days = generateCompleteData([
+            { date: "2025-01-01", count: 0 },
+            { date: "2024-12-31", count: 2 },
+        ]);
+        expect(days.slice(-2)).toEqual([
+            { date: "2024-12-31", count: 2 },
+            { date: "2025-01-01", count: 0 },
+        ]);
+    });
+
     it("keeps local calendar dates through leap day and fills missing dates", () => {
         const days = generateCompleteData([{ date: "2024-02-29", count: 3 }], new Date(2024, 2, 1, 0, 1));
         expect(days.slice(-3)).toEqual([

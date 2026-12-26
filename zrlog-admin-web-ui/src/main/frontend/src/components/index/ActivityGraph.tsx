@@ -11,7 +11,13 @@ const key = (date: Date) =>
     [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join(
         "-"
     );
-export const generateCompleteData = (partialData: ActivityDay[], today = new Date()): ActivityDay[] => {
+// Treat the server's calendar day as a date, without shifting it to the browser's time zone.
+const calendarDate = (day?: string) => (day ? new Date(day + "T12:00:00") : new Date());
+
+export const generateCompleteData = (
+    partialData: ActivityDay[],
+    today = calendarDate(partialData[0]?.date)
+): ActivityDay[] => {
     const start = new Date(today.getFullYear() - 1, today.getMonth(), 1);
     const counts = new Map(partialData.map((d) => [d.date, d.count]));
     const days: ActivityDay[] = [];
@@ -25,7 +31,7 @@ export default function ActivityGraph({ data }: { data: ActivityDay[] }) {
     const [months, setMonths] = useState(12);
     const r = getRes().index,
         g = r.activityGraph;
-    const today = new Date(),
+    const today = calendarDate(data[data.length - 1]?.date),
         start = new Date(today.getFullYear(), today.getMonth() - months + 1, 1);
     const days = data.filter((d) => d.date >= key(start));
     const offset = (start.getDay() + 6) % 7,

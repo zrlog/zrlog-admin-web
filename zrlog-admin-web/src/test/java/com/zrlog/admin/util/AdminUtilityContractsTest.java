@@ -13,6 +13,7 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -89,7 +90,9 @@ public class AdminUtilityContractsTest {
     @Test
     public void shouldBuildServerInfoFromRequestServerConfig() throws Exception {
         String previousRoot = PathUtil.getRootPath();
+        TimeZone previousZone = TimeZone.getDefault();
         try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
             String rootPath = temporaryFolder.newFolder("zrlog-root").getAbsolutePath();
             PathUtil.setRootPath(rootPath);
             ServerConfig serverConfig =
@@ -107,11 +110,13 @@ public class AdminUtilityContractsTest {
                     .forEach(info -> infoByKey.put(info.getKey(), info.getValue()));
 
             assertEquals(rootPath, infoByKey.get("runPath"));
+            assertEquals("Asia/Tokyo", infoByKey.get("timezone"));
             assertEquals("custom-admin/1.2.3", infoByKey.get("webServer"));
             assertTrue(infoByKey.containsKey("system"));
             assertTrue(infoByKey.containsKey("runtime"));
             assertTrue(infoByKey.containsKey("programInfo"));
         } finally {
+            TimeZone.setDefault(previousZone);
             PathUtil.setRootPath(previousRoot);
         }
     }
