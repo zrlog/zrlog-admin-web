@@ -794,7 +794,9 @@ const ArticleEditorMode: FunctionComponent<ArticleEditProps> = (props) => {
         // encrypted save uses the existing version check, not a newer version.
         setConversion({routeId: id, data: {...props.data, article: current}});
     };
-    if (locked || conversionData) return <EncryptedEditor key={getSsDate().key + ":" + id} {...props}
+    // The dashboard already remounts on article or account switches. A newly
+    // assigned id must not discard the current in-memory unlock session.
+    if (locked || conversionData) return <EncryptedEditor key={getSsDate().key} {...props}
         data={conversionData || props.data} cancelNew={() => setConversion(undefined)}/>;
     return <Index {...props} onEncrypt={beginEncryption}/>;
 };
