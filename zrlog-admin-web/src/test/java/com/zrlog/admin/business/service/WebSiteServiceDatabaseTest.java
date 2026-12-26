@@ -63,6 +63,7 @@ public class WebSiteServiceDatabaseTest {
             AdminWebSiteInfo admin = service.adminWebSiteInfo();
             ArticleEditWebSiteInfo articleEdit = service.articleEditWebSiteInfo();
 
+            assertEquals("default", admin.getAdmin_theme());
             assertEquals(WebSiteUtils.DEFAULT_COLOR_PRIMARY_COLOR, admin.getAdmin_color_primary());
             assertEquals(Long.valueOf(10L), admin.getAdmin_article_page_size());
             assertEquals(

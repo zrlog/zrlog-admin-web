@@ -2,6 +2,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { resolveApplicationServerUrl } from "../utils/application-server-url";
 import { getRes } from "../utils/constants";
 
+export const DESKTOP_PREVIEW_WIDTH = 1280;
+export const MOBILE_PREVIEW_WIDTH = 390;
+
 const previewDocument = (html: string, themeHomepage: boolean) => {
     const backend = resolveApplicationServerUrl(undefined, "");
     const base = new URL(backend || "/", location.origin);
@@ -47,7 +50,10 @@ export function PreviewFrame({
     }, [width]);
 
     return (
-        <div ref={host} style={{ height: "100%", overflow: "hidden", maxWidth: width, marginInline: "auto" }}>
+        <div
+            ref={host}
+            style={{ width: "100%", maxWidth: width, height: "100%", overflow: "hidden", marginInline: "auto" }}
+        >
             <iframe
                 sandbox={themeHomepage ? "allow-scripts" : ""}
                 referrerPolicy="no-referrer"

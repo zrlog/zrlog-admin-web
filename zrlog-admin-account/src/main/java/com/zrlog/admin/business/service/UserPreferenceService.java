@@ -373,8 +373,7 @@ public class UserPreferenceService {
         UserPreferences result = new UserPreferences();
         result.language = "en_US".equals(admin.getLanguage()) ? "en_US" : "zh_CN";
         result.appearance = new UserPreferences.Appearance();
-        result.appearance.theme =
-                admin.getAdmin_theme() == null ? "default" : admin.getAdmin_theme();
+        result.appearance.theme = admin.getAdmin_theme();
         result.appearance.darkMode = Boolean.TRUE.equals(admin.getAdmin_darkMode());
         result.appearance.compactMode = Boolean.TRUE.equals(admin.getAdmin_compactMode());
         result.appearance.colorPrimary = admin.getAdmin_color_primary();

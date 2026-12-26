@@ -60,6 +60,33 @@ public class UserPreferenceServiceTest {
     }
 
     @Test
+    public void emptySiteThemeUsesDefaultWithoutCreatingAPersonalOverride() throws Exception {
+        try (InMemoryZrLogDatabase db = database()) {
+            db.putWebsite("admin_theme", "");
+            UserPreferenceService service = db.component(AccountComponent.class).preferences();
+            UserPreferencesResponse initial = service.current(actor(db));
+            assertEquals("default", initial.defaults.appearance.theme);
+            assertEquals("default", initial.effective.appearance.theme);
+            assertNull(initial.overrides.appearance);
+
+            UserPreferencesResponse compact =
+                    service.updateBody(
+                            actor(db), "{\"appearance\":{\"compactMode\":true}}", "appearance");
+            assertNull(compact.overrides.appearance.theme);
+            assertTrue(compact.effective.appearance.compactMode);
+            db.putWebsite("admin_theme", "desk");
+            assertEquals("desk", service.effective(actor(db)).appearance.theme);
+
+            service.updateBody(actor(db), "{\"appearance\":{\"theme\":\"antd\"}}", "appearance");
+            db.putWebsite("admin_theme", "");
+            assertEquals("antd", service.effective(actor(db)).appearance.theme);
+            UserPreferencesResponse reset = service.updateBody(actor(db), "{}", "appearance");
+            assertEquals("default", reset.effective.appearance.theme);
+            assertNull(reset.overrides.appearance);
+        }
+    }
+
+    @Test
     public void isolatedOverridesInheritResetAndKeepAuthentication() throws Exception {
         try (InMemoryZrLogDatabase db = database()) {
             db.execute("insert into user(userId,userName,role) values(2,'writer','contributor')");

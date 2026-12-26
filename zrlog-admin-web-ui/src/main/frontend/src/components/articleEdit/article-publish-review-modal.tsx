@@ -1,6 +1,7 @@
 import { Alert, Button, Grid, Modal, Popconfirm, Segmented, Space, Switch, Tooltip, Typography } from "antd";
 import type { AxiosInstance } from "axios";
 import ThemePreview from "./theme-preview";
+import { DESKTOP_PREVIEW_WIDTH, MOBILE_PREVIEW_WIDTH } from "../preview-frame";
 import Input from "@zrlog/ui/antd/Input";
 import SuccessIcon from "@zrlog/ui/icons/success";
 import ErrorIcon from "@zrlog/ui/icons/error";
@@ -43,6 +44,8 @@ type ArticlePublishReviewModalProps = {
     onLocate: (target: ArticlePublishReviewTarget) => void;
     onConfirm: (publishAt?: number) => Promise<boolean>;
 };
+
+const CHECKLIST_WIDTH = 320;
 
 type PreviewMode = "desktop" | "mobile" | "changes";
 
@@ -252,7 +255,12 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
         : review.blockers.length > 0
         ? res.blocked
         : undefined;
-    const previewFrameWidth = previewMode === "mobile" ? 390 : "100%";
+    const previewFrameWidth = previewMode === "mobile" ? MOBILE_PREVIEW_WIDTH : "100%";
+    // Let the desktop theme reach its full viewport before scaling it to fit smaller windows.
+    const dialogWidth =
+        useSiteTheme && previewMode === "desktop"
+            ? DESKTOP_PREVIEW_WIDTH + CHECKLIST_WIDTH + theme.marginLG + 2 * (theme.paddingLG + theme.lineWidth)
+            : 1080;
 
     return (
         <Modal
@@ -275,7 +283,7 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
             closable={!confirming}
             keyboard={!confirming}
             maskClosable={!confirming}
-            width={screens.lg ? 1080 : "calc(100vw - 24px)"}
+            width={screens.lg ? dialogWidth : "calc(100vw - 24px)"}
             style={screens.lg ? undefined : { top: 8, paddingBottom: 8 }}
             getContainer={getContainer}
             destroyOnHidden
@@ -327,7 +335,9 @@ const ArticlePublishReviewModal: FunctionComponent<ArticlePublishReviewModalProp
                 <div
                     style={{
                         display: "grid",
-                        gridTemplateColumns: screens.lg ? "minmax(260px, 320px) minmax(0, 1fr)" : "minmax(0, 1fr)",
+                        gridTemplateColumns: screens.lg
+                            ? `minmax(260px, ${CHECKLIST_WIDTH}px) minmax(0, 1fr)`
+                            : "minmax(0, 1fr)",
                         gap: theme.marginLG,
                         alignItems: "start",
                     }}

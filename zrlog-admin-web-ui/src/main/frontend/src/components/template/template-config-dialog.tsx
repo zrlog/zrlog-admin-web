@@ -33,6 +33,9 @@ const TemplateConfigDialog = ({
     const confirming = useRef(false);
     const axiosInstance = useAxiosBaseInstance();
     const screens = useAdminScreens();
+    // Swapping the parent while its footer owns an open preview would unmount the iframe and abort its request.
+    const [previewInDrawer, setPreviewInDrawer] = useState<boolean>();
+    const useDrawer = previewInDrawer ?? (screens.md === false);
     const theme = useTheme();
     const formId = useId();
     const editor = useTemplateConfig(data, offline);
@@ -119,7 +122,11 @@ const TemplateConfigDialog = ({
                 {getRes().common.close}
             </Button>
             {(loading || (hasConfigFields(data) && !isLargeConfig(data))) && (
-                <HomepagePreview values={editor.values} disabled={offline || loading || editor.saving} />
+                <HomepagePreview
+                    values={editor.values}
+                    disabled={offline || loading || editor.saving}
+                    onOpenChange={(visible) => setPreviewInDrawer(visible ? useDrawer : undefined)}
+                />
             )}
             <Button
                 type="primary"
@@ -140,7 +147,7 @@ const TemplateConfigDialog = ({
         <>
             {modalContextHolder}
             {editor.contextHolder}
-            {screens.md === false ? (
+            {useDrawer ? (
                 <Drawer
                     open={open}
                     title={title}

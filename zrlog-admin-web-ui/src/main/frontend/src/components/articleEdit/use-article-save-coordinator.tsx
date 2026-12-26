@@ -38,6 +38,7 @@ import useTransparentPublish from "./use-transparent-publish";
 import { getSsDate } from "../../base/SsData";
 import { AIContent } from "@zrlog/editor/core/ai/AIContentItem";
 import { renderMissingMarkdownContent } from "./article-save-content";
+import { replaceCreatedArticleRoute } from "./created-article-route";
 import { markdownToHtml } from "@zrlog/editor/dist/editor/utils/marked-utils";
 import { DraftAiSaveGate, DraftArticleOperationRelease } from "./draft-ai-save-gate";
 import { ArticleUpdatedEvent } from "../assistant/writing/writing-assistant.types";
@@ -275,12 +276,6 @@ const useArticleSaveCoordinator = ({
     const getLocalCacheKey = (url: URL) => getPageDataCacheKeyByPath(url.pathname, "?" + url.searchParams.toString());
 
     const getArticleRouteUrl = () => new URL(`${location.pathname}${location.search}`, window.location.origin);
-
-    const replaceCreatedArticleRoute = (url: URL) =>
-        navigate(location.pathname + url.search, {
-            replace: true,
-            state: { articleCreatedFrom: location.key },
-        });
 
     const getLocalContentSource = (article: ArticleEntry): ArticleEditState["contentSource"] =>
         article.logId && article.logId > 0 ? "localEdit" : "localDraft";
@@ -612,7 +607,7 @@ const useArticleSaveCoordinator = ({
             },
             cacheKey
         );
-        if (create) replaceCreatedArticleRoute(url);
+        if (create) replaceCreatedArticleRoute(navigate, location, location.pathname + url.search);
         return nextArticle;
     };
 
@@ -1126,7 +1121,7 @@ const useArticleSaveCoordinator = ({
                     createdConversationRef.current = undefined;
                     removeLocalArticleCache();
                     migrateUiStateToArticle(serverArticle.logId!);
-                    replaceCreatedArticleRoute(url);
+                    replaceCreatedArticleRoute(navigate, location, location.pathname + url.search);
                 }
                 setState((previous) => ({
                     ...previous,

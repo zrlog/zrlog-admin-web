@@ -1,7 +1,7 @@
 import { Alert, Spin } from "antd";
 import type { AxiosInstance } from "axios";
 import { ReactNode, useMemo } from "react";
-import { PreviewFrame } from "../preview-frame";
+import { DESKTOP_PREVIEW_WIDTH, MOBILE_PREVIEW_WIDTH, PreviewFrame } from "../preview-frame";
 import { useThemePreview } from "../use-theme-preview";
 import { getRes } from "../../utils/constants";
 import type { ArticleEntry } from "./index.types";
@@ -44,5 +44,5 @@ export default function ThemePreview({ client, article, content, children, mobil
                 {children}
             </>
         );
-    return <PreviewFrame html={html} width={mobile ? 390 : 1280} />;
+    return <PreviewFrame html={html} width={mobile ? MOBILE_PREVIEW_WIDTH : DESKTOP_PREVIEW_WIDTH} />;
 }

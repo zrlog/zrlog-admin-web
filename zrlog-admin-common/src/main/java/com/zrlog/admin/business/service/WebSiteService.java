@@ -135,6 +135,9 @@ public class WebSiteService {
                                 BackendServerUrl.SETTING_KEY),
                         AdminWebSiteInfo.class);
         admin.setBackend_server_url(Objects.toString(admin.getBackend_server_url(), ""));
+        if (StringUtils.isEmpty(admin.getAdmin_theme())) {
+            admin.setAdmin_theme("default");
+        }
         if (StringUtils.isEmpty(admin.getAdmin_color_primary())) {
             admin.setAdmin_color_primary(WebSiteUtils.DEFAULT_COLOR_PRIMARY_COLOR);
         }

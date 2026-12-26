@@ -8,6 +8,7 @@ import EyeIcon from "@zrlog/ui/icons/eye";
 import FullscreenExitIcon from "@zrlog/ui/icons/fullscreen-exit";
 import HistoryIcon from "@zrlog/ui/icons/history";
 import {ArticleEditFrame} from "../article-edit-frame";
+import {replaceCreatedArticleRoute} from "../created-article-route";
 import {ArticleEditHeaderLayout} from "../article-edit-header";
 import ArticleEditSettingButton from "../article-edit-setting-button";
 import ArticleEditActionBar from "../article-edit-action-bar";
@@ -212,7 +213,7 @@ export default function EncryptedEditor({data, offline, updateCache, cancelNew, 
             }
             if (cleanupFailed) setError(res.cleanupFailed);
             updateCache?.(response.data, "/article-edit?id=" + saved.logId);
-            if (creating) navigate(getRealRouteUrl("/article-edit?id=" + saved.logId), {replace: true});
+            if (creating) replaceCreatedArticleRoute(navigate, location, getRealRouteUrl("/article-edit?id=" + saved.logId));
         }, true);
     };
 
