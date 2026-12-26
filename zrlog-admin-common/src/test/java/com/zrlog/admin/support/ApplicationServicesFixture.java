@@ -9,6 +9,7 @@ import com.zrlog.admin.util.BackendServerUrl;
 import com.zrlog.admin.web.interceptor.AdminActionDispatcher;
 import com.zrlog.business.plugin.PluginCorePlugin;
 import com.zrlog.business.plugin.StaticSitePlugin;
+import com.zrlog.business.plugin.type.StaticSiteType;
 import com.zrlog.business.service.*;
 import com.zrlog.common.CacheService;
 import com.zrlog.common.ZrLogConfig;
@@ -17,6 +18,7 @@ import com.zrlog.data.cache.WebsiteCacheService;
 import com.zrlog.data.repository.WebSiteRepository;
 import com.zrlog.data.service.DistributedLock;
 import com.zrlog.web.WebSiteInfoProvider;
+import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -97,6 +99,26 @@ public final class ApplicationServicesFixture {
                 upgradeNotices(config),
                 new BackupProtectionService(websiteKv(database(config))),
                 websiteKv(database(config)));
+    }
+
+    public static void onBlogInvalidation(ZrLogConfig config, Runnable invalidated) {
+        var blog =
+                (StaticSitePlugin)
+                        Proxy.newProxyInstance(
+                                StaticSitePlugin.class.getClassLoader(),
+                                new Class<?>[] {StaticSitePlugin.class},
+                                (proxy, method, args) -> {
+                                    switch (method.getName()) {
+                                        case "getType":
+                                            return StaticSiteType.BLOG;
+                                        case "invalidatePublicPages":
+                                            invalidated.run();
+                                            return null;
+                                        default:
+                                            throw new AssertionError(method.getName());
+                                    }
+                                });
+        config.getAllPlugins().add(blog);
     }
 
     public static CacheRefreshService cacheRefresh(CacheService cache, ZrLogConfig config) {

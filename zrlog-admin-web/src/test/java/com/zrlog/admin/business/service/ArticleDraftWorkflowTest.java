@@ -2,10 +2,12 @@ package com.zrlog.admin.business.service;
 
 import static org.junit.Assert.*;
 
+import com.zrlog.admin.business.audit.AdminAuditContext;
 import com.zrlog.admin.business.exception.PermissionErrorException;
 import com.zrlog.admin.business.exception.UpdateArticleExpireException;
 import com.zrlog.admin.business.rest.request.DiscardArticleDraftRequest;
 import com.zrlog.admin.business.rest.request.UpdateArticleRequest;
+import com.zrlog.admin.support.ApplicationServicesFixture;
 import com.zrlog.admin.support.InMemoryZrLogDatabase;
 import com.zrlog.admin.web.di.account.AccountComponent;
 import com.zrlog.admin.web.di.content.ContentComponent;
@@ -13,6 +15,7 @@ import com.zrlog.common.vo.AdminTokenVO;
 import com.zrlog.data.cache.ArticleVisibility;
 import com.zrlog.data.repository.WebSiteRepository;
 import java.sql.SQLException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
@@ -245,6 +248,9 @@ public class ArticleDraftWorkflowTest {
                             .anyMatch(row -> row.getLogId() == 42L));
             var articles = db.component(ContentComponent.class).articles();
             var admin = db.component(AccountComponent.class).identities().account(token(1));
+            var invalidations = new AtomicInteger();
+            ApplicationServicesFixture.onBlogInvalidation(
+                    db.config(), invalidations::incrementAndGet);
             var between = new AtomicReference<String>();
             db.beforeWebApiUpdate(
                     (sql, params) -> {
@@ -258,6 +264,7 @@ public class ArticleDraftWorkflowTest {
                         assertTrue(
                                 cache.getInitData().getHotLogs().stream()
                                         .anyMatch(row -> row.getLogId() == 42L));
+                        assertEquals(0, invalidations.get());
                         // Execute the exact single SQL statement and then lose the response.
                         db.execute(sql, params);
                         throw new SQLException("response lost after commit");
@@ -271,6 +278,7 @@ public class ArticleDraftWorkflowTest {
                         if (delete) articles.delete(admin, 42L);
                         else articles.update(admin, request);
                     });
+            assertEquals(1, invalidations.get());
             assertNotNull(between.get());
             assertNotEquals(original, between.get());
             assertEquals(
@@ -303,6 +311,9 @@ public class ArticleDraftWorkflowTest {
                         "insert into log(logId,userId,typeId,title,version,rubbish,privacy,sticky) values(42,1,1,'Public',7,false,false,1)");
                 var articles = db.component(ContentComponent.class).articles();
                 var admin = db.component(AccountComponent.class).identities().account(token(1));
+                var invalidations = new AtomicInteger();
+                ApplicationServicesFixture.onBlogInvalidation(
+                        db.config(), invalidations::incrementAndGet);
                 db.beforeWebApiUpdate(
                         (sql, params) -> {
                             if (sql.contains("FROM website WHERE name=? AND value=? AND remark=?"))
@@ -315,6 +326,7 @@ public class ArticleDraftWorkflowTest {
                             if (delete) articles.delete(admin, 42L);
                             else articles.update(admin, changes("Withdrawn"));
                         });
+                assertEquals(0, invalidations.get());
                 assertEquals(
                         "new-owner",
                         ArticleVisibility.read(new WebSiteRepository(db.dataSource())));
@@ -339,9 +351,45 @@ public class ArticleDraftWorkflowTest {
                     "CREATE TRIGGER reject_history BEFORE INSERT ON log_version BEGIN SELECT RAISE(ABORT,'history rejected'); END");
             var articles = db.component(ContentComponent.class).articles();
             var admin = db.component(AccountComponent.class).identities().account(token(1));
+            var invalidations = new AtomicInteger();
+            ApplicationServicesFixture.onBlogInvalidation(
+                    db.config(), invalidations::incrementAndGet);
             assertThrows(SQLException.class, () -> articles.update(admin, changes("Withdrawn")));
+            assertEquals(0, invalidations.get());
             assertEquals("earlier", ArticleVisibility.read(new WebSiteRepository(db.dataSource())));
             assertEquals("Public", db.scalar("select title from log where logId=42 and version=7"));
+        }
+    }
+
+    @Test
+    public void cleanupFailureDoesNotMaskCommittedWithdrawalOrPartialDelete() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openSqlite()) {
+            db.loadAdminWebModules();
+            db.execute(
+                    "insert into log(logId,userId,typeId,title,version,rubbish,privacy,sticky) values(42,1,1,'Public',7,false,false,0),(43,1,1,'Other',7,false,false,0)");
+            var content = db.component(ContentComponent.class);
+            var admin = db.component(AccountComponent.class).identities().account(token(1));
+            var invalidations = new AtomicInteger();
+            ApplicationServicesFixture.onBlogInvalidation(
+                    db.config(),
+                    () -> {
+                        invalidations.incrementAndGet();
+                        throw new IllegalStateException("simulated cleanup failure");
+                    });
+            assertTrue(content.articles().update(admin, changes("Unpublished")).getRubbish());
+            assertEquals(1, invalidations.get());
+            db.execute(
+                    "CREATE TRIGGER reject_delete BEFORE DELETE ON log WHEN OLD.logId=42 BEGIN SELECT RAISE(ABORT, 'delete rejected'); END");
+            var audit =
+                    new AdminAuditContext(
+                            admin.getUserId(), "127.0.0.1", "/api/admin/article/delete", "JUnit");
+            assertThrows(
+                    com.zrlog.data.exception.DAOException.class,
+                    () -> content.publishing().deleteArticles(admin, "43,42", audit));
+            assertEquals(2, invalidations.get());
+            assertEquals(
+                    0, ((Number) db.scalar("select count(*) from log where logId=43")).intValue());
+            assertEquals("Unpublished", db.scalar("select title from log where logId=42"));
         }
     }
 

@@ -691,7 +691,8 @@ public class ArticleVersionServiceTest {
                             () -> new AdminLogRepository(testDataSource),
                             ApplicationServicesFixture.locks(testDataSource)),
                     () -> new AdminLogRepository(testDataSource),
-                    ApplicationServicesFixture.locks(testDataSource));
+                    ApplicationServicesFixture.locks(testDataSource),
+                    ApplicationServicesFixture.cacheRefresh(null, null));
         }
 
         @Override

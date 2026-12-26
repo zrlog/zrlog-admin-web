@@ -79,9 +79,8 @@ final class ContentToolsFixture {
                                                 ? null
                                                 : (DataSourceWrapper) config.getDataSource()),
                         ApplicationServicesFixture.locks(
-                                config == null
-                                        ? null
-                                        : (DataSourceWrapper) config.getDataSource()));
+                                config == null ? null : (DataSourceWrapper) config.getDataSource()),
+                        ApplicationServicesFixture.cacheRefresh(cache, config));
         var publishing =
                 new ArticlePublishingService(
                         articles,

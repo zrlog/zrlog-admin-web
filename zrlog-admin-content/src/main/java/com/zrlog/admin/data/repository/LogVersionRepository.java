@@ -83,12 +83,36 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
         private static final String OWNS_VISIBILITY =
                 " AND EXISTS (SELECT 1 FROM website WHERE name=? AND value=? AND remark=?)";
         private WebSite visibility;
+        private Runnable afterWithdrawal;
 
-        public void prepareWithdrawal(Log article) throws SQLException {
+        public void prepareWithdrawal(Log article, Runnable invalidate) throws SQLException {
+            java.util.Objects.requireNonNull(invalidate);
             var change = ArticleVisibility.change(article, transactional);
             if (websites.updateWhere(change, List.of("value", "remark"), "name=?", change.getName())
                     == 0) websites.insert(change);
             if (!transactional) visibility = change;
+            afterWithdrawal = invalidate;
+        }
+
+        private void notifyWithdrawal() {
+            if (afterWithdrawal != null) afterWithdrawal.run();
+        }
+
+        @FunctionalInterface
+        private interface ArticleMutation {
+            boolean execute() throws SQLException;
+        }
+
+        private boolean commitWebApiWithdrawal(ArticleMutation mutation) throws SQLException {
+            // WebAPI commits the article in one statement. A missing response can follow
+            // commit, but a rejected compare-and-set did not change the published article.
+            boolean changedOrUnknown = true;
+            try {
+                changedOrUnknown = mutation.execute();
+                return changedOrUnknown;
+            } finally {
+                if (changedOrUnknown) notifyWithdrawal();
+            }
         }
 
         public boolean deleteArticle(Log article) throws SQLException {
@@ -96,14 +120,16 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
                 articles.delete(article);
                 return true;
             }
-            return articles.deleteWhere(
-                            "logId=? AND version=?" + OWNS_VISIBILITY,
-                            article.getId(),
-                            article.getVersion(),
-                            CacheService.ARTICLE_VISIBILITY_KEY,
-                            visibility.getValue(),
-                            visibility.getRemark())
-                    == 1;
+            return commitWebApiWithdrawal(
+                    () ->
+                            articles.deleteWhere(
+                                            "logId=? AND version=?" + OWNS_VISIBILITY,
+                                            article.getId(),
+                                            article.getVersion(),
+                                            CacheService.ARTICLE_VISIBILITY_KEY,
+                                            visibility.getValue(),
+                                            visibility.getRemark())
+                                    == 1);
         }
 
         public boolean hasLargePatch(long articleId, long lower, long upper, int threshold)
@@ -146,15 +172,27 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
             var params =
                     new ArrayList<Object>(
                             Arrays.asList(logId, version, ownerId, logId, logId, logId));
-            if (visibility != null) {
-                predicate += OWNS_VISIBILITY;
-                params.addAll(
-                        List.of(
-                                CacheService.ARTICLE_VISIBILITY_KEY,
-                                visibility.getValue(),
-                                visibility.getRemark()));
-            }
-            return articles.updateWhere(values, fields, predicate, params.toArray()) == 1;
+            return updateArticle(values, fields, predicate, params);
+        }
+
+        private boolean updateArticle(
+                Log values, List<String> fields, String predicate, List<Object> params)
+                throws SQLException {
+            if (visibility == null)
+                return articles.updateWhere(values, fields, predicate, params.toArray()) == 1;
+            params.addAll(
+                    List.of(
+                            CacheService.ARTICLE_VISIBILITY_KEY,
+                            visibility.getValue(),
+                            visibility.getRemark()));
+            return commitWebApiWithdrawal(
+                    () ->
+                            articles.updateWhere(
+                                            values,
+                                            fields,
+                                            predicate + OWNS_VISIBILITY,
+                                            params.toArray())
+                                    == 1);
         }
 
         /**
@@ -209,15 +247,7 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
                 params.addAll(
                         Arrays.asList(draftId, logId, patch.getUserId(), version, draftVersion));
             }
-            if (visibility != null) {
-                predicate += OWNS_VISIBILITY;
-                params.addAll(
-                        List.of(
-                                CacheService.ARTICLE_VISIBILITY_KEY,
-                                visibility.getValue(),
-                                visibility.getRemark()));
-            }
-            if (articles.updateWhere(values, fields, predicate, params.toArray()) == 1) return true;
+            if (updateArticle(values, fields, predicate, params)) return true;
             // Only a definite zero-row result permits cleanup. A transport error may follow commit.
             history.deleteWhere(ownPatch, patch.getId(), logId, version + 1, version, writeId);
             return false;
@@ -318,6 +348,10 @@ public class LogVersionRepository extends BaseRepository<LogVersion, Long> {
                 }
             }
             throw failure;
+        } finally {
+            // Only a commit attempt can make a JDBC withdrawal visible. Release the
+            // connection before cleanup, including when the acknowledgement was lost.
+            if (committing != null) committing.notifyWithdrawal();
         }
     }
 

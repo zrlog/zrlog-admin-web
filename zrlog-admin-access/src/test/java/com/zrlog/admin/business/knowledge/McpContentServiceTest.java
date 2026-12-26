@@ -246,7 +246,8 @@ public class McpContentServiceTest {
                                 () -> new AdminLogRepository(testDataSource),
                                 ApplicationServicesFixture.locks(testDataSource)),
                         () -> new AdminLogRepository(testDataSource),
-                        ApplicationServicesFixture.locks(testDataSource)),
+                        ApplicationServicesFixture.locks(testDataSource),
+                        ApplicationServicesFixture.cacheRefresh(cache, applicationConfig)),
                 new ArticleQueryService(
                         cache,
                         () -> ArticleEditorDecorator.NONE,
@@ -893,7 +894,9 @@ public class McpContentServiceTest {
                                                                     db.dataSource())),
                                                     () -> new AdminLogRepository(db.dataSource()),
                                                     ApplicationServicesFixture.locks(
-                                                            db.dataSource())),
+                                                            db.dataSource()),
+                                                    ApplicationServicesFixture.cacheRefresh(
+                                                            db.unitCacheService(), db.config())),
                                             new com.zrlog.admin.business.service
                                                     .ArticleQueryService(
                                                     db.unitCacheService(),
@@ -1054,7 +1057,10 @@ public class McpContentServiceTest {
                                                                 new AdminLogRepository(
                                                                         db.dataSource()),
                                                         ApplicationServicesFixture.locks(
-                                                                db.dataSource())),
+                                                                db.dataSource()),
+                                                        ApplicationServicesFixture.cacheRefresh(
+                                                                db.unitCacheService(),
+                                                                db.config())),
                                                 new com.zrlog.admin.business.service
                                                         .ArticleQueryService(
                                                         db.unitCacheService(),

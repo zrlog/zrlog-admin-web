@@ -92,7 +92,9 @@ public class ArticlePublishingServiceDatabaseTest {
                                             () -> new AdminLogRepository(db.dataSource()),
                                             ApplicationServicesFixture.locks(db.dataSource())),
                                     () -> new AdminLogRepository(db.dataSource()),
-                                    ApplicationServicesFixture.locks(db.dataSource())),
+                                    ApplicationServicesFixture.locks(db.dataSource()),
+                                    ApplicationServicesFixture.cacheRefresh(
+                                            db.unitCacheService(), db.config())),
                             new ArticleQueryService(
                                     db.unitCacheService(),
                                     () -> ArticleEditorDecorator.NONE,
@@ -203,7 +205,9 @@ public class ArticlePublishingServiceDatabaseTest {
                                             () -> new AdminLogRepository(db.dataSource()),
                                             ApplicationServicesFixture.locks(db.dataSource())),
                                     () -> new AdminLogRepository(db.dataSource()),
-                                    ApplicationServicesFixture.locks(db.dataSource())),
+                                    ApplicationServicesFixture.locks(db.dataSource()),
+                                    ApplicationServicesFixture.cacheRefresh(
+                                            db.unitCacheService(), db.config())),
                             new ArticleQueryService(
                                     db.unitCacheService(),
                                     () -> ArticleEditorDecorator.NONE,
@@ -264,7 +268,9 @@ public class ArticlePublishingServiceDatabaseTest {
                                             () -> new AdminLogRepository(db.dataSource()),
                                             ApplicationServicesFixture.locks(db.dataSource())),
                                     () -> new AdminLogRepository(db.dataSource()),
-                                    ApplicationServicesFixture.locks(db.dataSource())),
+                                    ApplicationServicesFixture.locks(db.dataSource()),
+                                    ApplicationServicesFixture.cacheRefresh(
+                                            db.unitCacheService(), db.config())),
                             new ArticleQueryService(
                                     db.unitCacheService(),
                                     () -> ArticleEditorDecorator.NONE,

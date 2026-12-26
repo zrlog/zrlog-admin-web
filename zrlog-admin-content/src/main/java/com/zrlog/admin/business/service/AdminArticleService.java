@@ -17,6 +17,7 @@ import com.zrlog.admin.data.repository.AdminLogRepository;
 import com.zrlog.admin.data.repository.ArticleDraftRepository;
 import com.zrlog.admin.data.repository.LogVersionRepository;
 import com.zrlog.admin.data.repository.PublicationRepository;
+import com.zrlog.business.service.CacheRefreshService;
 import com.zrlog.common.exception.ResourceLockedException;
 import com.zrlog.common.exception.UnknownException;
 import com.zrlog.data.security.AccountAccess;
@@ -42,6 +43,7 @@ import org.jsoup.safety.Safelist;
 public class AdminArticleService {
     private static final Logger LOGGER = LoggerUtil.getLogger(AdminArticleService.class);
     private final DistributedLock.Factory locks;
+    private final CacheRefreshService cacheRefresh;
     private final Supplier<ArticleConversationBindings> conversations;
     private final AccountIdentityService identities;
     private final AccountPermissionService permissionService;
@@ -59,7 +61,9 @@ public class AdminArticleService {
             ArticleVersionService articleVersionService,
             ArticlePinningService articlePinningService,
             jakarta.inject.Provider<AdminLogRepository> logProvider,
-            DistributedLock.Factory locks) {
+            DistributedLock.Factory locks,
+            CacheRefreshService cacheRefresh) {
+        this.cacheRefresh = Objects.requireNonNull(cacheRefresh);
         this.conversations = Objects.requireNonNull(conversations);
         this.permissionService = permissionService;
         this.identities = identities;
@@ -68,6 +72,15 @@ public class AdminArticleService {
         this.articlePinningService = articlePinningService;
         this.logProvider = logProvider;
         this.locks = locks;
+    }
+
+    private void invalidatePublicPages() {
+        try {
+            cacheRefresh.invalidatePublicPages();
+        } catch (RuntimeException failure) {
+            // A cleanup failure must not change the result of a durable article write.
+            LOGGER.log(Level.WARNING, "Could not invalidate public article pages", failure);
+        }
     }
 
     private DistributedLock getWriteLock(Integer logId) {
@@ -164,7 +177,7 @@ public class AdminArticleService {
                         boolean wasPublic = AccountPermissionService.isPublic(current);
                         apply.accept(current);
                         if (wasPublic && !AccountPermissionService.isPublic(current))
-                            write.prepareWithdrawal(current);
+                            write.prepareWithdrawal(current, this::invalidatePublicPages);
                         if (!write.transactional()) {
                             current =
                                     articleVersionService.publishWebApi(
@@ -360,7 +373,8 @@ public class AdminArticleService {
                                                             article.getUserId(), row.getUserId()))
                                                 throw new UpdateArticleExpireException();
                                             if (AccountPermissionService.isPublic(article))
-                                                write.prepareWithdrawal(article);
+                                                write.prepareWithdrawal(
+                                                        article, this::invalidatePublicPages);
                                             if (!write.deleteArticle(article))
                                                 throw new UpdateArticleExpireException();
                                             write.drafts()
@@ -496,7 +510,7 @@ public class AdminArticleService {
                     boolean publicArticle = AccountPermissionService.isPublic(row);
                     var before = articleVersionService.beforeUpdate(row);
                     apply.accept(row);
-                    if (publicArticle) write.prepareWithdrawal(row);
+                    if (publicArticle) write.prepareWithdrawal(row, this::invalidatePublicPages);
                     return articleVersionService.convertEncrypted(write, before, row);
                 });
     }

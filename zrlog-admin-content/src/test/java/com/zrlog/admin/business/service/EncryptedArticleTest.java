@@ -3,7 +3,6 @@ package com.zrlog.admin.business.service;
 import static org.junit.Assert.*;
 
 import com.google.gson.JsonObject;
-import com.hibegin.common.dao.DataSourceWrapper;
 import com.zrlog.admin.business.content.ArticleConversationBindings;
 import com.zrlog.admin.business.exception.AdminErrorCode;
 import com.zrlog.admin.business.exception.EncryptedArticleException;
@@ -114,7 +113,8 @@ public class EncryptedArticleTest {
     }
 
     private static AdminArticleService service(
-            DataSourceWrapper source, ArticleVersionService versions) {
+            InMemoryZrLogDatabase db, ArticleVersionService versions) {
+        var source = db.dataSource();
         var account = AccountServicesFixture.component(source);
         return new AdminArticleService(
                 () -> ArticleConversationBindings.NONE,
@@ -126,24 +126,36 @@ public class EncryptedArticleTest {
                         () -> new AdminLogRepository(source),
                         ApplicationServicesFixture.locks(source)),
                 () -> new AdminLogRepository(source),
-                ApplicationServicesFixture.locks(source));
+                ApplicationServicesFixture.locks(source),
+                ApplicationServicesFixture.cacheRefresh(db.unitCacheService(), db.config()));
     }
 
     @Test
     public void conversionDropsPlaintextHistoryAndStartsAnEncryptedChain() throws Exception {
         try (var db = InMemoryZrLogDatabase.openSqlite()) {
-            checkConversion(db, false);
+            checkConversion(db, false, true);
         }
     }
 
     @Test
     public void webApiConversionPurgesHistoryBeforeSavingCiphertextAndCanRetry() throws Exception {
         try (var db = InMemoryZrLogDatabase.openWebApi()) {
-            checkConversion(db, true);
+            checkConversion(db, true, true);
         }
     }
 
-    private void checkConversion(InMemoryZrLogDatabase db, boolean webApi) throws Exception {
+    @Test
+    public void convertingPrivateArticlesDoesNotInvalidatePublicPages() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openSqlite()) {
+            checkConversion(db, false, false);
+        }
+        try (var db = InMemoryZrLogDatabase.openWebApi()) {
+            checkConversion(db, true, false);
+        }
+    }
+
+    private void checkConversion(InMemoryZrLogDatabase db, boolean webApi, boolean wasPublic)
+            throws Exception {
         var source = db.dataSource();
         var account = AccountServicesFixture.component(source);
         var token = new AdminTokenVO();
@@ -155,13 +167,17 @@ public class EncryptedArticleTest {
                         account.permissions(),
                         () -> new AdminLogRepository(source),
                         () -> new LogVersionRepository(source));
-        var articles = service(source, versions);
+        var articles = service(db, versions);
+        var invalidations = new java.util.concurrent.atomic.AtomicInteger();
+        ApplicationServicesFixture.onBlogInvalidation(db.config(), invalidations::incrementAndGet);
         var original = new CreateArticleRequest();
         populate(original);
+        original.setPrivacy(!wasPublic);
         var created = articles.create(actor, original);
         int id = Math.toIntExact(created.getLogId());
         var ordinary = new UpdateArticleRequest();
         populate(ordinary);
+        ordinary.setPrivacy(!wasPublic);
         ordinary.setLogId(id);
         ordinary.setVersion(created.getVersion());
         ordinary.setContent("second HTML plaintext fixture");
@@ -234,7 +250,9 @@ public class EncryptedArticleTest {
                     ((Number) db.scalar("select count(*) from log_draft where log_id=?", id))
                             .intValue());
         }
+        assertEquals(0, invalidations.get());
         var converted = articles.update(actor, conversion);
+        assertEquals(wasPublic ? 1 : 0, invalidations.get());
         assertEquals(
                 0,
                 ((Number) db.scalar("select count(*) from log_draft where log_id=?", id))
@@ -254,6 +272,7 @@ public class EncryptedArticleTest {
         next.setVersion(converted.getVersion());
         seal(next, meta, pair);
         var saved = articles.update(actor, next);
+        assertEquals(wasPublic ? 1 : 0, invalidations.get());
         assertThrows(UpdateArticleExpireException.class, () -> articles.update(actor, next));
         var current = new LoadEditArticleResponse();
         current.setVersion(saved.getVersion());

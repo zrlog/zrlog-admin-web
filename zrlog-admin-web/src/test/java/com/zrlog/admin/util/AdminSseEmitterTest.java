@@ -168,7 +168,11 @@ public class AdminSseEmitterTest {
                                                                                     db
                                                                                             .dataSource()),
                                                                     ApplicationServicesFixture
-                                                                            .locks(db.dataSource()))
+                                                                            .locks(db.dataSource()),
+                                                                    ApplicationServicesFixture
+                                                                            .cacheRefresh(
+                                                                                    null,
+                                                                                    db.config()))
                                                             .create(
                                                                     AccountServicesFixture
                                                                             .component(
