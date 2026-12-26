@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 
 public class AdminArticleServiceDatabaseTest {
@@ -730,6 +731,38 @@ public class AdminArticleServiceDatabaseTest {
                                     request())
                             .getArrange_plugin());
             assertEquals("", db.scalar("select arrange_plugin from log where logId=?", id));
+        }
+    }
+
+    @Test
+    public void restoringAPrivateRevisionInvalidatesOnceButPersonalDraftsDoNot() throws Exception {
+        try (var db = InMemoryZrLogDatabase.openSqlite()) {
+            db.loadAdminWebModules();
+            var content = db.component(ContentComponent.class);
+            var admin = db.component(AccountComponent.class).identities().account(token());
+            var invalidations = new AtomicInteger();
+            ApplicationServicesFixture.onBlogInvalidation(
+                    db.config(), invalidations::incrementAndGet);
+            var original =
+                    content.articles().create(admin, article("Private", "private", true, false));
+            int id = original.getLogId().intValue();
+            var publish = updateArticle(id, original.getVersion(), "Public", "public");
+            publish.setPrivacy(false);
+            var published = content.articles().update(admin, publish);
+            var personal = updateArticle(id, published.getVersion(), "New draft", "new-draft");
+            personal.setRubbish(true);
+            personal.setPrivacy(false);
+            content.drafts().save(admin, personal);
+            assertEquals(0, invalidations.get());
+
+            var rollback = new ArticleVersionRollbackRequest();
+            rollback.setLogId(id);
+            rollback.setVersion(published.getVersion());
+            rollback.setTargetVersion(original.getVersion());
+            assertTrue(content.revisions().rollback(admin, rollback, request()).getPrivacy());
+            assertEquals(1, invalidations.get());
+            assertTrue(content.articles().delete(admin, original.getLogId()));
+            assertEquals(1, invalidations.get());
         }
     }
 

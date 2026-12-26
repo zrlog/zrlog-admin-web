@@ -503,7 +503,9 @@ public class PersonalAccessTokenServiceTest {
                                                                 new AdminLogRepository(
                                                                         db.dataSource()),
                                                         ApplicationServicesFixture.locks(
-                                                                db.dataSource()))
+                                                                db.dataSource()),
+                                                        ApplicationServicesFixture.cacheRefresh(
+                                                                null, db.config()))
                                                 .create(
                                                         AccountServicesFixture.component(
                                                                         db.dataSource())

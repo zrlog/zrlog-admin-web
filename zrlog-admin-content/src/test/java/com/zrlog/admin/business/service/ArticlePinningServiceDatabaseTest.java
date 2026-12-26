@@ -221,7 +221,8 @@ public class ArticlePinningServiceDatabaseTest {
                                         () -> new AdminLogRepository(testDataSource),
                                         ApplicationServicesFixture.locks(testDataSource)),
                                 () -> new AdminLogRepository(testDataSource),
-                                ApplicationServicesFixture.locks(testDataSource))
+                                ApplicationServicesFixture.locks(testDataSource),
+                                ApplicationServicesFixture.cacheRefresh(null, applicationConfig))
                         .create(
                                 AccountServicesFixture.component(testDataSource)
                                         .requestIdentity()

@@ -196,7 +196,6 @@ public class ArticlePublishingService {
                                         boolean removed =
                                                 articleService.delete(actor, Long.valueOf(id));
                                         if (removed) {
-                                            cacheRefresh.invalidatePublicPages();
                                             this.adminAuditService.record(
                                                     audit, AdminAuditAction.DELETE_ARTICLE, id);
                                         }
@@ -374,8 +373,6 @@ public class ArticlePublishingService {
             throws SQLException {
         boolean scheduled = preparePublication(actor, body);
         CreateOrUpdateArticleResponse response = articleService.update(actor, body);
-        if (response.isPublicCacheRefreshRequired() && (body.isPrivacy() || body.isRubbish()))
-            cacheRefresh.invalidatePublicPages();
         schedulePublication(actor, body, response, audit, scheduled);
         recordPublication(body, response, audit);
         return response;

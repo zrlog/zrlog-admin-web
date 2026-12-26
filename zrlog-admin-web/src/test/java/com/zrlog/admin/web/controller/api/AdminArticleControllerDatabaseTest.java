@@ -1514,7 +1514,9 @@ public class AdminArticleControllerDatabaseTest {
                                             () -> new AdminLogRepository(db.dataSource()),
                                             ApplicationServicesFixture.locks(db.dataSource())),
                                     () -> new AdminLogRepository(db.dataSource()),
-                                    ApplicationServicesFixture.locks(db.dataSource())),
+                                    ApplicationServicesFixture.locks(db.dataSource()),
+                                    ApplicationServicesFixture.cacheRefresh(
+                                            db.cacheService(), db.config())),
                             new ArticleQueryService(
                                     db.cacheService(),
                                     () -> ArticleEditorDecorator.NONE,
