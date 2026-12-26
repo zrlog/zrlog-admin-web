@@ -126,6 +126,7 @@ public class AdminStaticResourcePlugin extends BaseLockObject implements StaticS
 
     @Override
     public boolean stop() {
+        executorService.shutdown();
         return false;
     }
 
