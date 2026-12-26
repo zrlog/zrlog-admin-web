@@ -1,7 +1,8 @@
 import { Alert, Spin } from "antd";
 import type { AxiosInstance } from "axios";
-import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useMemo } from "react";
 import { PreviewFrame } from "../preview-frame";
+import { useThemePreview } from "../use-theme-preview";
 import { getRes } from "../../utils/constants";
 import type { ArticleEntry } from "./index.types";
 
@@ -32,42 +33,16 @@ export default function ThemePreview({ client, article, content, children, mobil
         }),
         [logId, title, typeId, alias, keywords, digest, thumbnail, markdown, privacy, recommended, content]
     );
-    const api = useRef(client);
-    api.current = client;
-    const active = !!client;
-    const [result, setResult] = useState<{ snapshot: typeof snapshot; document: string }>();
-    useEffect(() => {
-        setResult(undefined);
-        if (!active || !api.current) return;
-        const abort = new AbortController();
-        api.current
-            .post("/api/admin/article/preview", snapshot, {
-                signal: abort.signal,
-                timeout: 15000,
-                showError: false,
-            } as import("axios").AxiosRequestConfig)
-            .then(({ data }) => {
-                if (abort.signal.aborted) return;
-                const html = data?.error === 0 && typeof data.data === "string" && data.data;
-                setResult({
-                    snapshot,
-                    document: html || "",
-                });
-            })
-            .catch(() => {
-                if (!abort.signal.aborted) setResult({ snapshot, document: "" });
-            });
-        return () => abort.abort();
-    }, [active, snapshot]);
+    const html = useThemePreview(client, "/api/admin/article/preview", snapshot);
 
-    if (!active) return <>{children}</>;
-    if (result?.snapshot !== snapshot) return <Spin style={{ margin: "auto" }} />;
-    if (!result.document)
+    if (!client) return <>{children}</>;
+    if (html === undefined) return <Spin style={{ margin: "auto" }} />;
+    if (!html)
         return (
             <>
                 <Alert type="warning" showIcon title={res.themeFailed} />
                 {children}
             </>
         );
-    return <PreviewFrame html={result.document} width={mobile ? 390 : 1280} />;
+    return <PreviewFrame html={html} width={mobile ? 390 : 1280} />;
 }

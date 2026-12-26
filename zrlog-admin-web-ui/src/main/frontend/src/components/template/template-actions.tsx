@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import { getRes } from "../../utils/constants";
 import { postRefreshCacheSse } from "../../utils/sse-utils";
+import { postThemePreview } from "../use-theme-preview";
 import { HomepagePreviewDialog } from "./homepage-preview";
 import type { TemplateEntry } from "./template-model";
 import type { ApiResponse } from "../../type";
@@ -42,10 +43,11 @@ const TemplateActions = ({
         previewRequest.current = request;
         setPreviewing(true);
         try {
-            const { data } = await axiosInstance.post<ApiResponse<string | null>>(
+            const { data } = await postThemePreview(
+                axiosInstance,
                 `/api/admin/template/preview?${query}`,
                 undefined,
-                { signal: request.signal, timeout: 15000, showError: false } as import("axios").AxiosRequestConfig
+                request.signal
             );
             if (request.signal.aborted) return;
             if (data?.error !== 0) {

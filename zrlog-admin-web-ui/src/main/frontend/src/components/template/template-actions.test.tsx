@@ -2,7 +2,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
+import type { AxiosInstance } from "axios";
+import ThemePreview from "../articleEdit/theme-preview";
 import { PreviewFrame } from "../preview-frame";
+import HomepagePreview from "./homepage-preview";
 import TemplateActions from "./template-actions";
 import type { TemplateEntry } from "./template-model";
 
@@ -16,7 +19,9 @@ jest.mock("../../utils/constants", () => ({
     getRes: () => ({
         websiteTemplate: { actions: { preview: "Preview", apply: "Apply", config: "Configure" } },
         templateConfig: { preview: "Home", previewFailed: "Unavailable", retry: "Retry" },
-        articleEdit: { publishReview: { desktop: "Desktop", mobile: "Mobile", siteTheme: "Theme" } },
+        articleEdit: {
+            publishReview: { desktop: "Desktop", mobile: "Mobile", siteTheme: "Theme", themeFailed: "Failed" },
+        },
     }),
 }));
 jest.mock("@zrlog/ui/feedback", () => ({ useUiMessage: () => [{ error: mockError }, null] }));
@@ -33,9 +38,9 @@ jest.mock("antd", () => ({
             <button onClick={onCancel}>Close</button>
         </div>
     ),
-    Alert: ({ action }: any) => action,
+    Alert: ({ action, title }: any) => action || title,
     Segmented: ({ onChange }: any) => <button onClick={() => onChange(390)}>Mobile</button>,
-    Spin: () => null,
+    Spin: () => <progress />,
 }));
 
 const template: TemplateEntry = {
@@ -91,6 +96,82 @@ it("keeps scripts disabled for article previews", async () => {
     expect(frame.getAttribute("sandbox")).toBe("");
     expect(frame.srcdoc).toContain("default-src 'none'");
     expect(frame.srcdoc).not.toContain("script-src");
+});
+
+const stylesheet = '<link rel="stylesheet" href="/blog/include/templates/template-margin/css/style.css">';
+const article = { title: "Article", typeId: 1, version: 1, rubbish: false };
+const previewArticle = async (content: string, mobile = false) => {
+    const client = { post: mockPost } as unknown as AxiosInstance;
+    await act(async () =>
+        root.render(
+            <ThemePreview client={client} article={article} content={content} mobile={mobile}>
+                Fallback
+            </ThemePreview>
+        )
+    );
+};
+
+const deferPreview = () => {
+    let finish!: (response: { data: { error: number; data: string } }) => void;
+    mockPost.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    return async (html: string) => act(async () => finish({ data: { error: 0, data: html } }));
+};
+
+it("discards superseded article previews and keeps the current stylesheet when resizing", async () => {
+    const finish = deferPreview();
+    await previewArticle("First");
+    expect(host.querySelector("progress")).not.toBeNull();
+    const [url, body, options] = mockPost.mock.calls[0];
+    expect(url).toBe("/api/admin/article/preview");
+    expect(body.content).toBe("First");
+    expect(options).toMatchObject({ timeout: 15000, showError: false });
+    mockPost.mockResolvedValueOnce({ data: { error: 0, data: stylesheet + "Second" } });
+    await previewArticle("Second");
+    expect(options.signal.aborted).toBe(true);
+    await finish("First");
+    await previewArticle("Second", true);
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    const frame = host.querySelector("iframe")!;
+    expect(frame.srcdoc).toContain(stylesheet + "Second");
+    expect(frame.srcdoc).toContain("style-src 'unsafe-inline' " + location.origin);
+    expect(frame.getAttribute("sandbox")).toBe("");
+    expect(frame.style.width).toBe("390px");
+});
+
+it("falls back to the content preview when the article renderer is unavailable", async () => {
+    mockPost.mockResolvedValueOnce({ data: { error: 0, data: null } });
+    await previewArticle("Draft");
+    expect(host.textContent).toContain("Failed");
+    expect(host.textContent).toContain("Fallback");
+    expect(host.querySelector("iframe")).toBeNull();
+    expect(window.open).not.toHaveBeenCalled();
+});
+
+it("cancels a closed configuration preview and retries the settings without changing the site", async () => {
+    const values = { template: template.template, title: "Unsaved" };
+    await act(async () => root.render(<HomepagePreview values={values} disabled={false} />));
+    expect(mockPost).not.toHaveBeenCalled();
+    const finish = deferPreview();
+    await click("Home");
+    const [url, body, options] = mockPost.mock.calls[0];
+    expect(url).toBe("/api/admin/template/previewConfig");
+    expect(body).toEqual(values);
+    expect(options).toMatchObject({ timeout: 15000, showError: false });
+    expect(host.querySelector("progress")).not.toBeNull();
+    await click("Close");
+    expect(options.signal.aborted).toBe(true);
+    mockPost
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValueOnce({ data: { error: 0, data: stylesheet } });
+    await click("Home");
+    await click("Retry");
+    await finish("Closed");
+    expect(mockPost).toHaveBeenCalledTimes(3);
+    const frame = host.querySelector("iframe")!;
+    expect(frame.srcdoc).toContain(stylesheet);
+    expect(frame.srcdoc).toContain("style-src 'unsafe-inline' " + location.origin);
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(window.open).not.toHaveBeenCalled();
 });
 
 it("shows Lambda HTML in the sandbox without switching the public site", async () => {

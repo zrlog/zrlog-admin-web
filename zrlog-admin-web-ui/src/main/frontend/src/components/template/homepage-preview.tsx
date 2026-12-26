@@ -1,40 +1,19 @@
 import { useAdminScreens } from "../../common/useAdminScreens";
 import { Alert, Button, Modal, Segmented, Space, Spin } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import EyeIcon from "@zrlog/ui/icons/eye";
 import { useAxiosBaseInstance } from "../../base/AppBase";
 import { getRes } from "../../utils/constants";
 import { PreviewFrame } from "../preview-frame";
+import { useThemePreview } from "../use-theme-preview";
 import type { ConfigValues } from "./template-config-model";
 
 export default function HomepagePreview({ values, disabled }: { values: ConfigValues; disabled: boolean }) {
     const client = useAxiosBaseInstance();
     const res = getRes().templateConfig;
     const [snapshot, setSnapshot] = useState<ConfigValues>();
-    const [html, setHtml] = useState<string>();
-    useEffect(() => {
-        if (!snapshot) return;
-        const abort = new AbortController();
-        client
-            .post("/api/admin/template/previewConfig", snapshot, {
-                signal: abort.signal,
-                timeout: 15000,
-                showError: false,
-            } as import("axios").AxiosRequestConfig)
-            .then(({ data }) => {
-                if (abort.signal.aborted) return;
-                const result = data?.error === 0 && typeof data.data === "string" && data.data;
-                setHtml(result || "");
-            })
-            .catch(() => {
-                if (!abort.signal.aborted) setHtml("");
-            });
-        return () => abort.abort();
-    }, [snapshot, client]);
-    const open = () => {
-        setHtml(undefined);
-        setSnapshot({ ...values });
-    };
+    const html = useThemePreview(client, "/api/admin/template/previewConfig", snapshot);
+    const open = () => setSnapshot({ ...values });
     return (
         <>
             <Button disabled={disabled} icon={<EyeIcon />} onClick={open}>
