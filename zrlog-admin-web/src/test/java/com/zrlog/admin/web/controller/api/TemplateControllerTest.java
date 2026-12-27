@@ -149,10 +149,27 @@ public class TemplateControllerTest {
     @Test
     public void lambdaPreviewsTheSelectedThemeWithoutSettingACookie() throws Exception {
         File root = temporaryFolder.newFolder("lambda");
-        File log = new File(root, "preview.log");
+        File writable = temporaryFolder.newFolder("sws");
+        File log = new File(writable, "preview.log");
+        Path templates = Files.createDirectories(root.toPath().resolve("static/include/templates"));
+        Path archive = templates.resolve("template-kernel.zip");
+        var files =
+                Map.of(
+                        "template.properties", "name=Kernel\ndigest=Kernel\n",
+                        "index.ftl", "<h1>Kernel</h1>",
+                        "detail.ftl", "<h1>Article</h1>",
+                        "setting/config-form.json", "{\"accent\":{\"contentType\":\"text\"}}");
+        try (var zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            for (var entry : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+        }
         var builder =
                 new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                        "-Dsws.root.path=" + writable.getAbsolutePath(),
                         "-cp",
                         System.getProperty(
                                 "surefire.test.class.path", System.getProperty("java.class.path")),
@@ -164,6 +181,11 @@ public class TemplateControllerTest {
         try {
             assertTrue("Lambda preview timed out", child.waitFor(30, TimeUnit.SECONDS));
             assertEquals(Files.readString(log.toPath()), 0, child.exitValue());
+            assertTrue(Files.isRegularFile(archive));
+            assertFalse(Files.exists(templates.resolve("template-kernel")));
+            assertTrue(
+                    new File(writable, "static/include/templates/template-kernel/index.ftl")
+                            .isFile());
         } finally {
             if (child.isAlive()) child.destroyForcibly();
         }
@@ -172,6 +194,7 @@ public class TemplateControllerTest {
     public static void main(String[] args) throws Exception {
         assertTrue(EnvKit.isFaaSMode());
         var test = new TemplateControllerTest();
+        test.previewArchivedThemeOnColdStart();
         var response = new ResponseRecorder();
         ThemePreviewRenderer renderer =
                 (request, template, settings) -> {
@@ -202,6 +225,34 @@ public class TemplateControllerTest {
                 () ->
                         test.controller(
                                         Map.of("shortTemplate", "../bad"),
+                                        null,
+                                        null,
+                                        response,
+                                        null,
+                                        renderer)
+                                .preview());
+        assertNull(response.cookie);
+    }
+
+    private void previewArchivedThemeOnColdStart() throws Exception {
+        var response = new ResponseRecorder();
+        var body =
+                "{\"template\":\"/include/templates/template-kernel\","
+                        + "\"accent\":\"<b>blue</b>\",\"unknown\":\"ignored\"}";
+        ThemePreviewRenderer renderer =
+                (request, template, settings) -> {
+                    assertEquals(Constants.TEMPLATE_BASE_PATH + "template-kernel", template);
+                    assertEquals(Map.of("accent", "blue"), settings);
+                    return "<h1>Kernel</h1>";
+                };
+        var preview = controller(Map.of(), body, null, response, null, renderer).previewConfig();
+        assertEquals(0, preview.getError());
+        assertTrue(preview.getData().contains("<h1>Kernel</h1>"));
+        assertThrows(
+                ArgsException.class,
+                () ->
+                        controller(
+                                        Map.of("shortTemplate", "missing-theme"),
                                         null,
                                         null,
                                         response,
