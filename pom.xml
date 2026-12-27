@@ -7,7 +7,7 @@
         <version>4.1.0</version>
     </parent>
     <artifactId>zrlog-admin-web-parent</artifactId>
-    <version>4.1.0</version>
+    <version>4.1.1-SNAPSHOT</version>
     <modelVersion>4.0.0</modelVersion>
     <properties>
         <libOutputPath>lib</libOutputPath>
