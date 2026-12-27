@@ -10,6 +10,7 @@ import com.zrlog.admin.business.type.AdminAuditAction;
 import com.zrlog.blog.web.plugin.TemplateDownloadPlugin;
 import com.zrlog.business.plugin.PluginCorePlugin;
 import com.zrlog.business.template.HtmlTemplateProcessor;
+import com.zrlog.business.template.util.TemplateDownloadUtils;
 import com.zrlog.common.CacheService;
 import com.zrlog.common.Constants;
 import com.zrlog.common.vo.TemplateVO;
@@ -128,12 +129,7 @@ public class TemplateService {
     }
 
     public Map<String, Object> previewSettings(String template, Map<String, Object> values) {
-        if (template == null
-                || !template.startsWith(Constants.TEMPLATE_BASE_PATH)
-                || !template.substring(Constants.TEMPLATE_BASE_PATH.length())
-                        .matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")) {
-            throw new com.zrlog.common.exception.ArgsException("template");
-        }
+        TemplateDownloadUtils.preparePreviewTemplate(template);
         return settingsService.preview(template, values);
     }
 

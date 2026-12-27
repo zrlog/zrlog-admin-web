@@ -4,7 +4,7 @@
     <parent>
         <groupId>com.hibegin</groupId>
         <artifactId>zrlog-base</artifactId>
-        <version>4.1.0</version>
+        <version>4.1.1-SNAPSHOT</version>
     </parent>
     <artifactId>zrlog-admin-web-parent</artifactId>
     <version>4.1.1-SNAPSHOT</version>
