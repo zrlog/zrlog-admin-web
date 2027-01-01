@@ -18,7 +18,9 @@ SOURCES = {
     "DEEP_SEEK": "https://api-docs.deepseek.com/quick_start/pricing",
     "OPEN_AI": "https://developers.openai.com/api/docs/models",
     "QWEN": "https://help.aliyun.com/zh/model-studio/models",
-    "GOOGLE_GEMINI": "https://ai.google.dev/gemini-api/docs/models",
+    # ai.google.dev now redirects to the AI Studio SPA shell; the .md variant
+    # serves the same official catalog as a plain Markdown document.
+    "GOOGLE_GEMINI": "https://aistudio.google.com/docs/models.md",
 }
 MAX_CATALOG_BYTES = 1024 * 1024
 MAX_PAGE_BYTES = 8 * 1024 * 1024
@@ -92,10 +94,25 @@ def gemini_candidates(page):
         if any("Endpoint" in row for row in table):
             for row in table:
                 if not retired.search(" ".join(row)):
-                    candidates.extend(row)
+                    # Markdown sources keep the endpoint in backticks inside the cell.
+                    for value in row:
+                        candidates.extend(re.findall(r"`([^`\s]+)`", value) or [value])
     for table in re.findall(r"{%\s*table\b[^%]*%}(.*?){%\s*/table\s*%}", "\n".join(page.text), re.DOTALL):
         rows = re.split(r"(?m)^\s*---\s*$", table)
         if not re.search(r"(?m)^\s*\*\s+Endpoint\s*$", rows[0]):
+            continue
+        for row in rows[1:]:
+            if not retired.search(row):
+                candidates.extend(re.findall(r"`([^`\s]+)`", row))
+    # The Markdown catalog embeds its tables as literal HTML inside the document
+    # text, so they never reach the HTML parser as table tags.
+    for table in re.findall(r"<table>(.*?)</table>", "\n".join(page.text), re.DOTALL):
+        rows = re.findall(r"<tr>(.*?)</tr>", table, re.DOTALL)
+        if not rows:
+            continue
+        header = [re.sub(r"\s+", " ", cell).strip()
+                  for cell in re.findall(r"<t[hd]>(.*?)</t[hd]>", rows[0], re.DOTALL)]
+        if "Endpoint" not in header:
             continue
         for row in rows[1:]:
             if not retired.search(row):
@@ -127,8 +144,11 @@ def extract_models(provider, html):
         image_pattern = r"(?!)"
     elif provider == "GOOGLE_GEMINI":
         candidates = gemini_candidates(page)
-        text_pattern = r"gemini-\d+(?:\.\d+)?-(?:flash|pro)(?:-lite)?(?:-preview)?"
-        image_pattern = r"gemini-\d+(?:\.\d+)?-(?:flash|pro)(?:-lite)?-image(?:-preview)?"
+        # Gemini 4 text models use element names instead of the Flash/Pro tiers.
+        text_pattern = (r"gemini-(?:\d+(?:\.\d+)?-(?:flash|pro)(?:-lite)?(?:-preview)?"
+                        r"|\d+-(?:carbon|neon|hydrogen)|helium)")
+        image_pattern = (r"gemini-(?:\d+(?:\.\d+)?-(?:flash|pro)(?:-lite)?-image(?:-preview)?"
+                         r"|nano-banana-\d+(?:\.\d+)?)")
     else:
         raise ValueError("Unknown provider")
 
