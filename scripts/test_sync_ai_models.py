@@ -106,6 +106,30 @@ class SyncAiModelsTest(unittest.TestCase):
                 self.assertEqual(expected, sync.extract_models("GOOGLE_GEMINI", html))
                 self.assertEqual(expected, sync.extract_models("GOOGLE_GEMINI", document))
 
+    def test_gemini_markdown_document_with_embedded_html_tables(self):
+        document = (
+            "# Models\n\n"
+            "`gemini-9.9-flash` mentioned outside a table is not a candidate.\n\n"
+            "<table>\n<thead>\n<tr>\n<th>\n\nModel\n\n</th>\n<th>\n\nEndpoint\n\n</th>\n</tr>\n</thead>\n"
+            "<tbody>\n"
+            "<tr>\n<th>\n\n[Gemini Carbon](/docs/models/gemini-4-carbon)\n\n</th>\n"
+            "<th>\n\n`gemini-4-carbon`\n\n</th>\n</tr>\n"
+            "<tr>\n<td>\n\n[Gemini Helium](/docs/models/gemini-helium)\n\n</td>\n"
+            "<td>\n\n`gemini-helium`\n\n</td>\n</tr>\n"
+            "<tr>\n<td>\n\n[Nano Banana 3](/docs/models/gemini-nano-banana-3)\n\n</td>\n"
+            "<td>\n\n`gemini-nano-banana-3`\n\n</td>\n</tr>\n"
+            "<tr>\n<td>\n\n[Gemini 2.0 Flash](/docs/models/gemini-2.0-flash) (Shut down)\n\n</td>\n"
+            "<td>\n\n`gemini-2.0-flash`\n\n</td>\n</tr>\n"
+            "</tbody>\n</table>\n")
+        expected = [
+            {"name": "gemini-4-carbon", "capabilities": ["TEXT"]},
+            {"name": "gemini-helium", "capabilities": ["TEXT"]},
+            {"name": "gemini-nano-banana-3", "capabilities": ["IMAGE_GENERATION"]},
+        ]
+        self.assertEqual(expected, sync.extract_models("GOOGLE_GEMINI", document))
+        self.assertEqual(expected, sync.extract_models(
+            "GOOGLE_GEMINI", '<pre>' + escape(document) + '</pre>'))
+
     def test_gemini_ignores_model_mentions_outside_endpoint_tables(self):
         document = (FIXTURES / "gemini-models.markdoc").read_text(encoding="utf-8")
         for invalid in (document.replace('* Endpoint', '* Example'),

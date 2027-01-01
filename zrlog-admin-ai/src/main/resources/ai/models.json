@@ -255,8 +255,32 @@
     },
     {
       "name": "GOOGLE_GEMINI",
-      "source": "https://ai.google.dev/gemini-api/docs/models",
+      "source": "https://aistudio.google.com/docs/models.md",
       "models": [
+        {
+          "name": "gemini-4-carbon",
+          "capabilities": [
+            "TEXT"
+          ]
+        },
+        {
+          "name": "gemini-4-neon",
+          "capabilities": [
+            "TEXT"
+          ]
+        },
+        {
+          "name": "gemini-helium",
+          "capabilities": [
+            "TEXT"
+          ]
+        },
+        {
+          "name": "gemini-4-hydrogen",
+          "capabilities": [
+            "TEXT"
+          ]
+        },
         {
           "name": "gemini-3.8-flash",
           "capabilities": [
@@ -279,6 +303,18 @@
           "name": "gemini-3.1-flash-lite",
           "capabilities": [
             "TEXT"
+          ]
+        },
+        {
+          "name": "gemini-nano-banana-3",
+          "capabilities": [
+            "IMAGE_GENERATION"
+          ]
+        },
+        {
+          "name": "gemini-nano-banana-2.1",
+          "capabilities": [
+            "IMAGE_GENERATION"
           ]
         },
         {
